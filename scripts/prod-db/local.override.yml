@@ -1,0 +1,83 @@
+# The throwaway fake prod for scripts/prod-db.ps1 (no -Prod). Layered over docker-compose.prod.yml, so
+# the real file is what gets tested. Only names, ports and hostnames differ, so nothing collides with
+# the Aspire dev stack (its volumes are called skoleoverblikket-pgdata-*). Never used on the server.
+services:
+  postgres:
+    image: ${PRODTEST_POSTGRES_IMAGE}
+
+  backup-agent:
+    image: ${PRODTEST_AGENT_IMAGE}
+    environment:
+      Agent__VolumeNamePrefix: prodtest-pgdata-
+      PGBACKREST_REPO1_STORAGE_PORT: "9000"
+    ports: !override
+      - "127.0.0.1:19090:9090"
+
+  keycloak:
+    environment:
+      KC_HOSTNAME: http://localhost:18180
+      KC_HOSTNAME_ADMIN: http://localhost:18180
+      # Prod has no bootstrap admin. Here it stands in for your personal master admin.
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${PRODTEST_KC_ADMIN_PASSWORD}
+    ports: !override
+      - "127.0.0.1:18180:8080"
+
+  api:
+    environment:
+      Keycloak__Authority: http://keycloak:8080/realms/Skoleoverblikket
+      Keycloak__RequireHttpsMetadata: "false"
+    ports:
+      - "127.0.0.1:18080:8080"
+
+  # Stands in for the OVH buckets, like in Aspire.
+  silo:
+    image: pgsty/silo:RELEASE.2026-09-16T00-00-00Z
+    command: ["server", "/data"]
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    networks:
+      - backup-agent
+    profiles:
+      - selfhosted-db
+
+  silo-buckets:
+    image: pgsty/silo:RELEASE.2026-09-16T00-00-00Z
+    entrypoint:
+      - sh
+      - -c
+      - until mcli alias set local http://silo:9000 minioadmin minioadmin; do sleep 1; done && mcli mb --ignore-existing local/pgbackrest local/skoleoverblikket-ops
+    networks:
+      - backup-agent
+    restart: "no"
+    profiles:
+      - selfhosted-db
+
+networks:
+  dokploy-network:
+    external: true
+    name: prodtest-dokploy
+
+volumes:
+  skoleoverblikket-pgdata-a:
+    external: true
+    name: prodtest-pgdata-a
+  skoleoverblikket-pgdata-b:
+    external: true
+    name: prodtest-pgdata-b
+  skoleoverblikket-pg-control:
+    external: true
+    name: prodtest-pg-control
+  skoleoverblikket-pg-socket:
+    external: true
+    name: prodtest-pg-socket
+  skoleoverblikket-wal-receive:
+    external: true
+    name: prodtest-wal-receive
+  skoleoverblikket-backup-agent-state:
+    external: true
+    name: prodtest-backup-agent-state
+  skoleoverblikket-drill:
+    external: true
+    name: prodtest-drill

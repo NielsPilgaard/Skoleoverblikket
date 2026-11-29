@@ -21,6 +21,8 @@ status: 'Proposed'
 
 ## Switching to the backup agent, step by step
 
+**Scripted 2026-11-29:** [scripts/prod-db.ps1](../scripts/prod-db.ps1) does steps 5 and 7–12 (`status`, `prepare`, `rehearse`, `cutover`, `rollback`), dry run unless `-Apply`. Rehearse the whole sequence on its local fake prod first ([DEPLOYMENT.md](../docs/DEPLOYMENT.md#moving-prod-onto-it-scriptsprod-dbps1)). Still by hand: steps 1–3 (buckets, keys, heartbeats into `backup.env`) and the checks it prints at the end. Two findings from building it: prod's Dokploy DBs run **Postgres 18.7**, so both images moved to 18 (a dump restores only into the same or a newer server; the script refuses otherwise), and CD deploys with Dokploy's `compose.deploy`, which pulls the branch (`compose.redeploy` reuses the server's checkout).
+
 The short version of everything below that concerns Postgres and the backup agent. Secrets go in the password manager, never the repo. Variables: [DEPLOYMENT.md](../docs/DEPLOYMENT.md#self-hosted-postgres-and-the-backup-agent). Fits into the cutover runbook in §6.
 
 **Prepare (any time)**
@@ -130,15 +132,16 @@ New folder `infrastructure/postgres/` (Postgres only, no backup tooling):
 
 [docker-compose.prod.yml](../infrastructure/docker/docker-compose.prod.yml):
 
-- [ ] `postgres` service: the custom image, data volumes `pgdata-a` and `pgdata-b` at `/pgdata/a` and `/pgdata/b` plus `pg-control` (the entrypoint starts on the one `/pg-control/active` names, so a restore can go into the spare one, task 60 D5), `pg-socket` volume, healthcheck `pg_isready`, **no `ports:`**, memory limit.
-- [ ] `backup-agent` service (task 60): own network (not `dokploy-network`), `ports: ["127.0.0.1:9090:9090"]`, `pg-socket`, both data volumes and `pg-control` at the same paths as Postgres, memory limit so a drill can't starve Postgres. With streamed WAL, also a named volume `wal-receive` mounted at the `pg_receivewal -D` directory: it is the only copy of received WAL until `archive-push` succeeds, so it must survive recreating the agent (task 60 D2a). Pin its name like the `pgdata-*` volumes and never delete it while it holds segments.
-- [ ] `migrate` service (53 Phase 5): API image, runs `Skoleoverblikket.Api migrate` (small branch in `Program.cs`: `Database.MigrateAsync()` and exit), `restart: "no"`, `depends_on: postgres (service_healthy)` so it never runs against a database that isn't up yet.
-- [ ] `api`: `depends_on: postgres (service_healthy), migrate (service_completed_successfully)`. `keycloak`: `depends_on: postgres (service_healthy)`.
+- [x] `postgres` service: the custom image, data volumes `pgdata-a` and `pgdata-b` at `/pgdata/a` and `/pgdata/b` plus `pg-control` (the entrypoint starts on the one `/pg-control/active` names, so a restore can go into the spare one, task 60 D5), `pg-socket` volume, healthcheck `pg_isready`, **no `ports:`**, memory limit.
+- [x] `backup-agent` service (task 60): own network (not `dokploy-network`), `ports: ["127.0.0.1:9090:9090"]`, `pg-socket`, both data volumes and `pg-control` at the same paths as Postgres, memory limit so a drill can't starve Postgres. With streamed WAL, also a named volume `wal-receive` mounted at the `pg_receivewal -D` directory: it is the only copy of received WAL until `archive-push` succeeds, so it must survive recreating the agent (task 60 D2a). Pin its name like the `pgdata-*` volumes and never delete it while it holds segments.
+- [x] `migrate` service (53 Phase 5). **Changed 2026-11-29:** `postgres:18.7` running psql on the idempotent `migration_script.sql` from Dokploy's checkout, the same script CI ran, instead of a `migrate` branch in the API. `restart: "no"`, `depends_on: postgres (service_healthy, required: false)`, so it waits for Postgres when the profile runs it and works against the Dokploy DBs before the cutover.
+- [x] `api`: `depends_on: migrate (service_completed_successfully)` (migrate waits for postgres). `keycloak`: `depends_on: postgres (service_healthy, required: false)`.
 - [ ] Connection strings point at `postgres:5432`. Remove the "Do not add a postgres service here" comment and update the header's env var list.
 - [ ] Confirm the Dokploy compose type is **Docker Compose**, not Stack. Swarm ignores `depends_on` conditions and one-shot services, and the `deploy:` blocks only mean anything in Stack mode. Drop or keep them deliberately.
 - [ ] Staging compose: use the same `postgres` image, plus the `migrate` service, so e2e tests the migration before prod sees it. Whether staging gets its own agent and ops bucket is open in task 60.
-- [ ] `ci.yml`: remove the `migrate` job and `publish-api`'s `needs: migrate`. Delete the `DATABASE_URL` GitHub secret.
-- [ ] Coordinate with [task 44](44-auto-rollback.md): its rollback check reads `__EFMigrationsHistory` through `DATABASE_URL` from GitHub. Switch it to the image-label approach in 53 Phase 5, whichever task lands second.
+- [x] `ci.yml`: remove the `migrate` job and `publish-api`'s `needs: migrate`.
+- [ ] Delete the `DATABASE_URL` GitHub secret (Niels, after the cutover; `prod-db.ps1 cutover` reminds you).
+- [x] Coordinate with [task 44](44-auto-rollback.md): its rollback check compares the migrations folder between tags with `git diff`, so it never reads prod.
 
 ### 3. Backup schedules (in the agent)
 

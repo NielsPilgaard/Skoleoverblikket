@@ -1,51 +1,51 @@
 # VPS manual steps
 
-[harden.sh](harden.sh) does everything it can on the server itself. These are the steps it can't do: the ones in OVH, Dokploy, Grafana and on your own machine. Work through them in order.
+What only a person can do (OVH, Dokploy, GitHub, Grafana). Open items first; delete an item once it's done.
 
-## Before the script
+## Open
 
-1. **Emergency access.** Make sure you can log in through the OVH KVM console (OVH Control Panel → the VPS → KVM). It is the way back in if SSH breaks.
-2. **SSH key** on your own machine (Windows):
+1. **Close port 3000** (the Dokploy panel over plain HTTP). Check that the `DOKPLOY_URL` secret in the GitHub `production` environment is the panel's HTTPS domain, then Dokploy → Settings → Web Server → **Disable access via ip:port**. Afterwards `harden.sh` must list no Docker-published ports.
+2. **Grafana alerts reach nobody yet.** Create the `Skoleoverblikket` email contact point and its notification policy ([Grafana README](../grafana/README.md)), then import the `skoleoverblikket-host` group from [alert-rules.json](../grafana/alert-rules.json). The four API rules already exist.
+3. **OVH Edge Network Firewall**, optional: allow only 22, 80 and 443, plus replies to the server's own traffic (established TCP, DNS). An extra layer only: it doesn't filter IPv6 or other OVH servers.
 
-   ```powershell
-   ssh-keygen -t ed25519          # set a passphrase
-   type $env:USERPROFILE\.ssh\id_ed25519.pub | ssh debian@<vps> "umask 077; mkdir -p ~/.ssh; cat >> ~/.ssh/authorized_keys"
-   ssh debian@<vps>               # must log in without asking for the server password
-   ```
+## Move the databases into compose (task 54)
 
-   Add a second key from another device the same way, so losing one laptop doesn't lock you out. On a new VPS, paste the public key into the OVH order form instead.
-3. **Grafana Cloud token.** Grafana Cloud portal → Access Policies → a policy with only `metrics:write` and `logs:write`, scoped to the stack → create a token. From the stack's Prometheus and Loki details pages, note the push URL and user number of each. The script asks for all five values the first time.
-4. **Dokploy:**
-   - No database should have an **External Port**. Reach databases through an SSH tunnel instead.
-   - The panel should have a domain with HTTPS and **Disable access via ip:port** turned on. Point the `DOKPLOY_URL` secret in the GitHub `production` environment at that domain first, or deploys fail.
-   - 2FA on the Dokploy admin user.
-   - Don't turn on Dokploy's Docker cleanup. It can remove unused volumes, which would delete the spare pgdata volume and the drill volume ([RESTORE.md](../../docs/RESTORE.md)). The script installs its own weekly prune, which never touches volumes.
+[scripts/prod-db.ps1](../../scripts/prod-db.ps1) moves the two Dokploy databases into one Postgres server in `docker-compose.prod.yml`, with the backup agent. These are the steps it can't do; the full checklist is [task 54](../../tasks/54-move-vps.md).
 
-## Running the script
+**Before:**
 
-First open a second SSH session (`ssh debian@<vps>`) and leave it open until step 1 below has worked: the session that runs the script ends with it, and the second one is your way back in if the new SSH settings lock you out.
+1. Merge the PR with the script. Then a PR that moves the `postgres` and `backup-agent` image pins in `docker-compose.prod.yml` to `sha-<that merge commit>`: until then they are the Postgres 17 images, which `prepare` refuses.
+2. Every developer: `pwsh scripts/nuke.ps1` before the next `aspire run` (deletes local dev data). The dev database moves to Postgres 18 too, which can't start on the old data.
+3. Rehearse on the local fake prod: `local-up`, `prepare -Apply`, `rehearse -Apply`, `cutover -Apply`, `rollback -Apply`, `local-down`.
+4. OVH Object Storage: a pgBackRest bucket with its own read-write key; `skoleoverblikket-ops` with an agent key (read-write) and an API key (read-only), and a lifecycle rule deleting `history/` after 400 days.
+5. elmah.io: four heartbeats (WAL every 30 minutes, backup daily, drill and verify weekly) and a key that can only write heartbeats.
+6. In the terminal that runs the script: `$env:DOKPLOY_URL` = the panel's HTTPS domain, `$env:DOKPLOY_API_KEY` = a key from Dokploy → Settings → Profile → API.
+7. `pwsh scripts/prod-db.ps1 prepare -Prod debian@<vps>` writes `~/.skoleoverblikket/prod/backup.env`. Fill it in from 4 and 5.
 
-```powershell
-scp infrastructure/vps/harden.sh debian@<vps>:
-ssh -t debian@<vps> sudo bash harden.sh
-```
+**The move.** Each step first without `-Apply`, read it, then with:
 
-The settings are listed at the top of the script. Password login is only turned off once you have logged in with your key; otherwise the script says so and leaves it on. On a new VPS, run it before installing Dokploy, with `LOCK_SSH=yes`.
+1. `status -Prod debian@<vps>`
+2. `prepare -Prod debian@<vps> -Apply`: a normal deploy. The new Postgres starts empty; the app stays on the old databases.
+3. `rehearse -Prod debian@<vps> -Apply`: copies, compares, drops. Note the time.
+4. The day before, tell the schools' admins: "Skoleoverblikket er utilgængeligt lørdag kl. 21–22 pga. vedligeholdelse."
+5. `cutover -Prod debian@<vps> -Apply`, outside school hours, nothing being merged to `main`. If it stops half-way, run it again, or `rollback -Prod debian@<vps> -Apply`.
 
-## After the script
+**After:**
 
-1. **Test a new login** with `ssh debian@<vps>` in a new terminal while the second session is still open. If it fails, fix it from that session, or from the KVM console.
-2. **Reboot** in a quiet window if the script says one is pending: `ssh -t debian@<vps> sudo REBOOT=yes bash harden.sh`, or `sudo reboot`.
-3. **Check:**
-   - The app and Keycloak log in.
-   - The Dokploy panel loads, and a deploy goes through.
-   - From outside the server, only 22 (TCP), 80 (TCP) and 443 (TCP and UDP) answer. Plain `nmap <vps>` checks only the 1,000 most common ports, so scan all TCP ports and the common UDP ones: `nmap -Pn -p- <vps>` and `sudo nmap -Pn -sU --top-ports 200 <vps>`. If the VPS has an IPv6 address, run both again with `-6 <ipv6>`. The UDP scan covers only the 200 most common UDP ports, so it can't rule out others; `-sU -p-` checks them all but takes hours.
-   - Grafana Explore shows `up{job="integrations/node_exporter", service="skoleoverblikket"}` and the server's journal in Loki.
-4. **Alert rules.** Once metrics arrive, import the `skoleoverblikket-host` group from [alert-rules.json](../grafana/alert-rules.json). Don't import it earlier: "VPS down" fires when there is no data.
-5. **Contact point.** The rules only notify through the `Skoleoverblikket` email contact point and its notification policy ([Grafana README](../grafana/README.md)).
+1. Log in on skoleoverblikket.dk, open a schema, download a file. elmah.io: no new errors.
+2. `pwsh scripts/backup-console.ps1 debian@<vps>`: green, WAL under 15 minutes old, all four heartbeats in.
+3. Stripe → Developers → Webhooks: resend deliveries that failed during the window.
+4. GitHub `production` environment: delete the `DATABASE_URL` secret. It has lived in CI; treat the old password as leaked.
+5. `pwsh scripts/prod-db.ps1 keycloak -Prod debian@<vps> -AdminUser <your master admin>`, then with `-Apply` (stop a local Keycloak first; it uses port 8180 too). Log in as superadmin in a private window: it must ask you to set up the app (task 64).
+6. Move `~/.skoleoverblikket/prod` into the password manager, then delete it. Without the backup cipher in it, the backups can't be read.
+7. After 7 days without a rollback: delete the two old Dokploy databases and their volumes (personal data) and log the date in task 54. Then the PR that removes the `selfhosted-db` profile (task 54 step 13), and delete `COMPOSE_PROFILES` in Dokploy.
 
-## Edge firewall
+## New server only
 
-Ports published by Docker bypass ufw. Close any the script lists (step 4 under "Before the script" covers the usual ones); that is the real fix.
+Done on the current VPS. For the next one, in order:
 
-OVH's Edge Network Firewall (free, in front of the VPS) is an extra layer, not the boundary: it only filters IPv4 from outside OVH, not IPv6 or traffic from other OVH servers. Allow only 22, 80 and 443. It doesn't track connections, so it also needs rules that let replies to the server's own outgoing traffic back in (established TCP, DNS replies).
+1. Check OVH KVM console access (your way in if SSH breaks). Paste your SSH public key, and a second one from another device, into the OVH order form.
+2. Grafana Cloud: an access policy with only `metrics:write` and `logs:write`, a token, and the Prometheus and Loki push URLs and user numbers. `harden.sh` asks for them.
+3. Before installing Dokploy, with a second SSH session open: `scp infrastructure/vps/harden.sh debian@<vps>:` and `ssh -t debian@<vps> sudo LOCK_SSH=yes bash harden.sh`. Test a new login before closing the second session; reboot if it says so.
+4. Dokploy: 2FA on the admin user, a domain with HTTPS for the panel, **Disable access via ip:port**, no database with an External Port, and Dokploy's Docker cleanup off (it can delete the spare pgdata and drill volumes).
+5. Check from outside: only 22, 80 and 443 answer (`nmap -Pn -p- <vps>`, `sudo nmap -Pn -sU --top-ports 200 <vps>`, again with `-6` if it has IPv6). Then items 2 and 3 under Open.
