@@ -70,15 +70,17 @@ async function saveEnvironment(compose) {
     console.log(`Environment updated to ${IMAGE_TAG}`);
 }
 
-async function redeploy() {
-    await post("compose.redeploy", {
+// compose.deploy, not compose.redeploy: redeploy reuses the server's checkout, so a change to
+// docker-compose.prod.yml wouldn't reach the server. deploy pulls the branch first.
+async function deploy() {
+    await post("compose.deploy", {
         composeId: DOKPLOY_COMPOSE_ID,
         title: `Deploy ${IMAGE_TAG}`,
     });
-    console.log("Redeploy triggered");
+    console.log("Deploy triggered");
 }
 
-// compose.redeploy only queues the job, so right afterwards the newest deployment can
+// compose.deploy only queues the job, so right afterwards the newest deployment can
 // still be the previous one. Wait for a deployment we haven't seen before.
 async function waitForNewDeployment(previousId) {
     for (let i = 0; i < 60; i++) {
@@ -192,7 +194,7 @@ console.log(`Previous tag: ${previousTag || "(none)"}`);
 if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `previous_tag=${previousTag}\n`);
 
 await saveEnvironment(compose);
-await redeploy();
+await deploy();
 const started = await waitForNewDeployment(previous?.deploymentId);
 console.log(`Deployment ${started.deploymentId} started, polling status...`);
 

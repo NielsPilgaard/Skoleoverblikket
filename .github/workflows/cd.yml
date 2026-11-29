@@ -137,7 +137,7 @@ jobs:
             echo "::error title=No rollback::No previous tag to roll back to. $IMAGE_TAG stays live."
             exit 1
           fi
-          # CI migrates prod before publishing, so the schema is already the new one. Old code
+          # The migrate service already moved the schema to the new one. Old code
           # against it may be worse than the bug: leave that call to a human.
           if ! git diff --quiet "${PREVIOUS_TAG#sha-}" "${IMAGE_TAG#sha-}" -- api/Skoleoverblikket.Api/Data/Migrations/; then
             echo "::error title=No rollback::Migrations changed between $PREVIOUS_TAG and $IMAGE_TAG (or the diff failed). $IMAGE_TAG stays live: $REASON"

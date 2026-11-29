@@ -79,6 +79,11 @@ services:
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
     ports:
       - "127.0.0.1:8180:8080"
+    # See migrate: only when the profile runs postgres.
+    depends_on:
+      postgres:
+        condition: service_healthy
+        required: false
     networks:
       - dokploy-network
     restart: unless-stopped
@@ -165,6 +170,46 @@ services:
       - selfhosted-db
     stop_grace_period: 30s
 
+  # Applies the idempotent EF migration script before the api starts (task 54). CI no longer reaches the
+  # database, so it needs no public port. The script comes from Dokploy's checkout of the branch, the
+  # same commit as this file. DATABASE_URL is the api's Npgsql string (Host=...;Password=...), turned
+  # into PG* variables here; its values must not contain ';'.
+  migrate:
+    image: postgres:18.7
+    entrypoint:
+      - sh
+      - -c
+      - |
+        set -eu
+        IFS=';'
+        for pair in $$DATABASE_URL; do
+          key=$$(printf '%s' "$${pair%%=*}" | tr '[:upper:]' '[:lower:]' | tr -d ' ')
+          value=$${pair#*=}
+          case "$$key" in
+            host|server) export PGHOST="$$value" ;;
+            port) export PGPORT="$$value" ;;
+            username|userid|user) export PGUSER="$$value" ;;
+            password) export PGPASSWORD="$$value" ;;
+            database) export PGDATABASE="$$value" ;;
+          esac
+        done
+        unset IFS
+        export PGOPTIONS="-c client_min_messages=warning"
+        exec psql -v ON_ERROR_STOP=1 -q -f /migrations/migration_script.sql
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+    volumes:
+      - ../../api/Skoleoverblikket.Api/Data/Migrations/migration_script.sql:/migrations/migration_script.sql:ro
+    # Only when the profile runs postgres (required: false). A deploy that changes postgres' env, such as
+    # a password, recreates it, and migrate must not start in that gap.
+    depends_on:
+      postgres:
+        condition: service_healthy
+        required: false
+    networks:
+      - dokploy-network
+    restart: "no"
+
   api:
     image: ${API_IMAGE:-ghcr.io/nielspilgaard/skoleoverblikket-api:latest}
     environment:
@@ -203,6 +248,8 @@ services:
     depends_on:
       keycloak:
         condition: service_started
+      migrate:
+        condition: service_completed_successfully
     networks:
       - dokploy-network
     restart: unless-stopped
