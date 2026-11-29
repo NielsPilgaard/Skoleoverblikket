@@ -109,7 +109,7 @@ Email is the login name and is matched against `Staff`/`Parent`/`BoardMember` ro
 **Prod checklist (D5 A), Niels.** In the prod admin console, realm Skoleoverblikket:
 
 1. Deploy the new Keycloak image first (it carries the themes and the email event filter).
-2. Open the tunnel (`ssh -L 8180:127.0.0.1:8180 ubuntu@<vps>`) and run `pwsh scripts/sync-keycloak-auth.ps1 -AdminUser <your master admin>`. It asks for your password and app code and lists what differs from the realm file: password and OTP policy, required actions and their "Maximum age of authentication", the `email` event listener, the `skoleoverblikket browser`, `skoleoverblikket direct grant` and `skoleoverblikket reset credentials` flows (with the superadmin sub-flows on) and their bindings. Nothing changes yet.
+2. Stop a local Keycloak (Aspire uses port 8180 too) and run `pwsh scripts/sync-keycloak-auth.ps1 ubuntu@<vps> -AdminUser <your master admin>`. It opens the tunnel, asks for your password and app code and lists what differs from the realm file: password and OTP policy, required actions and their "Maximum age of authentication", the `email` event listener, the `skoleoverblikket browser`, `skoleoverblikket direct grant` and `skoleoverblikket reset credentials` flows (with the superadmin sub-flows on) and their bindings. Nothing changes yet.
 3. If the list looks right, run it again with `-Apply`, then once more without: it must say "Everything matches the realm file".
 4. Log in as superadmin in a private window: it must ask you to set up the app. Save the codes from Min konto once it ships.
 5. Tick this item.
@@ -176,7 +176,7 @@ Admin reset (D4), in the owning services (`StaffService` or equivalent, plus par
 **Prod checklist (D5 A), Niels.** After the Phase 1 list:
 
 1. Deploy the new Keycloak image (it carries the passkey pages and the Danish passkey messages).
-2. Run `pwsh scripts/sync-keycloak-auth.ps1 -AdminUser <your master admin>` as in Phase 1. The dry run must list the Webauthn policy, Webauthn Register's "Maximum age of authentication", WebAuthn Authenticator in the two-factor sub-flow and `otp` + `webauthn` in the superadmin condition, unless Phase 1's `-Apply` already ran with this realm file: then it says "Everything matches the realm file" and step 3 is done.
+2. Run `pwsh scripts/sync-keycloak-auth.ps1 ubuntu@<vps> -AdminUser <your master admin>` as in Phase 1. The dry run must list the Webauthn policy, Webauthn Register's "Maximum age of authentication", WebAuthn Authenticator in the two-factor sub-flow and `otp` + `webauthn` in the superadmin condition, unless Phase 1's `-Apply` already ran with this realm file: then it says "Everything matches the realm file" and step 3 is done.
 3. Run it with `-Apply`, then once more without: it must say "Everything matches the realm file".
 4. On your phone: Min konto → "Tilføj adgangsnøgle", log out, log in with it.
 5. Tick this item.

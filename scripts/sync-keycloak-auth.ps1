@@ -26,10 +26,15 @@
     bound, so logins never get weaker than before the run. Run the script again to finish. Flows that
     share a config are rebuilt together, because deleting a flow deletes its configs.
 
-    Run it through the tunnel to the admin console (docs/DEPLOYMENT.md):
-        ssh -L 8180:127.0.0.1:8180 ubuntu@<vps>
-        pwsh scripts/sync-keycloak-auth.ps1 -AdminUser <your master admin>
-        pwsh scripts/sync-keycloak-auth.ps1 -AdminUser <your master admin> -Apply
+    Pass the VPS and the script opens the SSH tunnel to the admin console for the run
+    (docs/DEPLOYMENT.md):
+        pwsh scripts/sync-keycloak-auth.ps1 ubuntu@<vps> -AdminUser <your master admin>
+        pwsh scripts/sync-keycloak-auth.ps1 ubuntu@<vps> -AdminUser <your master admin> -Apply
+
+.PARAMETER Server
+    SSH target of the VPS, e.g. ubuntu@203.0.113.10 or a Host alias from ~/.ssh/config. The script
+    tunnels localhost:8180 to it and closes the tunnel when done. Leave it out when a tunnel is
+    already open, or with -KeycloakBase for a scratch Keycloak.
 
 .PARAMETER KeycloakBase
     Keycloak's admin address. Default: http://localhost:8180 (the SSH tunnel).
@@ -45,6 +50,7 @@
 #>
 
 param(
+    [Parameter(Position = 0)][string]$Server,
     [string]$KeycloakBase = "http://localhost:8180",
     [Parameter(Mandatory)][string]$AdminUser,
     # Asked for when left out. Only for tests against a scratch Keycloak: a password here lands in shell history.
@@ -57,6 +63,56 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
+
+# ── Tunnel ──────────────────────────────────────────────────────────────────────
+# With -Server, open the tunnel, run this script again through it, then close it. The port stays 8180,
+# because KC_HOSTNAME_ADMIN points the console there. A local Keycloak on 8180 (Aspire) would otherwise
+# take the requests, and prod admins don't exist there.
+
+function Test-LocalPort([int]$Port) {
+    try { [System.Net.Sockets.TcpClient]::new("127.0.0.1", $Port).Dispose(); $true } catch { $false }
+}
+
+if ($Server) {
+    if ($PSBoundParameters.ContainsKey("KeycloakBase")) {
+        Write-Host "Pass -Server or -KeycloakBase, not both." -ForegroundColor Red
+        exit 1
+    }
+    if (-not (Get-Command ssh -ErrorAction SilentlyContinue)) {
+        Write-Host "ssh not found. Install OpenSSH (Windows: Settings > Optional features > OpenSSH Client)." -ForegroundColor Red
+        exit 1
+    }
+    if (Test-LocalPort 8180) {
+        Write-Host "Port 8180 is in use, probably by a local Keycloak (Aspire) or an open tunnel. Stop it (docker ps, docker stop <keycloak container>) or close the tunnel, then run again." -ForegroundColor Red
+        exit 1
+    }
+
+    Write-Host "Opening the tunnel to $Server..."
+    $tunnel = Start-Process ssh -PassThru -NoNewWindow -ArgumentList @(
+        '-N',
+        '-o', 'ConnectTimeout=15',
+        '-o', 'ExitOnForwardFailure=yes',
+        '-o', 'ServerAliveInterval=30',
+        '-L', '8180:127.0.0.1:8180',
+        $Server
+    )
+    try {
+        for ($i = 0; $i -lt 40 -and -not $tunnel.HasExited -and -not (Test-LocalPort 8180); $i++) {
+            Start-Sleep -Milliseconds 500
+        }
+        if ($tunnel.HasExited -or -not (Test-LocalPort 8180)) {
+            Write-Host "The tunnel didn't come up. Check that this works: ssh $Server" -ForegroundColor Red
+            exit 1
+        }
+        $rest = @{} + $PSBoundParameters
+        $rest.Remove("Server")
+        & $PSCommandPath @rest
+    }
+    finally {
+        if (-not $tunnel.HasExited) { Stop-Process -Id $tunnel.Id -ErrorAction SilentlyContinue }
+    }
+    exit 0
+}
 
 $base = $KeycloakBase.TrimEnd('/')
 $admin = "$base/admin/realms/$Realm"
