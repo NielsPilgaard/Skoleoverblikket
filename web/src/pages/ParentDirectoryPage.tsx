@@ -71,7 +71,12 @@ function ParentContact({ parent }: { parent: KontaktParentDto }) {
 export default function ParentDirectoryPage() {
   usePageTitle('Kontakt')
 
-  const { data: parents = [], isLoading } = useQuery({
+  const {
+    data: parents = [],
+    isLoading,
+    isError,
+    refetch,
+  } = useQuery({
     ...getApiV1ContactDirectoryOptions(),
     select: (data) => data as KontaktParentDto[],
   })
@@ -81,29 +86,45 @@ export default function ParentDirectoryPage() {
   return (
     <div className="max-w-3xl mx-auto px-4 py-8 space-y-4">
       <h1 className="font-display text-2xl font-semibold text-gray-900">Kontakter</h1>
-      <PersonList
-        items={groups}
-        isLoading={isLoading}
-        testId="contact-directory"
-        // Not "elever": parents with no linked student get a card of their own.
-        noun={{ one: 'kontakt', other: 'kontakter' }}
-        searchText={(g) => `${g.studentName} ${g.parents.map((p) => p.name ?? '').join(' ')}`}
-        searchPlaceholder="Søg efter elev eller forælder"
-        empty={<p>Ingen forældre at vise.</p>}
-        toPerson={(g) => ({
-          key: g.studentId,
-          testId: 'contact-directory-row',
-          name: g.studentName,
-          subtitle: g.parents.map((p) => p.name).join(' og '),
-          content: (
-            <div className="space-y-3">
-              {g.parents.map((p) => (
-                <ParentContact key={p.id} parent={p} />
-              ))}
-            </div>
-          ),
-        })}
-      />
+      {isError ? (
+        <div
+          className="bg-red-50 border border-red-200 rounded-xl p-5 text-center"
+          data-testid="contact-directory-error"
+        >
+          <p className="text-red-700 text-sm font-medium">Kunne ikke hente kontakterne</p>
+          <button
+            type="button"
+            onClick={() => refetch()}
+            className="mt-3 min-h-[44px] px-4 py-2 text-sm bg-red-100 text-red-700 rounded-lg hover:bg-red-200 transition-colors"
+          >
+            Prøv igen
+          </button>
+        </div>
+      ) : (
+        <PersonList
+          items={groups}
+          isLoading={isLoading}
+          testId="contact-directory"
+          // Not "elever": parents with no linked student get a card of their own.
+          noun={{ one: 'kontakt', other: 'kontakter' }}
+          searchText={(g) => `${g.studentName} ${g.parents.map((p) => p.name ?? '').join(' ')}`}
+          searchPlaceholder="Søg efter elev eller forælder"
+          empty={<p>Ingen forældre at vise.</p>}
+          toPerson={(g) => ({
+            key: g.studentId,
+            testId: 'contact-directory-row',
+            name: g.studentName,
+            subtitle: g.parents.map((p) => p.name).join(' og '),
+            content: (
+              <div className="space-y-3">
+                {g.parents.map((p) => (
+                  <ParentContact key={p.id} parent={p} />
+                ))}
+              </div>
+            ),
+          })}
+        />
+      )}
     </div>
   )
 }
