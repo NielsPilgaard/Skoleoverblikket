@@ -12,6 +12,15 @@ interface ChangelogEntry {
  */
 export const changelog: ChangelogEntry[] = [
   {
+    date: '2026-11-30',
+    title: 'Min konto med tofaktor',
+    changes: [
+      'Under "Min konto", som du finder ved at trykke på dit navn i menuen, kan du skifte adgangskode og logge ud på alle enheder på én gang.',
+      'Du kan beskytte dit login med tofaktor: en godkendelses-app på telefonen eller en adgangsnøgle som fx Face ID, og gendannelseskoder til hvis du mister telefonen. Du får en e-mail, når noget ændres.',
+      'Har en medarbejder, forælder eller et bestyrelsesmedlem mistet sin telefon, kan skolens administrator nulstille tofaktor for dem med "Nulstil tofaktor".',
+    ],
+  },
+  {
     date: '2026-11-23',
     title: 'Ny ugeplan til forældre',
     changes: [
