@@ -176,17 +176,20 @@ public sealed class AbsenceStatsService(AppDbContext db)
 	}
 
 	/// <summary>
-	/// Ulovligt fravær for one student in the quarter starting <paramref name="quarterStart"/>, and the
+	/// Ulovligt fravær per student in the quarter starting <paramref name="quarterStart"/>, and the
 	/// number of school days in that whole quarter. Used to decide the 10% follow-up notification.
+	/// Loads the calendar and the records once for all the students.
 	/// </summary>
-	public async Task<(decimal UnauthorizedDays, int SchoolDaysInQuarter)> GetUnauthorizedShareAsync(
-		Guid studentId, DateOnly quarterStart, CancellationToken cancellationToken)
+	public async Task<(Dictionary<Guid, decimal> UnauthorizedDays, int SchoolDaysInQuarter)> GetUnauthorizedSharesAsync(
+		List<Guid> studentIds, DateOnly quarterStart, CancellationToken cancellationToken)
 	{
 		var quarterEnd = SchoolDayCalendar.QuarterEnd(quarterStart);
 		var calendar = await SchoolDayCalendar.LoadAsync(db, quarterStart, quarterEnd, cancellationToken);
-		var rows = await LoadRowsAsync([studentId], quarterStart, quarterEnd, cancellationToken);
+		var rows = await LoadRowsAsync(studentIds, quarterStart, quarterEnd, cancellationToken);
 		var days = ResolveDays(rows, calendar, quarterStart, quarterEnd);
-		return (Sum(days.GetValueOrDefault(studentId)).Unauthorized, calendar.CountSchoolDays(quarterStart, quarterEnd));
+		return (
+			studentIds.ToDictionary(id => id, id => Sum(days.GetValueOrDefault(id)).Unauthorized),
+			calendar.CountSchoolDays(quarterStart, quarterEnd));
 	}
 
 	public static AbsenceFlag FlagFor(decimal unauthorizedDays, int schoolDaysInQuarter)

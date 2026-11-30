@@ -437,7 +437,7 @@ public sealed class AbsenceService(
 				report.StudentId, NotificationType.UnauthorizedAbsence, report.Id,
 				$"{report.Student.Name}s fravær {report.Date.ToString("d. MMMM", Danish)} er registreret som ulovligt fravær",
 				cancellationToken);
-			await CheckThresholdAsync(report.StudentId, report.Date, cancellationToken);
+			await CheckThresholdsAsync([report.StudentId], report.Date, cancellationToken);
 		}
 
 		return CategoryChangeResult.Changed;
@@ -683,10 +683,8 @@ public sealed class AbsenceService(
 
 		await NotifyUnauthorizedAsync(newUnauthorized.Concat(becameUnauthorized).ToList(), date, cancellationToken);
 
-		foreach (var studentId in newUnauthorized.Concat(becameUnauthorized).Select(r => r.StudentId).Distinct())
-		{
-			await CheckThresholdAsync(studentId, date, cancellationToken);
-		}
+		await CheckThresholdsAsync(
+			newUnauthorized.Concat(becameUnauthorized).Select(r => r.StudentId).Distinct().ToList(), date, cancellationToken);
 
 		return SaveAttendanceResult.Saved;
 	}
@@ -851,15 +849,32 @@ public sealed class AbsenceService(
 		return true;
 	}
 
-	private async Task CheckThresholdAsync(Guid studentId, DateOnly date, CancellationToken cancellationToken)
+	/// <summary>
+	/// Warns the follow-up staff once per quarter about each of the students whose ulovligt fravær
+	/// has reached 10% of the quarter's school days on <paramref name="date"/>.
+	/// </summary>
+	private async Task CheckThresholdsAsync(List<Guid> studentIds, DateOnly date, CancellationToken cancellationToken)
 	{
-		var quarterStart = SchoolDayCalendar.QuarterStart(date);
-		var (unauthorizedDays, schoolDays) = await stats.GetUnauthorizedShareAsync(studentId, quarterStart, cancellationToken);
-		if (AbsenceStatsService.FlagFor(unauthorizedDays, schoolDays) == AbsenceFlag.None)
+		if (studentIds.Count == 0)
 		{
 			return;
 		}
 
+		var quarterStart = SchoolDayCalendar.QuarterStart(date);
+		var (unauthorizedDays, schoolDays) = await stats.GetUnauthorizedSharesAsync(studentIds, quarterStart, cancellationToken);
+
+		foreach (var studentId in studentIds)
+		{
+			if (AbsenceStatsService.FlagFor(unauthorizedDays[studentId], schoolDays) != AbsenceFlag.None)
+			{
+				await WarnFollowUpStaffAsync(studentId, quarterStart, unauthorizedDays[studentId], schoolDays, cancellationToken);
+			}
+		}
+	}
+
+	private async Task WarnFollowUpStaffAsync(
+		Guid studentId, DateOnly quarterStart, decimal unauthorizedDays, int schoolDays, CancellationToken cancellationToken)
+	{
 		var followUp = await GetOrCreateFollowUpAsync(studentId, quarterStart, cancellationToken);
 		if (followUp.WarningSentAt is not null)
 		{
