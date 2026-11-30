@@ -108,6 +108,43 @@ public sealed class AbsenceStatsTests(ApiFactory factory)
 	}
 
 	[Test]
+	public async Task ReachingTenPercent_WarnsAdminsOncePerStudent()
+	{
+		if (RecentSchoolDay() is not { } day)
+		{
+			return;
+		}
+
+		await _kit.ShapeQuarterAsync(_admin, day, schoolDays: 10);
+		var classId = await _kit.CreateClassAsync(_admin, "7.d", 7);
+		var first = await _kit.CreateStudentAsync(classId, "Første Elev");
+		var second = await _kit.CreateStudentAsync(classId, "Anden Elev");
+		var sick = await _kit.CreateStudentAsync(classId, "Syg Elev");
+
+		await SaveAttendanceAsync(_admin, classId, day, AttendanceCheckpoint.StartOfDay,
+			(first.Id, AbsenceCategory.Unauthorized), (second.Id, AbsenceCategory.Unauthorized), (sick.Id, AbsenceCategory.Illness));
+
+		// Flipping to sick and back is a new ulovligt mark, but the quarter's warning was already sent.
+		await SaveAttendanceAsync(_admin, classId, day, AttendanceCheckpoint.StartOfDay,
+			(first.Id, AbsenceCategory.Illness), (second.Id, AbsenceCategory.Unauthorized), (sick.Id, AbsenceCategory.Illness));
+		await SaveAttendanceAsync(_admin, classId, day, AttendanceCheckpoint.StartOfDay,
+			(first.Id, AbsenceCategory.Unauthorized), (second.Id, AbsenceCategory.Unauthorized), (sick.Id, AbsenceCategory.Illness));
+
+		var studentIds = new Guid?[] { first.Id, second.Id, sick.Id };
+		var warnings = NoOpNotificationService.BatchRequests
+			.Where(n => n.Type == NotificationType.AbsenceThreshold && studentIds.Contains(n.ReferenceId))
+			.ToList();
+		await Assert.That(warnings.Select(w => w.ReferenceId).Distinct()).IsEquivalentTo(new Guid?[] { first.Id, second.Id });
+		await Assert.That(warnings.All(w => w.RecipientType == RecipientType.Staff)).IsTrue();
+
+		// Both of the school's admins, once each per student.
+		await Assert.That(warnings.Count(w => w.ReferenceId == first.Id)).IsEqualTo(2);
+		await Assert.That(warnings.Count(w => w.ReferenceId == second.Id)).IsEqualTo(2);
+		await Assert.That(warnings.First(w => w.ReferenceId == first.Id).Body)
+			.IsEqualTo($"Første Elev (7.d) har 10% ulovligt fravær i {QuarterOf(day).Quarter}. kvartal. Orientér forældrene.");
+	}
+
+	[Test]
 	public async Task FifteenPercentUnauthorized_FlagsCritical_AndIsInCsv()
 	{
 		if (RecentSchoolDay() is not { } day)
