@@ -20,7 +20,7 @@ What only a person can do (OVH, Dokploy, GitHub, Grafana). Open items first; del
 4. OVH Object Storage: a pgBackRest bucket with its own read-write key; `skoleoverblikket-ops` with an agent key (read-write) and an API key (read-only), and a lifecycle rule deleting `history/` after 400 days.
 5. elmah.io: four heartbeats (WAL every 30 minutes, backup daily, drill and verify weekly) and a key that can only write heartbeats.
 6. In the terminal that runs the script: `$env:DOKPLOY_URL` = the panel's HTTPS domain, `$env:DOKPLOY_API_KEY` = a key from Dokploy → Settings → Profile → API.
-7. `pwsh scripts/prod-db.ps1 prepare -Prod debian@<vps>` writes `~/.skoleoverblikket/prod/backup.env`. Fill it in from 4 and 5.
+7. `pwsh scripts/prod-db.ps1 prepare -Prod debian@<vps> -Apply` writes `~/.skoleoverblikket/prod/backup.env` and stops before it changes anything on the server. Fill the file in from 4 and 5.
 
 **The move.** Each step first without `-Apply`, read it, then with:
 

@@ -67,7 +67,7 @@ What Dokploy's Environment tab sets for `docker-compose.prod.yml`. Compose maps 
 
 | Variable (Dokploy env) | Container setting | Description |
 | --- | --- | --- |
-| `DATABASE_URL` | API `ConnectionStrings__skoleoverblikket-db`, and the `migrate` service | App database connection string (Npgsql: `Host=...;Port=...;Username=...;Password=...;Database=...`). The `migrate` service applies `migration_script.sql` with it before the API starts on every deploy, so the user needs DDL rights. No value may contain `;`. |
+| `DATABASE_URL` | API `ConnectionStrings__skoleoverblikket-db`, and the `migrate` service | App database connection string (Npgsql: `Host=...;Port=...;Username=...;Password=...;Database=...`). The `migrate` service applies `migration_script.sql` with it before the API starts on every deploy, so the user needs DDL rights. No value may contain `;` or be quoted: `migrate` stops with an error on a quoted value. |
 | `Keycloak_WebClientId` | API `Keycloak__WebClientId` | Public client of the web app, `skoleoverblikket-web`. |
 | `Keycloak_AdminClientId`, `Keycloak_AdminClientSecret` | API `Keycloak__AdminClientId`, `__AdminClientSecret` | Service-account client for the Keycloak admin API, `skoleoverblikket-admin`. Rotate the secret in Keycloak → Clients → Credentials. |
 | `ObjectStorage_ServiceUrl`, `ObjectStorage_PublicEndpoint`, `ObjectStorage_DefaultBucketName` | API `ObjectStorage__*` | File storage endpoint and bucket. Compose passes these as set, so set them in Dokploy even though `appsettings.json` has the same values. |

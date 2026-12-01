@@ -172,8 +172,9 @@ services:
 
   # Applies the idempotent EF migration script before the api starts (task 54). CI no longer reaches the
   # database, so it needs no public port. The script comes from Dokploy's checkout of the branch, the
-  # same commit as this file. DATABASE_URL is the api's Npgsql string (Host=...;Password=...), turned
-  # into PG* variables here; its values must not contain ';'.
+  # same commit as this file (deploy.mjs refuses a branch whose migrations differ from the image's).
+  # DATABASE_URL is the api's Npgsql string (Host=...;Password=...), turned into PG* variables here;
+  # its values must not contain ';' or be quoted (migrate stops with an error).
   migrate:
     image: postgres:18.7
     entrypoint:
@@ -185,6 +186,9 @@ services:
         for pair in $$DATABASE_URL; do
           key=$$(printf '%s' "$${pair%%=*}" | tr '[:upper:]' '[:lower:]' | tr -d ' ')
           value=$${pair#*=}
+          case "$$value" in
+            \"*|\'*) echo "migrate: quoted values in DATABASE_URL aren't supported ($$key). Remove the quotes." >&2; exit 1 ;;
+          esac
           case "$$key" in
             host|server) export PGHOST="$$value" ;;
             port) export PGPORT="$$value" ;;

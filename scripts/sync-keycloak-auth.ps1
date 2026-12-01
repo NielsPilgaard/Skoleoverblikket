@@ -69,8 +69,13 @@ $ErrorActionPreference = "Stop"
 # because KC_HOSTNAME_ADMIN points the console there. A local Keycloak on 8180 (Aspire) would otherwise
 # take the requests, and prod admins don't exist there.
 
+# ssh listens on 127.0.0.1 or ::1, depending on the host's AddressFamily, and localhost:8180 reaches
+# either. Probe both, so a tunnel on ::1 counts as up and a local Keycloak on either counts as in use.
 function Test-LocalPort([int]$Port) {
-    try { [System.Net.Sockets.TcpClient]::new("127.0.0.1", $Port).Dispose(); $true } catch { $false }
+    foreach ($address in "127.0.0.1", "::1") {
+        try { [System.Net.Sockets.TcpClient]::new($address, $Port).Dispose(); return $true } catch {}
+    }
+    $false
 }
 
 if ($Server) {

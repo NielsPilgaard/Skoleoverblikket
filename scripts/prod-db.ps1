@@ -237,6 +237,14 @@ function Get-OldConnections([System.Collections.IDictionary]$EnvMap) {
 $script:tunnel = $null
 $script:dokploy = $null
 
+# ssh listens on 127.0.0.1 or ::1, depending on the host's AddressFamily. Either counts.
+function Test-Loopback([int]$Port) {
+    foreach ($address in "127.0.0.1", "::1") {
+        try { [System.Net.Sockets.TcpClient]::new($address, $Port).Dispose(); return $true } catch {}
+    }
+    $false
+}
+
 function Open-Prod {
     if (-not (Get-Command ssh -ErrorAction SilentlyContinue)) { Stop-Run "ssh not found. Install OpenSSH (Windows: Settings > Optional features > OpenSSH Client)." }
     $key = $env:DOKPLOY_API_KEY
@@ -250,15 +258,16 @@ function Open-Prod {
     else {
         # No domain given: tunnel to the panel's port 3000 on the server.
         $port = 13000
-        try { [System.Net.Sockets.TcpClient]::new("127.0.0.1", $port).Dispose(); Stop-Run "Port $port is in use. Close what uses it and run again." } catch [System.Net.Sockets.SocketException] {}
+        if (Test-Loopback $port) { Stop-Run "Port $port is in use. Close what uses it and run again." }
         $script:tunnel = Start-Process ssh -PassThru -NoNewWindow -ArgumentList @(
             "-N", "-o", "ConnectTimeout=15", "-o", "ExitOnForwardFailure=yes", "-o", "ServerAliveInterval=30",
             "-L", "${port}:127.0.0.1:3000", $Prod)
         for ($i = 0; $i -lt 40; $i++) {
             if ($script:tunnel.HasExited) { Stop-Run "The tunnel to Dokploy didn't come up (is ip:port access off? then set DOKPLOY_URL). Check: ssh $Prod" }
-            try { [System.Net.Sockets.TcpClient]::new("127.0.0.1", $port).Dispose(); break } catch { Start-Sleep -Milliseconds 500 }
+            if (Test-Loopback $port) { break }
+            Start-Sleep -Milliseconds 500
         }
-        $base = "http://127.0.0.1:$port"
+        $base = "http://localhost:$port"
     }
     $script:dokploy = @{ Base = "$base/api"; Headers = @{ "x-api-key" = $key } }
 
@@ -593,12 +602,30 @@ function Test-OldDatabases($State) {
     $all
 }
 
+# A deploy checks out the branch head, and its migrate service applies that commit's migrations before
+# the api image in the env starts. Same rule as deploy.mjs: they must match.
+function Test-MigrationsMatch([System.Collections.IDictionary]$EnvMap) {
+    if ($local) { return }
+    $tag = ($EnvMap["API_IMAGE"] ?? "") -replace '^.*:', ''
+    $branch = (Get-Compose).branch
+    if (-not $branch) { $branch = "main" }
+    git -C $repo fetch -q origin $branch
+    git -C $repo diff --quiet ($tag -replace '^sha-', '') FETCH_HEAD -- api/Skoleoverblikket.Api/Data/Migrations/
+    if ($LASTEXITCODE -eq 1) { Stop-Run "$branch has migrations that the running image $tag doesn't. Let CD deploy $branch's head first." }
+    if ($LASTEXITCODE -ne 0) { Stop-Run "Couldn't compare the migrations of $tag and $branch." }
+    Report ok "migrations of the running image ($tag) match $branch"
+}
+
 # A deploy during the cutover would start api against the old database. CD deploys after Staging.
 function Test-NoDeployRunning {
     if ($local -or -not (Get-Command gh -ErrorAction SilentlyContinue)) { return }
-    $running = gh run list --workflow staging.yml --status in_progress --json databaseId --jq "length" 2>$null
-    if ($running -and [int]$running -gt 0) { Stop-Run "A Staging/CD run is in progress. Wait for it, and don't merge to main until the cutover is done." }
-    Report ok "no Staging/CD run in progress (don't merge to main until this step is done)"
+    # Staging runs CD after e2e; cd.yml also runs on its own from workflow_dispatch (manual deploys, rollbacks).
+    foreach ($workflow in "staging.yml", "cd.yml") {
+        $running = gh run list --workflow $workflow --status in_progress --json databaseId --jq "length" 2>$null
+        if ($LASTEXITCODE -ne 0) { Stop-Run "Couldn't ask GitHub whether $workflow is running (gh auth status?)." }
+        if ($running -and [int]$running -gt 0) { Stop-Run "A $workflow run is in progress and may deploy. Wait for it, and don't merge to main until this step is done." }
+    }
+    Report ok "no staging.yml or cd.yml run in progress (don't merge to main or deploy until this step is done)"
 }
 
 # docker compose config with the compose file Dokploy will deploy and the env it will get. Catches a
@@ -744,6 +771,7 @@ function Step-Prepare {
     else { Report ok "env has the profile, secrets and backup settings" }
 
     Write-Section "Deploy"
+    Test-MigrationsMatch $s.Env
     Invoke-Change "deploy (pulls main; starts postgres and backup-agent next to the app)" {
         Invoke-Deploy "prod-db prepare"
         Wait-Healthy @("postgres", "api", "keycloak") 600
@@ -789,8 +817,9 @@ function Step-Cutover {
     # so never copy again. Finish the steps after the switch instead (deploy, stop old, backup).
     $resume = $s.CutoverDone
     $rollbackPath = Join-Path $SecretsDir "rollback.env"
-    if ($resume -and $s.ApiHealthy -and -not (Get-OldDb $s.Old.App.host).Running -and -not (Get-OldDb $s.Old.Keycloak.host).Running) {
-        Report ok "already done: the app runs on the new Postgres and the old databases are stopped"; return
+    $hasBackup = $resume -and (Test-FullBackup)
+    if ($resume -and $s.ApiHealthy -and $hasBackup -and -not (Get-OldDb $s.Old.App.host).Running -and -not (Get-OldDb $s.Old.Keycloak.host).Running) {
+        Report ok "already done: the app runs on the new Postgres, the old databases are stopped and a full backup exists"; return
     }
     if ($resume) { Report info "the env already points at the new Postgres; finishing the steps after the switch (no copy)" }
     if (-not (Test-NewPostgres $s)) { Stop-Run "Run prepare first." }
@@ -800,6 +829,7 @@ function Step-Cutover {
     $generated = Read-EnvFile $generatedPath
     if (-not $generated["KEYCLOAK_DB_PASSWORD_NEW"] -or -not $s.Env["APP_DB_PASSWORD"]) { Stop-Run "$generatedPath or APP_DB_PASSWORD is missing. Run prepare." }
     Test-NoDeployRunning
+    Test-MigrationsMatch $s.Env
 
     if (-not $resume) {
     Confirm-Danger "CUTOVER" "This stops the app (downtime until the deploy at the end), copies both databases and points the app at the new Postgres."
@@ -852,10 +882,13 @@ SQL
     }
     }
     else { Write-Section "5. Deploy" }
-    Invoke-Change "deploy and wait for migrate, keycloak, api and web" {
-        Invoke-Deploy "prod-db cutover"
-        Wait-Healthy @("keycloak", "api", "web") 600
-        Test-AppHealth
+    if ($resume -and $s.ApiHealthy) { Report ok "api is healthy on the new Postgres; no deploy needed" }
+    else {
+        Invoke-Change "deploy and wait for migrate, keycloak, api and web" {
+            Invoke-Deploy "prod-db cutover"
+            Wait-Healthy @("keycloak", "api", "web") 600
+            Test-AppHealth
+        }
     }
 
     Write-Section "6. Stop the old databases (kept for rollback)"
@@ -865,7 +898,13 @@ SQL
     }
 
     Write-Section "7. First backup"
-    Invoke-Change "take a full pgBackRest backup" { Invoke-FullBackup }
+    if ($resume -and $hasBackup) { Report ok "a full backup exists" }
+    else {
+        Invoke-Change "take a full pgBackRest backup" {
+            Invoke-FullBackup
+            if (-not (Test-FullBackup)) { Stop-Run "The full backup didn't show up in pgBackRest. Run cutover again to retry it." }
+        }
+    }
 
     if (-not $Apply) { return }
     Write-Host ""
@@ -903,6 +942,14 @@ docker exec $agent pgbackrest --stanza=$stanza info | sed 's/^/     /'
 "@
 }
 
+# True when the pgBackRest repo holds a full backup. The agent takes them too, so any one counts.
+function Test-FullBackup {
+    $agent = Get-ContainerId "backup-agent"
+    if (-not $agent) { return $false }
+    $json = Invoke-Sh -Capture -AllowFail "docker exec $agent pgbackrest --stanza=$stanza info --output=json 2>/dev/null || echo '[]'"
+    try { [bool](@(($json | ConvertFrom-Json) | ForEach-Object { $_.backup } | Where-Object { $_ -and $_.type -eq "full" }).Count) } catch { $false }
+}
+
 function Step-Rollback {
     $s = Get-State
     $rollbackPath = Join-Path $SecretsDir "rollback.env"
@@ -913,6 +960,7 @@ function Step-Rollback {
     if ($onOld) { Report info "the env already points at the old databases; this starts them and the app" }
     else { Report warn "everything written since the cutover stays in the new Postgres and is missing after the rollback" }
     Test-NoDeployRunning
+    Test-MigrationsMatch $s.Env
 
     Confirm-Danger "ROLLBACK" "This points the app back at the old databases. Data written since the cutover is left behind."
 
