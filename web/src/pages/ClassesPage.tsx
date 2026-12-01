@@ -10,18 +10,20 @@ import {
   deleteApiV1ClassesByIdMutation,
   getApiV1ClassesByClassIdSchemasOptions,
   getApiV1ClassesByClassIdSchemasQueryKey,
-  postApiV1ClassesByClassIdSchemasMutation,
   deleteApiV1ClassesByClassIdSchemasBySchemaIdMutation,
-  putApiV1ClassesByClassIdSchemasBySchemaIdDaterangeMutation,
-  postApiV1ClassesByClassIdSchemasBySchemaIdCopyMutation,
-  postApiV1ClassesByClassIdSchemasBySchemaIdCopyToByTargetClassIdMutation,
   getApiV1ClassesByClassIdPermissionsOptions,
   getApiV1ClassesByClassIdPermissionsQueryKey,
   postApiV1ClassesByClassIdPermissionsMutation,
   deleteApiV1ClassesByClassIdPermissionsByStaffIdMutation,
   getApiV1StaffOptions,
 } from '../api/generated/@tanstack/react-query.gen'
-import type { ClassDto, SchemaDto, StaffDto, ClassPermissionDto } from '../api/client'
+import {
+  postApiV1ClassesByClassIdSchemas,
+  postApiV1ClassesByClassIdSchemasBySchemaIdCopy,
+  postApiV1ClassesByClassIdSchemasBySchemaIdCopyToByTargetClassId,
+  putApiV1ClassesByClassIdSchemasBySchemaIdDaterange,
+} from '../api/generated/sdk.gen'
+import type { ClassDto, SchemaDto } from '../api/client'
 import { usePageTitle } from '../hooks/usePageTitle'
 import { problemDetail } from '../lib/problem'
 import { DatePicker } from '../components/DatePicker'
@@ -49,24 +51,21 @@ function CopySchemaModal({
   const [name, setName] = useState(`Kopi af ${sourceName}`)
   const [targetClassId, setTargetClassId] = useState(classId)
 
-  const { data: allClasses } = useQuery({
-    ...getApiV1ClassesOptions(),
-    select: (d) => (d ?? []) as ClassDto[],
-  })
+  const { data: allClasses } = useQuery(getApiV1ClassesOptions())
 
   const mutation = useMutation({
-    mutationFn: () => {
-      if (targetClassId === classId) {
-        const { mutationFn } = postApiV1ClassesByClassIdSchemasBySchemaIdCopyMutation()
-        return mutationFn!({ path: { classId, schemaId }, body: { name } }, undefined as never)
-      }
-      const { mutationFn } =
-        postApiV1ClassesByClassIdSchemasBySchemaIdCopyToByTargetClassIdMutation()
-      return mutationFn!(
-        { path: { classId, schemaId, targetClassId }, body: { name } },
-        undefined as never
-      )
-    },
+    mutationFn: () =>
+      targetClassId === classId
+        ? postApiV1ClassesByClassIdSchemasBySchemaIdCopy({
+            path: { classId, schemaId },
+            body: { name },
+            throwOnError: true,
+          })
+        : postApiV1ClassesByClassIdSchemasBySchemaIdCopyToByTargetClassId({
+            path: { classId, schemaId, targetClassId },
+            body: { name },
+            throwOnError: true,
+          }),
     onSuccess: () => {
       qc.invalidateQueries({
         queryKey: getApiV1ClassesByClassIdSchemasQueryKey({ path: { classId } }),
@@ -313,21 +312,17 @@ function SchemaModal({ classId, onClose, onSaved }: SchemaModalProps) {
 
   const mutation = useMutation({
     mutationFn: async () => {
-      const { mutationFn: createSchema } = postApiV1ClassesByClassIdSchemasMutation()
-      const created: SchemaDto = await createSchema!(
-        { path: { classId }, body: { name } },
-        undefined as never
-      )
+      const { data: created } = await postApiV1ClassesByClassIdSchemas({
+        path: { classId },
+        body: { name },
+        throwOnError: true,
+      })
       if ((startDate || endDate) && created.id) {
-        const { mutationFn: setDaterange } =
-          putApiV1ClassesByClassIdSchemasBySchemaIdDaterangeMutation()
-        await setDaterange!(
-          {
-            path: { classId, schemaId: created.id },
-            body: { startDate: startDate || null, endDate: endDate || null },
-          },
-          undefined as never
-        )
+        await putApiV1ClassesByClassIdSchemasBySchemaIdDaterange({
+          path: { classId, schemaId: created.id },
+          body: { startDate: startDate || null, endDate: endDate || null },
+          throwOnError: true,
+        })
       }
     },
     onSuccess: () => {
@@ -423,7 +418,6 @@ function SchemaModal({ classId, onClose, onSaved }: SchemaModalProps) {
 }
 
 function formatDateRange(startDate?: string | null, endDate?: string | null): string | null {
-  if (!startDate && !endDate) return null
   const fmt = (d: string) => {
     const [, m] = d.split('-')
     const months = [
@@ -444,7 +438,8 @@ function formatDateRange(startDate?: string | null, endDate?: string | null): st
   }
   if (startDate && endDate) return `${fmt(startDate)} – ${fmt(endDate)}`
   if (startDate) return `fra ${fmt(startDate)}`
-  return `til ${fmt(endDate!)}`
+  if (endDate) return `til ${fmt(endDate)}`
+  return null
 }
 
 function isActiveNow(startDate?: string | null, endDate?: string | null): boolean {
@@ -460,12 +455,9 @@ function ClassPermissionsTab({ classId }: { classId: string }) {
   const { data: rawPermissions, isLoading } = useQuery(
     getApiV1ClassesByClassIdPermissionsOptions({ path: { classId } })
   )
-  const permissions = (rawPermissions ?? []) as ClassPermissionDto[]
+  const permissions = rawPermissions ?? []
 
-  const { data: rawStaff } = useQuery({
-    ...getApiV1StaffOptions(),
-    select: (d) => (d ?? []) as StaffDto[],
-  })
+  const { data: rawStaff } = useQuery(getApiV1StaffOptions())
   const staff = rawStaff ?? []
 
   const grantedIds = new Set(permissions.map((p) => p.staffId))
@@ -661,7 +653,7 @@ function SchemaList({
   const { data: rawPermissions } = useQuery(
     getApiV1ClassesByClassIdPermissionsOptions({ path: { classId } })
   )
-  const permissions = (rawPermissions ?? []) as ClassPermissionDto[]
+  const permissions = rawPermissions ?? []
   const canEditSchema =
     isAdmin || permissions.length === 0 || permissions.some((p) => p.staffId === staffId)
   const [copyingSchema, setCopyingSchema] = useState<SchemaDto | null>(null)
@@ -676,7 +668,7 @@ function SchemaList({
   const { data: rawSchemas, isLoading } = useQuery(
     getApiV1ClassesByClassIdSchemasOptions({ path: { classId } })
   )
-  const schemas = (rawSchemas ?? []) as SchemaDto[]
+  const schemas = rawSchemas ?? []
 
   const deleteSchemaMutation = useMutation({
     ...deleteApiV1ClassesByClassIdSchemasBySchemaIdMutation(),
@@ -906,7 +898,7 @@ export default function ClassesPage() {
   }, [openMenuId])
 
   const { data: rawClasses, isLoading, isError, refetch } = useQuery(getApiV1ClassesOptions())
-  const classes = useMemo(() => (rawClasses ?? []) as ClassDto[], [rawClasses])
+  const classes = useMemo(() => rawClasses ?? [], [rawClasses])
 
   useEffect(() => {
     const action = searchParams.get('action')
