@@ -5,8 +5,7 @@ What only a person can do (OVH, Dokploy, GitHub, Grafana). Open items first; del
 ## Open
 
 1. **Close port 3000** (the Dokploy panel over plain HTTP). Check that the `DOKPLOY_URL` secret in the GitHub `production` environment is the panel's HTTPS domain, then Dokploy → Settings → Web Server → **Disable access via ip:port**. Afterwards `harden.sh` must list no Docker-published ports.
-2. **Grafana alerts reach nobody yet.** Create the `Skoleoverblikket` email contact point and its notification policy ([Grafana README](../grafana/README.md)), then import the `skoleoverblikket-host` group from [alert-rules.json](../grafana/alert-rules.json). The four API rules already exist.
-3. **OVH Edge Network Firewall**, optional: allow only 22, 80 and 443, plus replies to the server's own traffic (established TCP, DNS). An extra layer only: it doesn't filter IPv6 or other OVH servers.
+2. **OVH Edge Network Firewall**, optional: allow only 22, 80 and 443, plus replies to the server's own traffic (established TCP, DNS). An extra layer only: it doesn't filter IPv6 or other OVH servers.
 
 ## Move the databases into compose (task 54)
 
@@ -48,4 +47,4 @@ Done on the current VPS. For the next one, in order:
 2. Grafana Cloud: an access policy with only `metrics:write` and `logs:write`, a token, and the Prometheus and Loki push URLs and user numbers. `harden.sh` asks for them.
 3. Before installing Dokploy, with a second SSH session open: `scp infrastructure/vps/harden.sh debian@<vps>:` and `ssh -t debian@<vps> sudo LOCK_SSH=yes bash harden.sh`. Test a new login before closing the second session; reboot if it says so.
 4. Dokploy: 2FA on the admin user, a domain with HTTPS for the panel, **Disable access via ip:port**, no database with an External Port, and Dokploy's Docker cleanup off (it can delete the spare pgdata and drill volumes).
-5. Check from outside: only 22, 80 and 443 answer (`nmap -Pn -p- <vps>`, `sudo nmap -Pn -sU --top-ports 200 <vps>`, again with `-6` if it has IPv6). Then items 2 and 3 under Open.
+5. Check from outside: only 22, 80 and 443 answer (`nmap -Pn -p- <vps>`, `sudo nmap -Pn -sU --top-ports 200 <vps>`, again with `-6` if it has IPv6). Then the OVH Edge Network Firewall under Open. The Grafana host alerts pick up the new server by its `service` label.

@@ -89,7 +89,10 @@
           "noDataState": "Alerting",
           "panelId": 2,
           "title": "Skoleoverblikket API down",
-          "uid": "skoleoverblikket-api-down"
+          "uid": "skoleoverblikket-api-down",
+          "notification_settings": {
+            "receiver": "Skoleoverblikket"
+          }
         },
         {
           "annotations": {
@@ -173,7 +176,10 @@
           "noDataState": "OK",
           "panelId": 4,
           "title": "Skoleoverblikket errors logged",
-          "uid": "skoleoverblikket-errors-logged"
+          "uid": "skoleoverblikket-errors-logged",
+          "notification_settings": {
+            "receiver": "Skoleoverblikket"
+          }
         },
         {
           "annotations": {
@@ -256,7 +262,10 @@
           "noDataState": "OK",
           "panelId": 8,
           "title": "Skoleoverblikket API restart loop",
-          "uid": "skoleoverblikket-restart-loop"
+          "uid": "skoleoverblikket-restart-loop",
+          "notification_settings": {
+            "receiver": "Skoleoverblikket"
+          }
         },
         {
           "annotations": {
@@ -366,7 +375,10 @@
           "noDataState": "OK",
           "panelId": 13,
           "title": "Skoleoverblikket API slow",
-          "uid": "skoleoverblikket-slow-api"
+          "uid": "skoleoverblikket-slow-api",
+          "notification_settings": {
+            "receiver": "Skoleoverblikket"
+          }
         }
       ]
     },
@@ -450,7 +462,10 @@
           },
           "noDataState": "Alerting",
           "title": "Skoleoverblikket VPS down",
-          "uid": "skoleoverblikket-host-down"
+          "uid": "skoleoverblikket-host-down",
+          "notification_settings": {
+            "receiver": "Skoleoverblikket"
+          }
         },
         {
           "annotations": {
@@ -526,7 +541,10 @@
           },
           "noDataState": "OK",
           "title": "Skoleoverblikket VPS disk almost full",
-          "uid": "skoleoverblikket-host-disk"
+          "uid": "skoleoverblikket-host-disk",
+          "notification_settings": {
+            "receiver": "Skoleoverblikket"
+          }
         },
         {
           "annotations": {
@@ -602,7 +620,10 @@
           },
           "noDataState": "OK",
           "title": "Skoleoverblikket VPS reboot pending for 2 days",
-          "uid": "skoleoverblikket-host-reboot"
+          "uid": "skoleoverblikket-host-reboot",
+          "notification_settings": {
+            "receiver": "Skoleoverblikket"
+          }
         }
       ]
     }
