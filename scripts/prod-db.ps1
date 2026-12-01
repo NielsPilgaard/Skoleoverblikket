@@ -610,6 +610,7 @@ function Test-MigrationsMatch([System.Collections.IDictionary]$EnvMap) {
     $branch = (Get-Compose).branch
     if (-not $branch) { $branch = "main" }
     git -C $repo fetch -q origin $branch
+    if ($LASTEXITCODE -ne 0) { Stop-Run "Couldn't fetch $branch from origin, so the migrations can't be compared." }
     git -C $repo diff --quiet ($tag -replace '^sha-', '') FETCH_HEAD -- api/Skoleoverblikket.Api/Data/Migrations/
     if ($LASTEXITCODE -eq 1) { Stop-Run "$branch has migrations that the running image $tag doesn't. Let CD deploy $branch's head first." }
     if ($LASTEXITCODE -ne 0) { Stop-Run "Couldn't compare the migrations of $tag and $branch." }
@@ -630,11 +631,13 @@ function Test-NoDeployRunning {
 
 # docker compose config with the compose file Dokploy will deploy and the env it will get. Catches a
 # variable the new compose needs that the env doesn't have, before anything is deployed. Names only:
-# compose prints no values with --quiet.
+# compose prints no values with --quiet. Then checks that the postgres and backup-agent images it would
+# start are Postgres 18: a 17 image would initialise the new volume with data 18 can't start on.
 function Test-ComposeConfig([string]$EnvText) {
     if ($local) { $composeText = Get-Content -Raw $composeFile; $extra = "-f $(Q $overrideFile)" }
     else {
         git -C $repo fetch -q origin main
+        if ($LASTEXITCODE -ne 0) { Stop-Run "Couldn't fetch main from origin." }
         $composeText = (git -C $repo show "origin/main:infrastructure/docker/docker-compose.prod.yml") -join "`n"
         $extra = ""
     }
@@ -650,13 +653,27 @@ PRODDB_EOF
 cat > "`$d/.env" <<'PRODDB_EOF'
 $envText
 PRODDB_EOF
-COMPOSE_PROFILES=selfhosted-db docker compose -p prodcheck --env-file "`$d/.env" -f "`$d/docker-compose.prod.yml" $extra config --quiet 2>&1 | grep -v 'update_config only applies' || true
+dc() { COMPOSE_PROFILES=selfhosted-db docker compose -p prodcheck --env-file "`$d/.env" -f "`$d/docker-compose.prod.yml" $extra "`$@"; }
+dc config --quiet 2>&1 | grep -v 'update_config only applies' || true
+echo PRODDB_IMAGES
+for s in postgres backup-agent; do
+  img=`$(dc config --images "`$s" 2>/dev/null | head -1)
+  echo "`$s `$img `$(docker run --rm --pull missing --entrypoint postgres "`$img" --version 2>&1 | tail -1)"
+done
 "@
-    $unset = @([regex]::Matches($out, 'The \W*([A-Za-z0-9_]+)\W* variable is not set') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
-    $errors = @($out -split "`n" | Where-Object { $_ -and $_ -notmatch 'variable is not set' })
+    $configOut, $imagesOut = $out -split 'PRODDB_IMAGES', 2
+    $unset = @([regex]::Matches($configOut, 'The \W*([A-Za-z0-9_]+)\W* variable is not set') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+    $errors = @($configOut -split "`n" | Where-Object { $_.Trim() -and $_ -notmatch 'variable is not set' })
     if ($errors) { $errors | ForEach-Object { Write-Host "        $_" -ForegroundColor Red }; Stop-Run "docker compose config fails for the compose file that would be deployed." }
     if ($unset) { Stop-Run "The compose file that would be deployed needs variables the env doesn't have: $($unset -join ', '). Add them in Dokploy first." }
     Report ok "docker compose config passes with the env it will get$(if (-not $local) { ' (origin/main)' })"
+    $imageLines = @($imagesOut -split "`n" | Where-Object { $_.Trim() })
+    if ($imageLines.Count -ne 2) { Stop-Run "Couldn't read the postgres and backup-agent images from the compose file." }
+    foreach ($line in $imageLines) {
+        $service, $image, $version = $line.Trim() -split ' ', 3
+        if ($version -notmatch '\(PostgreSQL\) 18\.') { Stop-Run "The $service image $image is not Postgres 18 ('$version'). Move its pin in docker-compose.prod.yml to a Postgres 18 build first." }
+        Report ok "$service image is $version"
+    }
 }
 
 # ── Steps ───────────────────────────────────────────────────────────────────────
@@ -817,7 +834,7 @@ function Step-Cutover {
     # so never copy again. Finish the steps after the switch instead (deploy, stop old, backup).
     $resume = $s.CutoverDone
     $rollbackPath = Join-Path $SecretsDir "rollback.env"
-    $hasBackup = $resume -and (Test-FullBackup)
+    $hasBackup = $resume -and (Test-FullBackup (Get-CutoverStart $rollbackPath))
     if ($resume -and $s.ApiHealthy -and $hasBackup -and -not (Get-OldDb $s.Old.App.host).Running -and -not (Get-OldDb $s.Old.Keycloak.host).Running) {
         Report ok "already done: the app runs on the new Postgres, the old databases are stopped and a full backup exists"; return
     }
@@ -902,7 +919,7 @@ SQL
     else {
         Invoke-Change "take a full pgBackRest backup" {
             Invoke-FullBackup
-            if (-not (Test-FullBackup)) { Stop-Run "The full backup didn't show up in pgBackRest. Run cutover again to retry it." }
+            if (-not (Test-FullBackup (Get-CutoverStart $rollbackPath))) { Stop-Run "The full backup didn't show up in pgBackRest. Run cutover again to retry it." }
         }
     }
 
@@ -942,12 +959,20 @@ docker exec $agent pgbackrest --stanza=$stanza info | sed 's/^/     /'
 "@
 }
 
-# True when the pgBackRest repo holds a full backup. The agent takes them too, so any one counts.
-function Test-FullBackup {
+# The cutover writes rollback.env right before it stops the app, so its time marks the switch. Without
+# it, now: every earlier backup is too old.
+function Get-CutoverStart([string]$RollbackPath) {
+    if (Test-Path $RollbackPath) { [DateTimeOffset](Get-Item $RollbackPath).LastWriteTimeUtc } else { [DateTimeOffset]::UtcNow }
+}
+
+# True when the pgBackRest repo holds a full backup that started after $Since. The agent takes them too,
+# so its count; one from before the copy doesn't hold the copied data.
+function Test-FullBackup([DateTimeOffset]$Since) {
     $agent = Get-ContainerId "backup-agent"
     if (-not $agent) { return $false }
     $json = Invoke-Sh -Capture -AllowFail "docker exec $agent pgbackrest --stanza=$stanza info --output=json 2>/dev/null || echo '[]'"
-    try { [bool](@(($json | ConvertFrom-Json) | ForEach-Object { $_.backup } | Where-Object { $_ -and $_.type -eq "full" }).Count) } catch { $false }
+    $after = $Since.ToUnixTimeSeconds()
+    try { [bool](@(($json | ConvertFrom-Json) | ForEach-Object { $_.backup } | Where-Object { $_ -and $_.type -eq "full" -and $_.timestamp.start -ge $after }).Count) } catch { $false }
 }
 
 function Step-Rollback {

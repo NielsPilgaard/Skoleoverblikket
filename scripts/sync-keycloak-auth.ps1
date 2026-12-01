@@ -78,6 +78,14 @@ function Test-LocalPort([int]$Port) {
     $false
 }
 
+# Ready when ssh listens on 8180 and nothing else does, so the password and code reach the tunnel, not a
+# process that took the port while ssh was connecting. Windows can tell who listens; elsewhere, the probe.
+function Test-TunnelReady([System.Diagnostics.Process]$Tunnel) {
+    if (-not (Get-Command Get-NetTCPConnection -ErrorAction SilentlyContinue)) { return Test-LocalPort 8180 }
+    $listeners = @(Get-NetTCPConnection -LocalPort 8180 -State Listen -ErrorAction SilentlyContinue)
+    $listeners.Count -and -not @($listeners | Where-Object OwningProcess -ne $Tunnel.Id).Count
+}
+
 if ($Server) {
     if ($PSBoundParameters.ContainsKey("KeycloakBase")) {
         Write-Host "Pass -Server or -KeycloakBase, not both." -ForegroundColor Red
@@ -102,11 +110,11 @@ if ($Server) {
         $Server
     )
     try {
-        for ($i = 0; $i -lt 40 -and -not $tunnel.HasExited -and -not (Test-LocalPort 8180); $i++) {
+        for ($i = 0; $i -lt 40 -and -not $tunnel.HasExited -and -not (Test-TunnelReady $tunnel); $i++) {
             Start-Sleep -Milliseconds 500
         }
-        if ($tunnel.HasExited -or -not (Test-LocalPort 8180)) {
-            Write-Host "The tunnel didn't come up. Check that this works: ssh $Server" -ForegroundColor Red
+        if ($tunnel.HasExited -or -not (Test-TunnelReady $tunnel)) {
+            Write-Host "The tunnel didn't come up, or another program also listens on port 8180. Check that this works: ssh $Server" -ForegroundColor Red
             exit 1
         }
         $rest = @{} + $PSBoundParameters
