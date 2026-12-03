@@ -33,7 +33,7 @@ The short version of everything below that concerns Postgres and the backup agen
 
 **Pin the images (any time, one PR)**
 
-4. In [docker-compose.prod.yml](../infrastructure/docker/docker-compose.prod.yml), set the `postgres` and `backup-agent` image tags to `sha-<commit>` of a `main` commit whose publish jobs passed, merge. Prod doesn't change: the profile is still off there. **Done 2026-10-19:** both pinned to the PR #35 merge commit `af85693`. Move a pin only when the Postgres image or the agent changes.
+4. In [docker-compose.prod.yml](../infrastructure/docker/docker-compose.prod.yml), set the `postgres` and `backup-agent` image tags to `sha-<commit>` of a `main` commit whose publish jobs passed, merge. Prod doesn't change: the profile is still off there. **Done 2026-10-19**, moved 2026-12-03 to the PR #173 merge commit `d76bbe9` (Postgres 18). Move a pin only when the Postgres image or the agent changes.
 
 **On the VPS, before the cutover (prod keeps running on the Dokploy DBs)**
 
