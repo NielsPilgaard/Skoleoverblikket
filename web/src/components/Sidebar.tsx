@@ -897,22 +897,55 @@ export type SidebarRoute =
   | (typeof navItemDefinitions)[number]['to']
   | Extract<(typeof navItemDefinitions)[number], { staffTo: string }>['staffTo']
 
+function navLinkClass({ isActive }: { isActive: boolean }) {
+  return `flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-colors ${
+    isActive ? 'bg-brand-600 text-white' : 'text-brand-200 hover:bg-brand-800 hover:text-white'
+  }`
+}
+
 function NavItemLink({ item, onClose }: { item: NavItem; onClose: () => void }) {
   return (
     <NavLink
       to={item.to}
       onClick={onClose}
       data-testid={`nav-link${item.to.replace(/\//g, '-')}`}
-      className={({ isActive }) =>
-        `flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-colors ${
-          isActive
-            ? 'bg-brand-600 text-white'
-            : 'text-brand-200 hover:bg-brand-800 hover:text-white'
-        }`
-      }
+      className={navLinkClass}
     >
       <span className="shrink-0">{item.icon}</span>
       {item.label}
+    </NavLink>
+  )
+}
+
+/** A link in the sidebar footer. `icon` is the SVG contents (24×24, stroked). */
+function FooterLink({
+  to,
+  end,
+  icon,
+  label,
+  onClose,
+}: {
+  to: string
+  end?: boolean
+  icon: React.ReactNode
+  label: string
+  onClose: () => void
+}) {
+  return (
+    <NavLink to={to} end={end} onClick={onClose} className={navLinkClass}>
+      <svg
+        width="18"
+        height="18"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        {icon}
+      </svg>
+      {label}
     </NavLink>
   )
 }
@@ -1225,142 +1258,65 @@ export default function Sidebar({ open, onClose }: SidebarProps) {
         {/* Footer */}
         <div className="px-3 py-4 border-t border-brand-700 space-y-2">
           {isAdmin && !wizardDone && (
-            <NavLink
+            <FooterLink
               to="/setup"
-              onClick={onClose}
-              className={({ isActive }) =>
-                `flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-colors ${
-                  isActive
-                    ? 'bg-brand-600 text-white'
-                    : 'text-brand-200 hover:bg-brand-800 hover:text-white'
-                }`
-              }
-            >
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
+              label="Opsætningsguide"
+              onClose={onClose}
+              icon={
                 <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-              </svg>
-              Opsætningsguide
-            </NavLink>
-          )}
-          {isAdmin && (
-            <NavLink
-              to="/abonnement"
-              onClick={onClose}
-              className={({ isActive }) =>
-                `flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-colors ${
-                  isActive
-                    ? 'bg-brand-600 text-white'
-                    : 'text-brand-200 hover:bg-brand-800 hover:text-white'
-                }`
               }
-            >
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <rect x="1" y="4" width="22" height="16" rx="2" ry="2" />
-                <line x1="1" y1="10" x2="23" y2="10" />
-              </svg>
-              Abonnement
-            </NavLink>
+            />
           )}
           {isAdmin && (
-            <NavLink
+            <FooterLink
+              to="/abonnement"
+              label="Abonnement"
+              onClose={onClose}
+              icon={
+                <>
+                  <rect x="1" y="4" width="22" height="16" rx="2" ry="2" />
+                  <line x1="1" y1="10" x2="23" y2="10" />
+                </>
+              }
+            />
+          )}
+          {isAdmin && (
+            <FooterLink
               to="/indstillinger"
               end
-              onClick={onClose}
-              className={({ isActive }) =>
-                `flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-colors ${
-                  isActive
-                    ? 'bg-brand-600 text-white'
-                    : 'text-brand-200 hover:bg-brand-800 hover:text-white'
-                }`
+              label="Indstillinger"
+              onClose={onClose}
+              icon={
+                <>
+                  <circle cx="12" cy="12" r="3" />
+                  <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+                </>
               }
-            >
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <circle cx="12" cy="12" r="3" />
-                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-              </svg>
-              Indstillinger
-            </NavLink>
+            />
           )}
-          <NavLink
+          <FooterLink
             to="/indstillinger/notifikationer"
-            onClick={onClose}
-            className={({ isActive }) =>
-              `flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-colors ${
-                isActive
-                  ? 'bg-brand-600 text-white'
-                  : 'text-brand-200 hover:bg-brand-800 hover:text-white'
-              }`
+            label="Notifikationsindstillinger"
+            onClose={onClose}
+            icon={
+              <>
+                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+              </>
             }
-          >
-            <svg
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
-              <path d="M13.73 21a2 2 0 0 1-3.46 0" />
-            </svg>
-            Notifikationsindstillinger
-          </NavLink>
+          />
           {isParent && (
-            <NavLink
+            <FooterLink
               to="/foraeldrevisning/profil"
-              onClick={onClose}
-              className={({ isActive }) =>
-                `flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-colors ${
-                  isActive
-                    ? 'bg-brand-600 text-white'
-                    : 'text-brand-200 hover:bg-brand-800 hover:text-white'
-                }`
+              label="Min profil"
+              onClose={onClose}
+              icon={
+                <>
+                  <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                  <circle cx="12" cy="7" r="4" />
+                </>
               }
-            >
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                <circle cx="12" cy="7" r="4" />
-              </svg>
-              Min profil
-            </NavLink>
+            />
           )}
           <RoleSwitcher />
           {userName && (
