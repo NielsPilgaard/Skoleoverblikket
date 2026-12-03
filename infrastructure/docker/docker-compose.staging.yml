@@ -6,7 +6,7 @@ name: skoleoverblikket-staging
 
 services:
   postgres:
-    image: postgres:17
+    image: postgres:18
     environment:
       POSTGRES_USER: skoleoverblikket
       POSTGRES_PASSWORD: staging-password
@@ -20,7 +20,7 @@ services:
       start_interval: 1s
 
   keycloak-db:
-    image: postgres:17
+    image: postgres:18
     environment:
       POSTGRES_USER: keycloak
       POSTGRES_PASSWORD: keycloak-password

@@ -105,7 +105,7 @@ Restore to the spare volume with the wizard (§3) but **don't go live**. Then re
 
 ```bash
 docker run --rm -d --name restore-read --network none \
-  -v skoleoverblikket-pgdata-b:/var/lib/postgresql/data postgres:17
+  -e PGDATA=/var/lib/postgresql/data -v skoleoverblikket-pgdata-b:/var/lib/postgresql/data postgres:18
 docker exec -it restore-read psql -U postgres -d skoleoverblikket
 # \copy (SELECT * FROM "Classes" WHERE "TenantId" = '<school id>') TO '/tmp/classes.csv' CSV HEADER
 docker stop restore-read

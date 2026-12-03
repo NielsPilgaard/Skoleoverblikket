@@ -18,7 +18,7 @@ This README covers what it does, where everything is, and how to move it to anot
 
 | Component | Version | Why it's pinned |
 |---|---|---|
-| Postgres | 17 (`postgres:17`) | A physical restore needs the same major on both sides. The agent image is built `FROM postgres:17` for `pg_receivewal`, `pg_ctl` and the throwaway restore server. Both Dockerfiles take `PG_MAJOR`; change them together. Postgres 18 images moved the default data directory, so 18 needs a test pass, not just a bump. |
+| Postgres | 18 (`postgres:18`) | A physical restore needs the same major on both sides. The agent image is built `FROM postgres:18` for `pg_receivewal`, `pg_ctl` and the throwaway restore server. Both Dockerfiles take `PG_MAJOR`; change them together. Moved from 17 for the task 54 cutover, because prod's Dokploy databases run 18; tested with `scripts/prod-db.ps1` on the local fake prod (WAL streaming, full backup). The data directory is always set by `select-volume.sh`, so 18's new default path doesn't matter. |
 | pgBackRest | 2.59.x | Installed from the PGDG apt repo at build time (2.59.3 when tested). Pin it with `pgbackrest=<version>` in the agent Dockerfile if you need reproducible builds. |
 | .NET | 10 | The agent is a self-contained `linux-x64` publish, so the runtime ships in the image. |
 
@@ -49,7 +49,7 @@ flowchart LR
 
 | File | What it does |
 |---|---|
-| [Dockerfile](../postgres/Dockerfile) | `postgres:17` plus our config, the init script and the volume-picking entrypoint |
+| [Dockerfile](../postgres/Dockerfile) | `postgres:18` plus our config, the init script and the volume-picking entrypoint |
 | [select-volume.sh](../postgres/select-volume.sh) | Entrypoint. Sets `PGDATA` from `/pg-control/active`, refuses to `initdb` an empty volume once the marker exists, then runs the stock `docker-entrypoint.sh` |
 | [postgresql.conf](../postgres/postgresql.conf) | `wal_level=replica`, slots, `max_slot_wal_keep_size=4GB`, `archive_mode=off`, `track_commit_timestamp=on` |
 | [pg_hba.conf](../postgres/pg_hba.conf), [pg_ident.conf](../postgres/pg_ident.conf) | Peer auth on the socket for `backup_agent` only (OS user `postgres`, uid 999, maps to it). Everyone else needs a password, on the socket too |
@@ -59,7 +59,7 @@ flowchart LR
 
 | File | What it does |
 |---|---|
-| [Dockerfile](Dockerfile) | `postgres:17` + pgBackRest + the .NET agent, runs as uid 999 |
+| [Dockerfile](Dockerfile) | `postgres:18` + pgBackRest + the .NET agent, runs as uid 999 |
 | [pgbackrest.conf](pgbackrest.conf) | S3 repo, AES-256 encryption, `repo1-retention-full=13` with daily fulls, `archive-check=n`. Secrets come from `PGBACKREST_*` env vars |
 | [Program.cs](Program.cs) | Wiring, security headers (CSP, antiforgery) |
 | [AgentOptions.cs](AgentOptions.cs) | Every setting, bound from `Agent__*`, `OpsBucket__*` and `Heartbeats__*` env vars |
@@ -224,7 +224,7 @@ Notes:
 1. **Run both side by side first.** Point the agent at a **new** repo path or stanza. Two writers in one archive will fight. Keep the old setup until the agent has a full backup and a passing drill.
 2. **Postgres config:** `wal_level=replica`, `max_wal_senders` and `max_replication_slots` ≥ 2, `max_slot_wal_keep_size`, `track_commit_timestamp=on`. These need a restart. Keep `archive_command` during the overlap.
 3. **Roles:** create `backup_agent` with the grants from [10-roles.sh](../postgres/initdb/10-roles.sh) and the heartbeat table. initdb scripts don't run on an existing cluster, so run that part by hand. Fix `pg_hba.conf` (see Roles above).
-4. **Cutover** (short downtime): stop the app; copy the data directory into `pgdata-a` (`docker run --rm -v old:/from -v myapp-pgdata-a:/to postgres:17 sh -c 'cp -a /from/. /to/'`, after checking where `PG_VERSION` sits in the old volume); write `a` to `pg-control/active`; deploy with the new images; turn off `archive_command` and remove the sidecars; take a full backup from the console.
+4. **Cutover** (short downtime): stop the app; copy the data directory into `pgdata-a` (`docker run --rm -v old:/from -v myapp-pgdata-a:/to postgres:18 sh -c 'cp -a /from/. /to/'`, after checking where `PG_VERSION` sits in the old volume); write `a` to `pg-control/active`; deploy with the new images; turn off `archive_command` and remove the sidecars; take a full backup from the console.
 5. Keep the old repo until its newest backup is past your retention, then delete it.
 
 ## Trying it locally
@@ -237,7 +237,7 @@ The agent is infrastructure, so it's proven by breaking it on purpose rather tha
 
 ## Known limits
 
-- Postgres 17 only, as above.
+- One Postgres major at a time (18), as above.
 - One S3 repo. There's no second off-site copy yet (task 53 Phase 2).
 - Uploaded files aren't covered, only the database.
 - The console has no login. Shell access to the server is the identity: the access link is only readable with `docker exec`.

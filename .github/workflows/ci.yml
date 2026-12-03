@@ -207,26 +207,12 @@ jobs:
             *" failure "*|*" cancelled "*) exit 1 ;;
           esac
 
-  migrate:
-    name: Apply database migrations
-    runs-on: ubuntu-latest
-    needs: [api]
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    environment: production
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: Apply migrations
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-        run: psql "$DATABASE_URL" -f api/Skoleoverblikket.Api/Data/Migrations/migration_script.sql
-
+  # Migrations run on the server: the `migrate` service in docker-compose.prod.yml (task 54). CI never
+  # talks to the production database.
   publish-api:
     name: Publish API image
     runs-on: ubuntu-latest
-    needs: [api, migrate]
+    needs: [api]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     permissions:
       contents: read

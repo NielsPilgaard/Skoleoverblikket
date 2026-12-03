@@ -10,6 +10,7 @@ Production telemetry for `Skoleoverblikket.Api` goes to Grafana Cloud (`minimoed
 | `dashboards/vps.json` | VPS: one row per host (up, CPU, load, memory, swap, disk, reboot pending, uptime), CPU steal, OOM kills, disk, network, Alloy errors, host errors, SSH logins. Filter by service and host |
 | `alert-rules.json` | Alert rules: API down, errors logged, restart loop, slow API; VPS down, disk almost full, reboot pending (host metrics from Alloy, set up by [harden.sh](../vps/harden.sh)) |
 | `build_dashboards.py` | Generates the dashboard files |
+| `rule_groups.py` | Turns `alert-rules.json` into provisioning API request bodies |
 
 ## Changing a dashboard
 
@@ -31,9 +32,9 @@ The dashboards and `alert-rules.json` only depend on the datasource UIDs `grafan
 
 ## Changing an alert rule
 
-Edit the rule in Grafana, then refresh `alert-rules.json` from **Alerting → Alert rules → Export** (folder Skoleoverblikket, JSON). Keep `"folder": "Skoleoverblikket"` in the group so the file also works with Grafana file provisioning.
+Edit `alert-rules.json` and push it with the [grafana skill](../../.claude/skills/grafana/SKILL.md): `rule_groups.py` turns each group into a provisioning API body, and the Grafana MCP server sends it. Keep `"folder": "Skoleoverblikket"` in the group so the file also works with Grafana file provisioning.
 
-Notifications need a contact point. Create an email contact point named `Skoleoverblikket` and add a notification policy matching `service=skoleoverblikket` that routes to it. Until then the rules evaluate and show state in Grafana, but nothing is sent.
+Every rule sends to the email contact point `Skoleoverblikket` through its own `notification_settings`, not through the notification policy tree. Other products share the stack and its policy tree, so it's left alone. The email address lives only in Grafana, because the repo is public.
 
 ## Why request numbers come from Loki
 

@@ -3,7 +3,7 @@
 # drill, the console, and a rebuild on a fresh VPS. Build context: the repo root.
 #
 # PG_MAJOR must match infrastructure/postgres: a physical restore needs the same major.
-ARG PG_MAJOR=17
+ARG PG_MAJOR=18
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src

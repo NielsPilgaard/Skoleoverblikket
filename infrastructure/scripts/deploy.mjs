@@ -12,6 +12,7 @@
 // log tail goes to the job summary, since Dokploy's errorMessage alone is just
 // "Docker command failed".
 
+import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 
 const { DOKPLOY_API_KEY, DOKPLOY_URL, DOKPLOY_COMPOSE_ID, IMAGE_TAG, GITHUB_ACTIONS, GITHUB_STEP_SUMMARY } = process.env;
@@ -70,15 +71,17 @@ async function saveEnvironment(compose) {
     console.log(`Environment updated to ${IMAGE_TAG}`);
 }
 
-async function redeploy() {
-    await post("compose.redeploy", {
+// compose.deploy, not compose.redeploy: redeploy reuses the server's checkout, so a change to
+// docker-compose.prod.yml wouldn't reach the server. deploy pulls the branch first.
+async function deploy() {
+    await post("compose.deploy", {
         composeId: DOKPLOY_COMPOSE_ID,
         title: `Deploy ${IMAGE_TAG}`,
     });
-    console.log("Redeploy triggered");
+    console.log("Deploy triggered");
 }
 
-// compose.redeploy only queues the job, so right afterwards the newest deployment can
+// compose.deploy only queues the job, so right afterwards the newest deployment can
 // still be the previous one. Wait for a deployment we haven't seen before.
 async function waitForNewDeployment(previousId) {
     for (let i = 0; i < 60; i++) {
@@ -191,8 +194,27 @@ const previousTag = /^API_IMAGE=.*:([^\s:]+)/m.exec(compose.env ?? "")?.[1] ?? "
 console.log(`Previous tag: ${previousTag || "(none)"}`);
 if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `previous_tag=${previousTag}\n`);
 
+// compose.deploy checks out the branch head, and its migrate service applies that commit's migration
+// script before the api starts. Refuse when the branch has migrations the image's commit doesn't, so
+// an image never starts against a schema it doesn't know. Needs the full history (fetch-depth: 0).
+function checkMigrationsMatch(branch) {
+    const sha = IMAGE_TAG.replace(/^sha-/, "");
+    const migrations = "api/Skoleoverblikket.Api/Data/Migrations/";
+    try {
+        execFileSync("git", ["fetch", "-q", "origin", branch], { stdio: "inherit" });
+        execFileSync("git", ["diff", "--quiet", sha, "FETCH_HEAD", "--", migrations], { stdio: "inherit" });
+    } catch (err) {
+        const reason = err.status === 1
+            ? `${branch} has migrations that ${IMAGE_TAG} doesn't. Deploy the tag of ${branch}'s head instead.`
+            : `Couldn't compare the migrations of ${IMAGE_TAG} and ${branch} (${err.message}).`;
+        throw new Error(`Not deploying: ${reason}`);
+    }
+    console.log(`Migrations of ${IMAGE_TAG} match ${branch}`);
+}
+
+checkMigrationsMatch(compose.branch || "main");
 await saveEnvironment(compose);
-await redeploy();
+await deploy();
 const started = await waitForNewDeployment(previous?.deploymentId);
 console.log(`Deployment ${started.deploymentId} started, polling status...`);
 

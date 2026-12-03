@@ -67,7 +67,7 @@ What Dokploy's Environment tab sets for `docker-compose.prod.yml`. Compose maps 
 
 | Variable (Dokploy env) | Container setting | Description |
 | --- | --- | --- |
-| `DATABASE_URL` | API `ConnectionStrings__skoleoverblikket-db` | App database connection string. |
+| `DATABASE_URL` | API `ConnectionStrings__skoleoverblikket-db`, and the `migrate` service | App database connection string (Npgsql: `Host=...;Port=...;Username=...;Password=...;Database=...`). The `migrate` service applies `migration_script.sql` with it before the API starts on every deploy, so the user needs DDL rights. No value may contain `;` or be quoted: `migrate` stops with an error on a quoted value. |
 | `Keycloak_WebClientId` | API `Keycloak__WebClientId` | Public client of the web app, `skoleoverblikket-web`. |
 | `Keycloak_AdminClientId`, `Keycloak_AdminClientSecret` | API `Keycloak__AdminClientId`, `__AdminClientSecret` | Service-account client for the Keycloak admin API, `skoleoverblikket-admin`. Rotate the secret in Keycloak → Clients → Credentials. |
 | `ObjectStorage_ServiceUrl`, `ObjectStorage_PublicEndpoint`, `ObjectStorage_DefaultBucketName` | API `ObjectStorage__*` | File storage endpoint and bucket. Compose passes these as set, so set them in Dokploy even though `appsettings.json` has the same values. |
@@ -88,9 +88,11 @@ There is no Keycloak admin password variable: prod has no bootstrap admin (see b
 The master realm (`/realms/master`, `/admin/master`) answers 403 on `auth.skoleoverblikket.dk`. The admin REST API (`/admin/realms/*`) stays public, because the API calls it with the `skoleoverblikket-admin` service account, whose token comes from the app realm. Keycloak listens on the VPS's `127.0.0.1:8180`, and `KC_HOSTNAME_ADMIN` points the console there:
 
 ```bash
-ssh -L 8180:127.0.0.1:8180 ubuntu@<vps>
+ssh -N -o ExitOnForwardFailure=yes -L 8180:127.0.0.1:8180 ubuntu@<vps>
 # then open http://localhost:8180/admin/master/console/
 ```
+
+Stop a local Keycloak first (Aspire's also uses 8180). Without `ExitOnForwardFailure`, ssh only warns that the port is taken, and the console you log in to is your local one.
 
 Master realm admins are personal users with OTP required, never a shared `admin`. Locked out (no admin left, or lost OTP): create a temporary admin from inside the container, log in through the tunnel, fix your user, then delete the temporary one.
 
@@ -105,11 +107,11 @@ docker exec -it $(docker ps -qf label=com.docker.compose.service=keycloak) \
 
 Keycloak imports `infrastructure/keycloak/realms/Skoleoverblikket-realm.json` only when the realm doesn't exist yet. A change to realm settings in that file reaches a fresh database, not production.
 
-Login settings (password, OTP and WebAuthn policy, required actions, event listeners, our own authentication flows and their bindings) are synced by a script, through the tunnel above. It only lists the differences until you add `-Apply`:
+Login settings (password, OTP and WebAuthn policy, required actions, event listeners, our own authentication flows and their bindings) are synced by a script. Given the VPS, it opens the tunnel above for the run and closes it after. It only lists the differences until you add `-Apply`:
 
 ```bash
-pwsh scripts/sync-keycloak-auth.ps1 -AdminUser <your master admin>
-pwsh scripts/sync-keycloak-auth.ps1 -AdminUser <your master admin> -Apply
+pwsh scripts/sync-keycloak-auth.ps1 ubuntu@<vps> -AdminUser <your master admin>
+pwsh scripts/sync-keycloak-auth.ps1 ubuntu@<vps> -AdminUser <your master admin> -Apply
 ```
 
 Anything else, apply by hand on the server, with the `admin` user (`KEYCLOAK_ADMIN_PASSWORD`). `kcadm.sh` asks for the password:
@@ -154,6 +156,21 @@ From the task [54](../tasks/54-move-vps.md) cutover, Postgres and the backup age
 ```bash
 pwsh scripts/create-prod-volumes.ps1 ubuntu@<vps>
 ```
+
+### Moving prod onto it: `scripts/prod-db.ps1`
+
+The task 54 move, scripted: `status`, `prepare`, `rehearse`, `cutover`, `rollback`, `keycloak`. Every step is a dry run until `-Apply`, checks before it changes anything, and can be run again. Without `-Prod` it runs against a throwaway fake prod in Docker on your PC (two `postgres:18` "Dokploy databases" with seeded data, and this repo's `docker-compose.prod.yml` with [scripts/prod-db/local.override.yml](../scripts/prod-db/local.override.yml)), so the whole sequence can be rehearsed first:
+
+```bash
+pwsh scripts/prod-db.ps1 local-up
+pwsh scripts/prod-db.ps1 prepare -Apply
+pwsh scripts/prod-db.ps1 rehearse -Apply
+pwsh scripts/prod-db.ps1 cutover -Apply
+pwsh scripts/prod-db.ps1 rollback -Apply
+pwsh scripts/prod-db.ps1 local-down
+```
+
+With `-Prod ubuntu@<vps>` the same steps run over SSH, and Dokploy's API is reached at `DOKPLOY_URL` (the panel's HTTPS domain), or without it through a tunnel to the server's port 3000. It needs `DOKPLOY_API_KEY`, or asks for it. Generated passwords, env backups and the rollback values go to `~/.skoleoverblikket/prod`; move them into the password manager. The backup settings (buckets, keys, heartbeats) are read from `backup.env` there; `prepare` writes a template the first time.
 
 It reads the names from `docker-compose.prod.yml` and only creates the ones that are missing, so running it twice, or on a server that already has the database, changes nothing.
 
