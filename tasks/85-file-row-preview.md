@@ -4,9 +4,9 @@ purpose: 'Make clicking anywhere on a file row in /filer open the preview, and m
 description: >-
   On /filer only folder rows are clickable; a file opens its preview only from
   the name button or the "Vis" menu. Image previews of jpg files also don't
-  show on production. The cause is not known yet: the content type mapping and
-  CSP look fine, so diagnose on prod first.
-status: 'Proposed'
+  show on production, because file links were plain bucket URLs the private
+  bucket won't serve; they are now short-lived signed links.
+status: 'In progress'
 ---
 
 # Preview a file by clicking its row, and fix jpg preview
@@ -29,6 +29,14 @@ status: 'Proposed'
   - The stored `ContentType` of the failing file. Files uploaded before the extension map existed, or with an upper-case or unusual extension (`.JPG`, `.jfif`), may be `application/octet-stream`, which falls through to the "no preview" branch.
   - Whether png previews work. If they do, it's jpg-specific (content type or the object's metadata); if not, it's the URL or bucket access.
   - Board files (`/board-files`) share the same component; check them too.
+
+## Cause of bug 2 (found 2026-12-07)
+
+Not jpg-specific. The API returned each file's plain bucket URL (`{PublicEndpoint}/{bucket}/{key}`), which only works if the bucket serves objects without a signature. It doesn't: uploads go through presigned PUTs with no public-read ACL, nothing sets a bucket policy, and OVH answers an unsigned path-style GET with `400 Not S3 request`. So every preview and "Hent" read failed; an image just shows it most visibly.
+
+**Fix**: `IObjectStorage.GetDownloadUrl` presigns a GET that expires after an hour, and every file DTO (staff files, board files, class chat attachments, ugeplan files) returns that instead of the stored `Url`. The `Url` column is still written but no longer read; dropping it needs a migration. `FileDownloadTests` fetches the listed URL with no login against the private test bucket.
+
+Avatars (`AvatarUrl`) and the school logo (`LogoUrl`) had the same problem. They still store the plain URL, and every read site signs it with `IObjectStorage.SignedUrl`.
 
 ## Plan
 

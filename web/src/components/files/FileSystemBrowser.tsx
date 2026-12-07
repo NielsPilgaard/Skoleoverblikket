@@ -374,6 +374,7 @@ function FilePreviewModal({ fileName, contentType, url, onClose }: FilePreviewMo
             <img
               src={url}
               alt={fileName}
+              data-testid="file-preview-image"
               className="max-h-full max-w-full object-contain mx-auto"
             />
           </div>
@@ -884,9 +885,10 @@ export function FileSystemBrowser({
         rowTestId={(e) =>
           e.kind === 'folder' ? `folder-row-${e.folder.id}` : `file-row-${e.file.id}`
         }
-        isRowClickable={(e) => e.kind === 'folder' && renamingFolderId !== e.folder.id}
+        isRowClickable={(e) => e.kind === 'file' || renamingFolderId !== e.folder.id}
         onRowClick={(e) => {
           if (e.kind === 'folder') navigateInto(e.folder)
+          else openPreview(e.file)
         }}
         noun={{ one: 'fil eller mappe', other: 'filer og mapper' }}
         searchText={(e) =>
@@ -934,14 +936,9 @@ export function FileSystemBrowser({
                   <span className="text-gray-500 shrink-0">
                     <FileIcon contentType={e.file.contentType ?? ''} />
                   </span>
+                  {/* DataTable wraps the clickable row's title in a button that opens the preview. */}
                   <span className="min-w-0">
-                    <button
-                      type="button"
-                      onClick={() => openPreview(e.file)}
-                      className="block min-h-11 md:min-h-0 text-left font-semibold text-gray-900 hover:text-brand-700 break-words"
-                    >
-                      {e.file.fileName}
-                    </button>
+                    <span className="block min-h-11 md:min-h-0">{e.file.fileName}</span>
                     <span className="text-xs font-normal text-gray-600">
                       {formatBytes(e.file.sizeBytes ?? 0)}
                     </span>
