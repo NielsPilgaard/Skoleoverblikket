@@ -1,0 +1,55 @@
+---
+title: 'Skip Staging e2e and deploy when nothing that ships changed'
+purpose: 'Stop running e2e, a prod deploy and the 15-minute watch for merges that only touch docs, tasks, scripts or workflows.'
+description: >-
+  Every merge to main runs Staging e2e, deploys prod and watches it for 15
+  minutes, even when no shipped file changed. A first Staging job compares the
+  commit prod runs (X-App-Version) with the commit CI built, and skips e2e and
+  the deploy when no path that ships differs. Deploys anyway when prod's
+  version can't be read.
+status: 'Proposed'
+---
+
+# Skip Staging e2e and deploy when nothing that ships changed
+
+## TL;DR
+
+- Today every push to main runs [staging.yml](../.github/workflows/staging.yml): e2e against the published images, then [cd.yml](../.github/workflows/cd.yml) deploys and watches prod for 15 minutes. A PR that only changes `tasks/` or `scripts/` costs about 25 runner minutes, restarts api, web and Keycloak for nothing, and blocks [prod-db.ps1](../scripts/prod-db.ps1) steps that refuse to run while Staging is in progress.
+- A new first job in staging.yml reads the commit prod runs from `X-App-Version` on `/api/health` and runs `git diff` against the commit CI built. If none of the paths that ship changed, e2e and the deploy are skipped and the run summary says why.
+- Compare with **prod's commit, not the parent commit**. Then a cancelled or skipped run can't lose a change: the next run that deploys still sees it.
+- Size S. Owner: Agent.
+
+## Plan
+
+1. **`changes` job in staging.yml**, before `e2e`, with `if: workflow_run.conclusion == 'success'`:
+   - Checkout with `fetch-depth: 0`.
+   - `curl` the public health endpoint (the same URL [watch.mjs](../infrastructure/scripts/watch.mjs) checks) and read `X-App-Version`.
+   - `git diff --quiet <prod sha> <head_sha> -- <paths>` with the paths below. Output `deploy=true` if anything differs.
+   - Output `deploy=true` as well, with a warning in the summary, when the header is missing, the request fails, or the prod commit isn't in the history (a force push, a manual deploy of a branch). A failed lookup must never block a deploy.
+   - Write one line to `$GITHUB_STEP_SUMMARY` either way: "Deploying: api/ changed since sha-abc1234" or "Skipped: nothing that ships changed since sha-abc1234 (prod)".
+2. **Paths that ship.** Check each against the Dockerfiles and [deploy.mjs](../infrastructure/scripts/deploy.mjs) when building:
+   - `api/`, except `api/tests/`
+   - `web/`, except `web/tests/`
+   - `infrastructure/keycloak/`
+   - `infrastructure/docker/docker-compose.prod.yml` (Dokploy reads it from the repo on each deploy)
+   - The Postgres and backup-agent images don't count: compose pins them to a sha, so only a change to the compose file deploys them.
+3. **`e2e` and `deploy`** get `needs: [changes]` and `if: needs.changes.outputs.deploy == 'true'`. When `e2e` is skipped, `deploy` is skipped too, which is what we want.
+4. **prod-db.ps1** needs no change: a skipped run finishes in seconds, so its "Staging in progress" check passes almost at once.
+5. **Docs**: one line in [DEPLOYMENT.md](../docs/DEPLOYMENT.md) where it describes the pipeline, saying which paths deploy and that `cd.yml`'s manual `workflow_dispatch` still deploys any tag.
+
+## Out of scope
+
+- **Skipping the image builds in ci.yml** on such commits. It saves more runner time, but every deploy needs api, web and Keycloak images tagged with its own commit, so the next deploy would have to fall back to an older tag. Worth a separate look if CI minutes become a cost.
+
+## Testing
+
+No tUnit or Playwright tests: it's a workflow ([TESTING.md](../docs/TESTING.md)). Prove it on main after merging:
+
+- This PR changes a workflow, not a path that ships, so its own Staging run is skipped and the summary shows the prod sha it compared with.
+- The next PR that touches `api/` or `web/` runs e2e and deploys as before.
+
+## Done when
+
+- A merge that only touches `tasks/`, `docs/`, `scripts/` or `.github/` gives a Staging run with e2e and the deploy skipped, and the summary says why.
+- A merge that touches a path that ships deploys as before.
+- An unreadable `X-App-Version` leads to a deploy, not a skip.
