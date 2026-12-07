@@ -1319,29 +1319,46 @@ export default function Sidebar({ open, onClose }: SidebarProps) {
             />
           )}
           <RoleSwitcher />
-          {userName && (
-            <NavLink
-              to="/min-konto"
-              onClick={onClose}
-              data-testid="nav-link-min-konto"
-              title="Min konto"
-              className={({ isActive }) =>
-                `flex items-center gap-2 px-3 py-2 rounded-md transition-colors ${
-                  isActive ? 'bg-brand-600' : 'hover:bg-brand-800'
-                }`
-              }
-            >
-              <div className="flex items-center justify-center h-6 w-6 rounded-full bg-brand-600 shrink-0">
+          <NavLink
+            to="/min-konto"
+            onClick={onClose}
+            data-testid="nav-link-min-konto"
+            title="Min konto"
+            className={({ isActive }) =>
+              `flex items-center gap-2 px-3 py-2 rounded-md transition-colors ${
+                isActive ? 'bg-brand-600' : 'hover:bg-brand-800'
+              }`
+            }
+          >
+            <div className="flex items-center justify-center h-6 w-6 rounded-full bg-brand-600 shrink-0">
+              {userName ? (
                 <span className="text-xs font-semibold text-white leading-none">
                   {userName.charAt(0).toUpperCase()}
                 </span>
-              </div>
-              <span className="min-w-0">
+              ) : (
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="text-white"
+                >
+                  <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                  <circle cx="12" cy="7" r="4" />
+                </svg>
+              )}
+            </div>
+            <span className="min-w-0">
+              {userName && (
                 <span className="block text-xs text-brand-300 truncate">{userName}</span>
-                <span className="block text-xs font-semibold text-white">Min konto</span>
-              </span>
-            </NavLink>
-          )}
+              )}
+              <span className="block text-xs font-semibold text-white">Min konto</span>
+            </span>
+          </NavLink>
           <button
             onClick={logout}
             data-testid="logout-button"
