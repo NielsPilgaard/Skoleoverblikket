@@ -506,11 +506,14 @@ INNER
 }
 
 # One line per table: "schema.table|rows|md5 of all rows". Same text on both sides means same data.
+# Skips Keycloak's jgroups_ping: cluster discovery state a running Keycloak rewrites (so rehearse always
+# differs) and rebuilds at startup.
 $fingerprintSql = @'
 SELECT format('SELECT %L || ''|'' || count(*) || ''|'' || coalesce(md5(string_agg(t::text, E''\n'' ORDER BY t::text)), ''-'') FROM %I.%I t;',
               n.nspname || '.' || c.relname, n.nspname, c.relname)
 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
 WHERE c.relkind IN ('r', 'p') AND n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname NOT LIKE 'pg\_toast%'
+  AND c.relname <> 'jgroups_ping'
 ORDER BY 1;
 '@
 
