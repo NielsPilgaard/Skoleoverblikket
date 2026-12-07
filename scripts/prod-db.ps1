@@ -13,8 +13,9 @@
                  checks backup.env, creates the volumes, sets COMPOSE_PROFILES and deploys. The new Postgres
                  and the backup agent start empty next to the old databases. The app stays on the old ones.
       rehearse   Copies the old databases into scratch databases on the new Postgres, compares every table
-                 (row count and checksum), times it and drops the copies. The app isn't touched.
-      cutover    Stops api and keycloak, copies both databases, compares every table, grants the backup
+                 but Keycloak's jgroups_ping (row count and checksum), times it and drops the copies. The app
+                 isn't touched. jgroups_ping is still copied; Keycloak rewrites it while running.
+      cutover    Stops api and keycloak, copies both databases, compares every table but jgroups_ping, grants the backup
                  agent, rotates the passwords, points the app at the new Postgres, deploys, checks health,
                  stops the old databases (kept for rollback) and takes a full backup.
       rollback   Points the app back at the old databases. Only before schools have written new data:
@@ -531,7 +532,7 @@ function Get-Fingerprint([string]$Side, $Conn, [string]$Database) {
 function Compare-Fingerprints([string]$Label, [string[]]$Old, [string[]]$New) {
     $diff = @(Compare-Object $Old $New)
     $rows = ($Old | ForEach-Object { [long]($_.Split("|")[1]) } | Measure-Object -Sum).Sum
-    if ($diff.Count -eq 0 -and $Old.Count -gt 0) { Report ok "$Label`: $($Old.Count) tables, $rows rows, identical"; return $true }
+    if ($diff.Count -eq 0 -and $Old.Count -gt 0) { Report ok "$Label`: $($Old.Count) tables, $rows rows, identical (jgroups_ping not compared)"; return $true }
     if ($Old.Count -eq 0) { Report fail "$Label`: the old database has no tables. Wrong connection?"; return $false }
     Report fail "$Label`: differs in $($diff.Count) line(s):"
     $diff | Select-Object -First 20 | ForEach-Object { Write-Host "        $(if ($_.SideIndicator -eq '<=') { 'old' } else { 'new' }) $($_.InputObject.Split('|')[0,1] -join ' rows=')" -ForegroundColor Red }
@@ -833,7 +834,7 @@ function Step-Rehearse {
     if (-not (Test-Versions $s)) { Stop-Run "Fix the Postgres versions first." }
 
     Write-Section "Copy into scratch databases and compare"
-    Invoke-Change "copy both databases into rehearse_app and rehearse_keycloak, compare every table, drop them" {
+    Invoke-Change "copy both databases into rehearse_app and rehearse_keycloak, compare every table but jgroups_ping, drop them" {
         $watch = [Diagnostics.Stopwatch]::StartNew()
         try { $ok = Copy-AndCompare $s.Old "rehearse_app" "rehearse_keycloak" }
         finally { Invoke-InPostgres '$NEW -d postgres -q -c "DROP DATABASE IF EXISTS rehearse_app WITH (FORCE)" -c "DROP DATABASE IF EXISTS rehearse_keycloak WITH (FORCE)"' }
@@ -892,7 +893,7 @@ function Step-Cutover {
         else { Report ok "$($c.host) has no Dokploy backup schedule on" }
     }
 
-    Write-Section "3. Copy both databases and compare every table"
+    Write-Section "3. Copy both databases and compare every table but jgroups_ping"
     $restart = "Start the app again on the old databases: pwsh scripts/prod-db.ps1 rollback $(if ($Prod) { "-Prod $Prod " })-Apply"
     Invoke-Change "copy $($s.Old.App.host) -> $appRole and $($s.Old.Keycloak.host) -> $keycloakRole" {
         $ok = $false

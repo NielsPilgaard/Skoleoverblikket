@@ -24,6 +24,8 @@ status: 'Done'
 
 Agent steps 1–2 are done in the `chore/dependency-upgrades` PR, which also carries 68 and 71. The upgrade-note review and test results are in the PR description. Tested locally on an isolated stack: upgrading a populated 26.2 database to 26.8, then e2e on it; the prod `start` command with the stripped realm on an empty database; and 26.2 serving logins while 26.8 migrates. Left: Niels's steps 3–5, and step 3 has to happen before that PR merges.
 
+Done (2026-12-07): shipped in #118, and #72 is closed. The Keycloak image and the AppHost both pin 26.8.2, so prod, staging, e2e and dev run the same version. Niels did steps 3–4 (Keycloak database backup before the deploy, prod logins afterwards) and archived the task.
+
 ## Steps
 
 1. **Agent:** read the Keycloak upgrade guide for 26.3 through 26.8. List anything that touches our setup: login theme templates, realm JSON import, `KC_HOSTNAME*` options, health or metrics endpoints, admin REST API calls in `api/Skoleoverblikket.Api/Auth/` (Refit clients). Put the list in the PR.

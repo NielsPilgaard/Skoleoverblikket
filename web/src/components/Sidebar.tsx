@@ -1333,7 +1333,7 @@ export default function Sidebar({ open, onClose }: SidebarProps) {
             <div className="flex items-center justify-center h-6 w-6 rounded-full bg-brand-600 shrink-0">
               {userName ? (
                 <span className="text-xs font-semibold text-white leading-none">
-                  {userName.charAt(0).toUpperCase()}
+                  {[...userName][0].toUpperCase()}
                 </span>
               ) : (
                 <svg

@@ -29,13 +29,16 @@ status: 'Proposed'
    - Write one line to `$GITHUB_STEP_SUMMARY` either way: "Deploying: api/ changed since sha-abc1234" or "Skipped: nothing that ships changed since sha-abc1234 (prod)".
 2. **Paths that ship.** Check each against the Dockerfiles and [deploy.mjs](../infrastructure/scripts/deploy.mjs) when building:
    - `api/`, except `api/tests/`
+   - `infrastructure/aspire/Skoleoverblikket.ServiceDefaults/` ([api/Dockerfile](../api/Dockerfile) copies it into the API image)
    - `web/`, except `web/tests/`
+   - `openapi/` ([web/Dockerfile](../web/Dockerfile) copies it into the web build)
    - `infrastructure/keycloak/`
    - `infrastructure/docker/docker-compose.prod.yml` (Dokploy reads it from the repo on each deploy)
    - The Postgres and backup-agent images don't count: compose pins them to a sha, so only a change to the compose file deploys them.
-3. **`e2e` and `deploy`** get `needs: [changes]` and `if: needs.changes.outputs.deploy == 'true'`. When `e2e` is skipped, `deploy` is skipped too, which is what we want.
-4. **prod-db.ps1** needs no change: a skipped run finishes in seconds, so its "Staging in progress" check passes almost at once.
-5. **Docs**: one line in [DEPLOYMENT.md](../docs/DEPLOYMENT.md) where it describes the pipeline, saying which paths deploy and that `cd.yml`'s manual `workflow_dispatch` still deploys any tag.
+3. **`e2e` and `deploy`** both get `if: needs.changes.outputs.deploy == 'true'`. `e2e` gets `needs: [changes]`; `deploy` gets `needs: [e2e, changes]`, so it still waits for `e2e`. When `e2e` is skipped or fails, `deploy` is skipped too, which is what we want.
+4. **Serialize Staging runs.** Add a workflow-level `concurrency` to staging.yml with `cancel-in-progress: false`, as cd.yml has. Without it, run A can pass the gate and still be in e2e while run B, which reverts A, compares with prod's old commit, sees no difference and skips; A then deploys and the revert never reaches prod. With it, B's `changes` job starts after A's deploy and compares with A's commit. Use its own group name (for example `staging`), not cd.yml's `production-deploy`: a caller and the reusable workflow it calls must not share a group, or the call waits on its own caller. A queued run that GitHub cancels because a newer one queued behind it loses nothing, since the newer run compares with prod's commit.
+5. **prod-db.ps1** needs no change: a skipped run finishes in seconds, so its "Staging in progress" check passes almost at once.
+6. **Docs**: one line in [DEPLOYMENT.md](../docs/DEPLOYMENT.md) where it describes the pipeline, saying which paths deploy and that `cd.yml`'s manual `workflow_dispatch` still deploys any tag.
 
 ## Out of scope
 
