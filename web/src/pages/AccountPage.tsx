@@ -316,13 +316,13 @@ export default function AccountPage() {
           {hasSecondFactor && (
             <Row
               testId="account-new-codes"
-              title="Gendannelseskoder"
+              title={data.recoveryCodes ? 'Lav nye gendannelseskoder' : 'Lav gendannelseskoder'}
               detail={
-                remaining != null
-                  ? `${remaining} ubrugte · lav nye`
-                  : data.recoveryCodes
-                    ? 'Lav nye'
-                    : 'Lav koder, hvis du mister telefonen'
+                !data.recoveryCodes
+                  ? 'Så kan du logge ind, hvis du mister telefonen'
+                  : remaining != null
+                    ? `Du har ${remaining} ubrugte. De holder op med at virke.`
+                    : 'Dine nuværende koder holder op med at virke.'
               }
               onClick={() => startAction('CONFIGURE_RECOVERY_AUTHN_CODES', 'codes')}
             />
