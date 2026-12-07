@@ -272,21 +272,22 @@ function Open-Prod {
     $script:dokploy = @{ Base = "$base/api"; Headers = @{ "x-api-key" = $key } }
 
     # The compose app whose compose file is docker-compose.prod.yml, and the Postgres resources.
+    # project.all lists only their ids (Dokploy trimmed it), so each is read with its own .one call.
     $all = Invoke-Dokploy GET "project.all"
-    $found = [System.Collections.Generic.List[object]]::new()
-    function Find-Objects($node) {
-        if ($node -is [System.Collections.IEnumerable] -and $node -isnot [string]) { foreach ($n in $node) { Find-Objects $n }; return }
+    $ids = @{ compose = [System.Collections.Generic.HashSet[string]]::new(); postgres = [System.Collections.Generic.HashSet[string]]::new() }
+    function Find-Ids($node) {
+        if ($node -is [System.Collections.IEnumerable] -and $node -isnot [string]) { foreach ($n in $node) { Find-Ids $n }; return }
         if ($node -isnot [pscustomobject]) { return }
         $names = $node.PSObject.Properties.Name
-        if ($names -contains "composeId" -and $names -contains "composePath") { $found.Add($node) }
-        if ($names -contains "postgresId" -and $names -contains "databaseName") { $found.Add($node) }
-        foreach ($p in $node.PSObject.Properties) { if ($p.Value -is [System.Collections.IEnumerable] -and $p.Value -isnot [string]) { Find-Objects $p.Value } }
+        if ($names -contains "composeId" -and $node.composeId) { $null = $ids.compose.Add($node.composeId) }
+        if ($names -contains "postgresId" -and $node.postgresId) { $null = $ids.postgres.Add($node.postgresId) }
+        foreach ($p in $node.PSObject.Properties) { if ($p.Value -is [System.Collections.IEnumerable] -and $p.Value -isnot [string]) { Find-Ids $p.Value } }
     }
-    Find-Objects $all
-    $composes = @($found | Where-Object { $_.PSObject.Properties.Name -contains "composeId" -and "$($_.composePath)" -like "*docker-compose.prod.yml" })
+    Find-Ids $all
+    $composes = @($ids.compose | ForEach-Object { Invoke-Dokploy GET "compose.one" @{ composeId = $_ } } | Where-Object { "$($_.composePath)" -like "*docker-compose.prod.yml" })
     if ($composes.Count -ne 1) { Stop-Run "Expected one Dokploy compose app with docker-compose.prod.yml, found $($composes.Count)." }
     $script:composeId = $composes[0].composeId
-    $script:postgresResources = @($found | Where-Object { $_.PSObject.Properties.Name -contains "postgresId" })
+    $script:postgresResources = @($ids.postgres | ForEach-Object { Invoke-Dokploy GET "postgres.one" @{ postgresId = $_ } })
     $compose = Get-Compose
     $script:project = $compose.appName
 }
