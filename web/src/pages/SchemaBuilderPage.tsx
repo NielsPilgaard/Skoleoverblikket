@@ -230,6 +230,7 @@ function AssignmentPanel({
           <button
             type="button"
             onClick={onClose}
+            aria-label="Luk"
             className="p-1 text-gray-400 hover:text-gray-600 rounded-md"
           >
             <svg
@@ -507,10 +508,12 @@ function DroppableCell({ dropId, children, isOver, isEmpty, isSidebarDrag }: Dro
 
 // ─── Empty cell ──────────────────────────────────────────────────────────────
 
-function EmptyCell({ onClick }: { onClick: () => void }) {
+function EmptyCell({ onClick, label }: { onClick: () => void; label: string }) {
   return (
     <button
+      type="button"
       onClick={onClick}
+      aria-label={label}
       className="group h-full w-full flex items-center justify-center rounded-lg border-2 border-dashed border-gray-200 hover:border-brand-400 hover:bg-brand-50 transition-all"
     >
       <svg
@@ -904,6 +907,7 @@ export default function SchemaBuilderPage() {
         <div className="flex items-center gap-3 min-w-0">
           <Link
             to="/klasser"
+            aria-label="Tilbage til klasser"
             className="text-gray-400 hover:text-gray-600 transition-colors shrink-0"
           >
             <svg
@@ -925,6 +929,7 @@ export default function SchemaBuilderPage() {
                 <form onSubmit={submitName} className="flex items-center gap-1">
                   <input
                     autoFocus
+                    aria-label="Skemanavn"
                     value={nameValue}
                     onChange={(e) => setNameValue(e.target.value)}
                     onKeyDown={(e) => e.key === 'Escape' && setEditingName(false)}
@@ -934,6 +939,7 @@ export default function SchemaBuilderPage() {
                   <button
                     type="submit"
                     disabled={!nameValue.trim() || renameMutation.isPending}
+                    aria-label="Gem navn"
                     className="p-1 text-brand-600 hover:text-brand-800 disabled:opacity-40"
                   >
                     <svg
@@ -950,6 +956,7 @@ export default function SchemaBuilderPage() {
                   <button
                     type="button"
                     onClick={() => setEditingName(false)}
+                    aria-label="Annuller"
                     className="p-1 text-gray-400 hover:text-gray-600"
                   >
                     <svg
@@ -1004,6 +1011,7 @@ export default function SchemaBuilderPage() {
                   <button
                     type="submit"
                     disabled={daterangeMutation.isPending}
+                    aria-label="Gem datoer"
                     className="p-1 text-brand-600 hover:text-brand-800 disabled:opacity-40"
                   >
                     <svg
@@ -1020,6 +1028,7 @@ export default function SchemaBuilderPage() {
                   <button
                     type="button"
                     onClick={() => setEditingDates(false)}
+                    aria-label="Annuller"
                     className="p-1 text-gray-400 hover:text-gray-600"
                   >
                     <svg
@@ -1300,6 +1309,7 @@ export default function SchemaBuilderPage() {
                                         />
                                       ) : (
                                         <EmptyCell
+                                          label={`Tilføj lektion ${WEEKDAY_LABELS[weekday - 1].toLowerCase()} kl. ${ts.startTime?.slice(0, 5) ?? ''}`}
                                           onClick={() =>
                                             ts.id && setPanelCell({ timeSlotId: ts.id, weekday })
                                           }
