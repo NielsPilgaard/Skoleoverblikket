@@ -15,7 +15,7 @@ What only a person can do (OVH, Dokploy, GitHub, Grafana). Open items first; del
 
 1. Every developer: `pwsh scripts/nuke.ps1` before the next `aspire run` (deletes local dev data). The dev database moves to Postgres 18 too, which can't start on the old data.
 2. Rehearse on the local fake prod: `local-up`, `prepare -Apply`, `rehearse -Apply`, `cutover -Apply`, `rollback -Apply`, `local-down`.
-3. OVH Object Storage: a pgBackRest bucket with its own read-write key; `skoleoverblikket-ops` with an agent key (read-write) and an API key (read-only), and a lifecycle rule deleting `history/` after 400 days.
+3. OVH Object Storage: `pwsh scripts/ovh-backup-buckets.ps1`, then with `-Apply`. It creates the pgBackRest and `skoleoverblikket-ops` buckets, a user and key per bucket, the 400-day lifecycle rule on `history/`, checks each key reaches only its bucket, and writes the keys into `backup.env`. Needs an OVH API application once (the script says how).
 4. elmah.io: four heartbeats (WAL every 30 minutes, backup daily, drill and verify weekly) and a key that can only write heartbeats.
 5. In the terminal that runs the script: `$env:DOKPLOY_URL` = the panel's HTTPS domain, `$env:DOKPLOY_API_KEY` = a key from Dokploy → Settings → Profile → API.
 6. `pwsh scripts/prod-db.ps1 prepare -Prod debian@<vps> -Apply` writes `~/.skoleoverblikket/prod/backup.env` and stops before it changes anything on the server. Fill the file in from 3 and 4.
