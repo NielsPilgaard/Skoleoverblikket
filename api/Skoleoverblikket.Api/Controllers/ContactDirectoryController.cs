@@ -3,13 +3,14 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Skoleoverblikket.Api.Auth;
 using Skoleoverblikket.Api.Data;
+using Skoleoverblikket.Api.Storage;
 
 namespace Skoleoverblikket.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/contact-directory")]
 [Authorize(Roles = $"{Roles.Staff},{Roles.Parent}")]
-public sealed class ContactDirectoryController(AppDbContext db) : ControllerBase
+public sealed class ContactDirectoryController(AppDbContext db, IObjectStorage storage) : ControllerBase
 {
 	public record ContactDirectoryParentDto(
 		Guid Id,

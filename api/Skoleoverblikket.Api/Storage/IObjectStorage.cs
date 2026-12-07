@@ -13,6 +13,13 @@ public interface IObjectStorage
 	Task<(string UploadUrl, string PublicUrl)> GeneratePresignedUploadUrlAsync(
 		string key, string contentType, long contentLength, TimeSpan expiry, CancellationToken cancellationToken = default);
 
+	/// <summary>
+	/// A presigned GET URL for the object at <paramref name="key"/> that stops working after an hour.
+	/// Uploaded files are private, so this is how a browser reads one. Lists refetch on focus, so
+	/// an open page gets fresh links; an hour covers a preview clicked long after the list loaded.
+	/// </summary>
+	string GetDownloadUrl(string key);
+
 	Task DeleteAsync(string key, CancellationToken cancellationToken = default);
 
 	/// <summary>Opens the object at <paramref name="key"/> for reading, or returns null if it does not exist.</summary>

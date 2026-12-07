@@ -2,12 +2,13 @@ using Microsoft.EntityFrameworkCore;
 using Skoleoverblikket.Api.Cache;
 using Skoleoverblikket.Api.Controllers;
 using Skoleoverblikket.Api.Data;
+using Skoleoverblikket.Api.Storage;
 using Skoleoverblikket.Api.Tenancy;
 using ZiggyCreatures.Caching.Fusion;
 
 namespace Skoleoverblikket.Api.Services;
 
-public sealed class MessageRecipientService(TenantCache cache, ITenantContext tenant)
+public sealed class MessageRecipientService(TenantCache cache, ITenantContext tenant, IObjectStorage storage)
 {
 	private const int MaxResults = 50;
 
@@ -28,7 +29,8 @@ public sealed class MessageRecipientService(TenantCache cache, ITenantContext te
 			? all
 			: all.Where(r => r.Name.Contains(query, StringComparison.OrdinalIgnoreCase));
 
-		return filtered.Take(MaxResults).ToList();
+		// Signed after the cache, so a cached list never hands out an expired link.
+		return filtered.Take(MaxResults).Select(r => r with { AvatarUrl = storage.SignedUrl(r.AvatarUrl) }).ToList();
 	}
 
 	private static async Task<List<MessagesController.RecipientDto>> LoadAllAsync(

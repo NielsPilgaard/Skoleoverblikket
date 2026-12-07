@@ -65,7 +65,7 @@ public sealed class SchoolSettingsTests(ApiFactory factory)
 
 		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
 		var settings = await response.Content.ReadFromJsonAsync<SchoolsController.SchoolSettingsDto>(JsonOpts);
-		await Assert.That(settings!.LogoUrl).EndsWith($"logos/{_tenantId}.png");
+		await Assert.That(settings!.LogoUrl).Contains($"logos/{_tenantId}.png?");
 
 		var after = await _client.GetFromJsonAsync<SchoolsController.OnboardingStatusDto>("/api/v1/schools/onboarding-status", JsonOpts);
 		await Assert.That(after!.HasLogo).IsTrue();
@@ -80,7 +80,11 @@ public sealed class SchoolSettingsTests(ApiFactory factory)
 
 		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
 		var settings = await _client.GetFromJsonAsync<SchoolsController.SchoolSettingsDto>("/api/v1/schools/settings", JsonOpts);
-		await Assert.That(settings!.LogoUrl).EndsWith($"logos/{_tenantId}.jpg");
+		await Assert.That(settings!.LogoUrl).Contains($"logos/{_tenantId}.jpg?");
+
+		// The bucket is private: the browser loads the logo through the signed link, with no API login.
+		using var browser = new HttpClient();
+		await Assert.That((await browser.GetAsync(settings.LogoUrl)).StatusCode).IsEqualTo(HttpStatusCode.OK);
 	}
 
 	[Test]

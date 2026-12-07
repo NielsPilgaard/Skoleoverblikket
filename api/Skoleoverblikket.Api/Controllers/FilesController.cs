@@ -81,7 +81,7 @@ public sealed class FilesController(
 				f.FileName,
 				f.ContentType,
 				f.SizeBytes,
-				f.Url,
+				uploads.DownloadUrl(f.StorageKey),
 				f.CourseId,
 				f.Course != null ? f.Course.Name : null,
 				f.FolderId,
@@ -275,7 +275,7 @@ public sealed class FilesController(
 			schoolFile.FileName,
 			schoolFile.ContentType,
 			schoolFile.SizeBytes,
-			schoolFile.Url,
+			uploads.DownloadUrl(schoolFile.StorageKey),
 			schoolFile.CourseId,
 			courseName,
 			schoolFile.FolderId,
@@ -421,7 +421,7 @@ public sealed class FilesController(
 		string UploadedBy,
 		long ExpiresAt);
 
-	private static FileDto ToDto(SchoolFile f) =>
-		new(f.Id, f.FileName, f.ContentType, f.SizeBytes, f.Url,
+	private FileDto ToDto(SchoolFile f) =>
+		new(f.Id, f.FileName, f.ContentType, f.SizeBytes, uploads.DownloadUrl(f.StorageKey),
 			f.CourseId, f.Course?.Name, f.FolderId, f.UploadedBy, f.UploadedAt);
 }

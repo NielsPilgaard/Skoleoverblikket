@@ -6,9 +6,21 @@ using System.Runtime.CompilerServices;
 
 namespace Skoleoverblikket.Api.Storage;
 
-public sealed class S3ObjectStorage(IAmazonS3 s3, IOptions<S3Options> opts) : IObjectStorage
+public sealed class S3ObjectStorage(IAmazonS3 s3, IOptions<S3Options> opts) : IObjectStorage, IDisposable
 {
 	private readonly S3Options _options = opts.Value;
+
+	// SigV4 signs the Host header, so sign for the host the browser talks to. In the docker-compose
+	// stack the API reaches S3 at silo:9000 but the browser at localhost:9000. Presigning is local;
+	// this client never sends a request. One per scope, so a file list doesn't build one per file.
+	private AmazonS3Client? _signer;
+	private AmazonS3Client Signer => _signer ??= S3Extensions.CreateClient(_options, _options.PublicEndpoint);
+
+	// The SDK defaults presigned URLs to https whatever the ServiceURL says.
+	private Protocol PublicProtocol =>
+		new Uri(_options.PublicEndpoint).Scheme == Uri.UriSchemeHttp ? Protocol.HTTP : Protocol.HTTPS;
+
+	public void Dispose() => _signer?.Dispose();
 
 	public async Task UploadAsync(string key, string contentType, Stream content, CancellationToken cancellationToken = default)
 	{
@@ -50,23 +62,28 @@ public sealed class S3ObjectStorage(IAmazonS3 s3, IOptions<S3Options> opts) : IO
 			Verb = HttpVerb.PUT,
 			Expires = DateTime.UtcNow.Add(expiry),
 			ContentType = contentType,
-			// The SDK defaults presigned URLs to https whatever the ServiceURL says.
-			Protocol = new Uri(_options.PublicEndpoint).Scheme == Uri.UriSchemeHttp ? Protocol.HTTP : Protocol.HTTPS,
+			Protocol = PublicProtocol,
 		};
 
 		// Signing the length makes S3 reject an upload of any other size, so the size checked against
 		// the limit and quota at presign time is the size that gets stored.
 		request.Headers.ContentLength = contentLength;
 
-		// SigV4 signs the Host header, so sign for the host the browser uploads to. In the
-		// docker-compose stack the API reaches S3 at silo:9000 but the browser at localhost:9000.
-		// Presigning is local; this client never sends a request.
-		using var signer = S3Extensions.CreateClient(_options, _options.PublicEndpoint);
-		var uploadUrl = signer.GetPreSignedURL(request);
+		var uploadUrl = Signer.GetPreSignedURL(request);
 		var publicUrl = BuildPublicUrl(key);
 
 		return Task.FromResult((uploadUrl, publicUrl));
 	}
+
+	public string GetDownloadUrl(string key) =>
+		Signer.GetPreSignedURL(new GetPreSignedUrlRequest
+		{
+			BucketName = _options.DefaultBucketName,
+			Key = key,
+			Verb = HttpVerb.GET,
+			Expires = DateTime.UtcNow.AddHours(1),
+			Protocol = PublicProtocol,
+		});
 
 	public async Task DeleteAsync(string key, CancellationToken cancellationToken = default)
 	{

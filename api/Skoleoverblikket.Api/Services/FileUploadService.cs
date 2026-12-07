@@ -62,6 +62,9 @@ public sealed class FileUploadService(
 		string key, string contentType, long contentLength, CancellationToken cancellationToken) =>
 		storage.GeneratePresignedUploadUrlAsync(key, contentType, contentLength, PresignExpiry, cancellationToken);
 
+	/// <summary>A short-lived link the browser can read the file from. See <see cref="IObjectStorage.GetDownloadUrl"/>.</summary>
+	public string DownloadUrl(string storageKey) => storage.GetDownloadUrl(storageKey);
+
 	/// <summary>True if the object at <paramref name="key"/> exists and its size matches <paramref name="expectedSizeBytes"/>.</summary>
 	public async Task<bool> VerifyUploadedObjectAsync(string key, long expectedSizeBytes, CancellationToken cancellationToken) =>
 		await storage.GetObjectSizeAsync(key, cancellationToken) == expectedSizeBytes;

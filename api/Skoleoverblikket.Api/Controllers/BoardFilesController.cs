@@ -68,7 +68,7 @@ public sealed class BoardFilesController(
 				f.FileName,
 				f.ContentType,
 				f.SizeBytes,
-				f.Url,
+				uploads.DownloadUrl(f.StorageKey),
 				f.FolderId,
 				f.UploadedBy,
 				f.UploadedAt))
@@ -334,6 +334,6 @@ public sealed class BoardFilesController(
 		string UploadedBy,
 		long ExpiresAt);
 
-	private static BoardFileDto ToDto(BoardFile f) =>
-		new(f.Id, f.FileName, f.ContentType, f.SizeBytes, f.Url, f.FolderId, f.UploadedBy, f.UploadedAt);
+	private BoardFileDto ToDto(BoardFile f) =>
+		new(f.Id, f.FileName, f.ContentType, f.SizeBytes, uploads.DownloadUrl(f.StorageKey), f.FolderId, f.UploadedBy, f.UploadedAt);
 }

@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Skoleoverblikket.Api.Data;
 using Skoleoverblikket.Api.Models;
+using Skoleoverblikket.Api.Storage;
 using Skoleoverblikket.Api.Tenancy;
 
 namespace Skoleoverblikket.Api.Services;
@@ -10,7 +11,7 @@ namespace Skoleoverblikket.Api.Services;
 /// created lazily — the first edit, note or vikar assignment for a klasse's week brings them into
 /// existence — so several features need "get or create".
 /// </summary>
-public sealed class WeekPlanService(AppDbContext db, ITenantContext tenant)
+public sealed class WeekPlanService(AppDbContext db, ITenantContext tenant, IObjectStorage storage)
 {
 	/// <summary>
 	/// Returns the tracked week plan for the klasse and ISO week, creating and saving it if missing.
@@ -158,7 +159,7 @@ public sealed class WeekPlanService(AppDbContext db, ITenantContext tenant)
 		}
 
 		return new AddSlotFileResult(
-			AddSlotFileOutcome.Added, new WeekPlanSlotFileDto(link.Id, link.SchoolFileId, file.FileName, file.Url));
+			AddSlotFileOutcome.Added, new WeekPlanSlotFileDto(link.Id, link.SchoolFileId, file.FileName, storage.GetDownloadUrl(file.StorageKey)));
 	}
 
 	public record RecentFileDto(
