@@ -111,15 +111,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       })
   }, [authenticated])
 
-  const parsed = keycloak.tokenParsed as Record<string, unknown> | undefined
-  const nameRaw = parsed?.name
-  const preferredRaw = parsed?.preferred_username
-  const userName =
-    typeof nameRaw === 'string'
-      ? nameRaw
-      : typeof preferredRaw === 'string'
-        ? preferredRaw
-        : undefined
+  // The ID token carries given_name/family_name even where the realm keeps them out of the access token.
+  const parsed = {
+    ...(keycloak.idTokenParsed as Record<string, unknown> | undefined),
+    ...(keycloak.tokenParsed as Record<string, unknown> | undefined),
+  }
+  const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined)
+  const fullName = [str(parsed.given_name), str(parsed.family_name)].filter(Boolean).join(' ')
+  const userName = str(parsed.name) ?? str(fullName) ?? str(parsed.preferred_username)
 
   const schoolRoles: SchoolRoleState[] = (me?.roles ?? []).flatMap((r) =>
     isSchoolRole(r.role) ? [{ role: r.role, active: r.active }] : []
