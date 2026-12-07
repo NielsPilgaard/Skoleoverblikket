@@ -323,19 +323,25 @@ function Invoke-LocalCompose([string]$Arguments) {
     Invoke-Sh "docker compose -p $($script:project) --env-file $(Q $script:statePath) -f $(Q $composeFile) -f $(Q $overrideFile) $($profiles -join ' ') $Arguments"
 }
 
+# The compose app's deployments. Skips entries without a deploymentId: under strict mode one would stop
+# the run while the deploy it is waiting for keeps going.
+function Get-Deployments {
+    @(Invoke-Dokploy GET "deployment.allByCompose" @{ composeId = $script:composeId }) |
+        ForEach-Object { $_ } | Where-Object { $_ -is [pscustomobject] -and $_.PSObject.Properties.Name -contains "deploymentId" }
+}
+
 # Dokploy's Deploy (pulls the branch, then docker compose up). Waits for it and for the containers.
 function Invoke-Deploy([string]$Title) {
     if ($local) {
         Invoke-LocalCompose "up -d --remove-orphans --quiet-pull"
     }
     else {
-        $before = @(Invoke-Dokploy GET "deployment.allByCompose" @{ composeId = $script:composeId })
+        $before = @(Get-Deployments | ForEach-Object deploymentId)
         Invoke-Dokploy POST "compose.deploy" @{ composeId = $script:composeId; title = $Title } | Out-Null
         $deployment = $null
         for ($i = 0; $i -lt 60 -and -not $deployment; $i++) {
             Start-Sleep 2
-            $deployment = @(Invoke-Dokploy GET "deployment.allByCompose" @{ composeId = $script:composeId }) |
-                Where-Object { $_.deploymentId -notin $before.deploymentId } | Select-Object -First 1
+            $deployment = Get-Deployments | Where-Object { $_.deploymentId -notin $before } | Select-Object -First 1
         }
         if (-not $deployment) { Stop-Run "Dokploy didn't start the deployment within 2 minutes." }
         Write-Host "     Dokploy deployment $($deployment.deploymentId) running..." -ForegroundColor Gray
@@ -343,8 +349,7 @@ function Invoke-Deploy([string]$Title) {
         while ($deployment.status -notin "done", "error") {
             if ((Get-Date) -gt $deadline) { Stop-Run "The deployment didn't finish in 25 minutes. Check Dokploy." }
             Start-Sleep 5
-            $deployment = @(Invoke-Dokploy GET "deployment.allByCompose" @{ composeId = $script:composeId }) |
-                Where-Object deploymentId -eq $deployment.deploymentId
+            $deployment = Get-Deployments | Where-Object deploymentId -eq $deployment.deploymentId
         }
         if ($deployment.status -eq "error") { Stop-Run "The deployment failed: $($deployment.errorMessage). The log is in Dokploy." }
     }
@@ -452,13 +457,18 @@ $localBackupEnv = [ordered]@{
 $optionalBackupKeys = @("Heartbeats_Provider", "Heartbeats_Ping_FailSuffix", "BACKUP_CONSOLE_SSH",
     "POSTGRES_MEMORY", "PG_SHARED_BUFFERS", "PG_EFFECTIVE_CACHE_SIZE", "BACKUP_AGENT_MEMORY")
 
+# Heartbeats are optional: the agent skips one without a target, so backups run without them, but
+# nothing alerts when a backup, drill or verify fails (task 83).
 function Get-MissingBackupKeys([System.Collections.IDictionary]$Values) {
-    $required = if ($local) { @($localBackupEnv.Keys) } else {
-        $keys = [System.Collections.Generic.List[string]]$backupKeys
-        if (($Values["Heartbeats_Provider"] ?? "ElmahIo") -eq "Ping") { [void]$keys.Remove("Heartbeats_ElmahIo_ApiKey"); [void]$keys.Remove("Heartbeats_ElmahIo_LogId") }
-        $keys
-    }
+    $required = if ($local) { @($localBackupEnv.Keys) } else { @($backupKeys | Where-Object { $_ -notlike "Heartbeats_*" }) }
     @($required | Where-Object { -not $Values[$_] })
+}
+
+function Get-MissingHeartbeatKeys([System.Collections.IDictionary]$Values) {
+    if ($local) { return @() }
+    $keys = [System.Collections.Generic.List[string]]@($backupKeys | Where-Object { $_ -like "Heartbeats_*" })
+    if (($Values["Heartbeats_Provider"] ?? "ElmahIo") -eq "Ping") { [void]$keys.Remove("Heartbeats_ElmahIo_ApiKey"); [void]$keys.Remove("Heartbeats_ElmahIo_LogId") }
+    @($keys | Where-Object { -not $Values[$_] })
 }
 
 function Write-BackupTemplate {
@@ -706,6 +716,8 @@ function Step-Status {
     if ($missingSecrets) { Report todo "env missing: $($missingSecrets -join ', ') (prepare generates them)" } else { Report ok "database passwords and backup cipher set" }
     $missingBackup = Get-MissingBackupKeys $s.Env
     if ($missingBackup) { Report todo "backup settings missing in env: $($missingBackup -join ', ') (backup.env, then prepare)" } else { Report ok "backup settings set" }
+    $missingHeartbeats = Get-MissingHeartbeatKeys $s.Env
+    if ($missingHeartbeats) { Report warn "heartbeats not set ($($missingHeartbeats -join ', ')): a failed backup, drill or verify alerts nobody (task 83)" }
     $null = Test-NewPostgres $s
     if ($s.Agent) { Report ok "backup agent running" } elseif ($s.ProfileOn) { Report fail "backup agent isn't running" } else { Report todo "backup agent isn't running (prepare)" }
 
@@ -756,11 +768,13 @@ function Step-Prepare {
     $backup = if ($local) { $localBackupEnv } else { Read-EnvFile $backupEnvPath }
     if (-not $local -and -not (Test-Path $backupEnvPath)) {
         Invoke-Change "write a template to $backupEnvPath" { Write-BackupTemplate }
-        Stop-Run "Fill in $backupEnvPath (task 54, 'Prepare': OVH buckets and keys, heartbeats), then run prepare again."
+        Stop-Run "Fill in $backupEnvPath (scripts/ovh-backup-buckets.ps1 does the buckets and keys; heartbeats are optional), then run prepare again."
     }
     $missing = Get-MissingBackupKeys $backup
     if ($missing) { Stop-Run "Missing in $backupEnvPath`: $($missing -join ', ')" }
     Report ok "backup settings complete"
+    $missingHeartbeats = Get-MissingHeartbeatKeys $backup
+    if ($missingHeartbeats) { Report warn "no heartbeats ($($missingHeartbeats -join ', ')): backups run, but a failure alerts nobody (task 83)" }
 
     Write-Section "Volumes"
     if ($s.MissingVolumes.Count) {
