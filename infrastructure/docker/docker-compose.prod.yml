@@ -21,8 +21,8 @@ services:
   postgres:
     # Pinned to sha-<main commit> (CI publishes it on every push to main), not set in Dokploy, so a
     # normal deploy never restarts the database and an upgrade is a reviewed PR. Separate from the
-    # agent's tag, so upgrading the agent doesn't restart Postgres. PR #35 merge commit.
-    image: ghcr.io/nielspilgaard/skoleoverblikket-postgres:sha-af85693a0235c8490b1ad2736ab30a89c04bf858
+    # agent's tag, so upgrading the agent doesn't restart Postgres. PR #173 merge commit.
+    image: ghcr.io/nielspilgaard/skoleoverblikket-postgres:sha-d76bbe9c046aaaf370a3575f8d54de9a1e49ce8d
     command:
       - postgres
       - -c
@@ -124,8 +124,8 @@ services:
   # the host's 127.0.0.1 only, for the SSH tunnel. No depends_on: the console must come up when
   # Postgres is broken.
   backup-agent:
-    # Pinned like postgres above. PR #35 merge commit.
-    image: ghcr.io/nielspilgaard/skoleoverblikket-backup-agent:sha-af85693a0235c8490b1ad2736ab30a89c04bf858
+    # Pinned like postgres above. PR #173 merge commit.
+    image: ghcr.io/nielspilgaard/skoleoverblikket-backup-agent:sha-d76bbe9c046aaaf370a3575f8d54de9a1e49ce8d
     environment:
       Agent__SshTunnelCommand: ${BACKUP_CONSOLE_SSH:-}
       Agent__VolumeNamePrefix: skoleoverblikket-pgdata-
