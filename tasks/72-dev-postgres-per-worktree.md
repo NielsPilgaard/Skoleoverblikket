@@ -16,7 +16,7 @@ status: 'Ready'
 
 - [AppHost Program.cs](../infrastructure/aspire/Skoleoverblikket.AppHost/Program.cs) mounts fixed volume names. Each worktree gets its own containers, but they all share those volumes.
 - On 2026-11-02, `postgres-bf05da0e` and `postgres-28003c8a` ran at the same time on `skoleoverblikket-pgdata-a`. Postgres's `postmaster.pid` check didn't stop the second server.
-- The same sharing moved every worktree's dev Keycloak database to 26.8 during [69](69-keycloak-26-8.md). Stacks still on 26.2 log `Possibly incorrect state of migration`.
+- The same sharing moved every worktree's dev Keycloak database to 26.8 during [69](completed/69-keycloak-26-8.md). Stacks still on 26.2 log `Possibly incorrect state of migration`.
 - Size S. Owner: Agent. Prod isn't affected, and the prod Postgres image shouldn't change for this.
 
 ## Options

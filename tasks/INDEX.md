@@ -67,9 +67,7 @@ Dependabot PRs too risky to merge as-is. Do them when there's time to watch the 
 
 | # | Task | Size | Owner | Replaces | Why held back |
 |---|---|---|---|---|---|
-| 2 | [69 Keycloak 26.8](69-keycloak-26-8.md) | S | Niels | #72 | Code is in the `chore/dependency-upgrades` PR. Back up the Keycloak database before merging: the first start migrates it one way. Then log in on prod as staff and parent. |
-| 3 | [70 GitHub Actions majors](70-github-actions-majors.md) | S | Niels | #80 | Ready on local branch `chore/actions-majors`. Pushing needs a token with the `workflow` scope. Watch the first `main` run through publish, deploy and Staging, then dispatch changelog and nightly once. |
-| 4 | [68 TypeScript 7](68-typescript-6-and-7.md) | S | Agent | #78 | TS 6 is in the `chore/dependency-upgrades` PR. TS 7 is blocked until openapi-ts stops using the JS compiler API. |
+| 1 | [68 TypeScript 7](68-typescript-6-and-7.md) | S | Agent | #78 | TS 6 shipped (#97). TS 7 is blocked until openapi-ts stops using the JS compiler API. |
 
 ## Folkeskole track (blocked on STIL / Aula)
 
