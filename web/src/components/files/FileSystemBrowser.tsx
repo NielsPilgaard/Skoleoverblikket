@@ -36,6 +36,7 @@ interface FileRow {
   contentType?: string | null
   sizeBytes?: number
   url?: string | null
+  downloadUrl?: string | null
   folderId?: string | null
   uploadedBy?: string | null
   uploadedAt?: string
@@ -51,6 +52,13 @@ interface FolderRow {
 }
 
 type Entry = { kind: 'folder'; folder: FolderRow } | { kind: 'file'; file: FileRow }
+
+/** The link's Content-Disposition makes the browser save the file under its real name. */
+function saveFile(downloadUrl: string) {
+  const a = document.createElement('a')
+  a.href = downloadUrl
+  a.click()
+}
 
 // ─── Upload modal ─────────────────────────────────────────────────────────────
 
@@ -263,12 +271,19 @@ interface FilePreviewModalProps {
   fileName: string
   contentType: string
   url: string
+  downloadUrl: string
   onClose: () => void
 }
 
 type SheetData = { name: string; rows: string[][] }[]
 
-function FilePreviewModal({ fileName, contentType, url, onClose }: FilePreviewModalProps) {
+function FilePreviewModal({
+  fileName,
+  contentType,
+  url,
+  downloadUrl,
+  onClose,
+}: FilePreviewModalProps) {
   const isImage = contentType.startsWith('image/')
   const isPdf = contentType.includes('pdf')
   const isCsv = contentType.includes('csv') || /\.csv$/i.test(fileName)
@@ -334,18 +349,6 @@ function FilePreviewModal({ fileName, contentType, url, onClose }: FilePreviewMo
     window.open(url, '_blank', 'noopener,noreferrer')
     onClose()
     return null
-  }
-
-  function handleDownload() {
-    fetch(url)
-      .then((r) => r.blob())
-      .then((blob) => {
-        const a = document.createElement('a')
-        a.href = URL.createObjectURL(blob)
-        a.download = fileName
-        a.click()
-        URL.revokeObjectURL(a.href)
-      })
   }
 
   const activeSheetRows = sheetData?.[activeSheet]?.rows ?? null
@@ -465,7 +468,7 @@ function FilePreviewModal({ fileName, contentType, url, onClose }: FilePreviewMo
             <p className="text-gray-700 font-medium">{fileName}</p>
             <p className="text-sm text-gray-400">{contentType || 'Ukendt filtype'}</p>
             <button
-              onClick={handleDownload}
+              onClick={() => saveFile(downloadUrl)}
               className="inline-flex items-center gap-2 px-4 py-2 bg-brand-600 text-white text-sm font-medium rounded-lg hover:bg-brand-700 transition-colors"
             >
               Hent fil
@@ -698,6 +701,7 @@ export function FileSystemBrowser({
     fileName: string
     contentType: string
     url: string
+    downloadUrl: string
   } | null>(null)
   const [renamingFolderId, setRenamingFolderId] = useState<string | null>(null)
   const [folderTrail, setFolderTrail] = useState<{ id: string; name: string }[]>([])
@@ -780,21 +784,12 @@ export function FileSystemBrowser({
       fileName: f.fileName ?? '',
       contentType: f.contentType ?? '',
       url: f.url ?? '',
+      downloadUrl: f.downloadUrl ?? '',
     })
   }
 
   function download(f: FileRow) {
-    if (!f.url || !f.fileName) return
-    const name = f.fileName
-    fetch(f.url)
-      .then((r) => r.blob())
-      .then((blob) => {
-        const a = document.createElement('a')
-        a.href = URL.createObjectURL(blob)
-        a.download = name
-        a.click()
-        URL.revokeObjectURL(a.href)
-      })
+    if (f.downloadUrl) saveFile(f.downloadUrl)
   }
 
   function handleDeleteFolder(folder: FolderRow) {
