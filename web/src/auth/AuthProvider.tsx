@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import keycloak, { getInitPromise, logout, sessionRefused } from './keycloak'
+import { forgetRecentPages } from '../components/nav/recentPages'
 import { AuthContext, type SchoolRoleState, type ViewAs } from './AuthContext'
 import {
   isSchoolRole,
@@ -152,7 +153,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         staffId,
         token: keycloak.token,
         userName,
-        logout: () => logout({ redirectUri: 'https://skoleoverblikket.dk' }),
+        logout: () => {
+          forgetRecentPages()
+          logout({ redirectUri: 'https://skoleoverblikket.dk' })
+        },
         viewAs: effectiveViewAs,
         setViewAs,
       }}

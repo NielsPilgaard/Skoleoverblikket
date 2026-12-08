@@ -24,6 +24,18 @@ export default defineConfig({
       // Playwright's headless shell, in CI too. The runner's full Chrome made every test ~1.6x
       // slower. e2e.yml installs the shell without apt, which sometimes hung for 10+ minutes.
       use: { ...devices['Desktop Chrome'] },
+      testIgnore: /\.mobile\.spec\.ts$/,
+    },
+    {
+      // Phone-sized runs of the views that change below lg, such as the bottom bar.
+      name: 'mobile',
+      testMatch: /\.mobile\.spec\.ts$/,
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width: 360, height: 780 },
+        isMobile: true,
+        hasTouch: true,
+      },
     },
   ],
   // Start the full Aspire stack before tests if not already running.

@@ -61,8 +61,11 @@ For user flows that span frontend + backend and where a broken UI is a broken pr
 - Schedule views (each lesson shows once, under the right weekday)
 - Fravær and vikardækning
 - Files, calendar, links, Klassechat, CSV import and the admin dashboard
+- Phone navigation: the bottom bar and Mere for every role, with no sideways scroll on the tab pages
 
 **Location**: `web/tests/e2e/`
+
+Specs named `*.mobile.spec.ts` run only in the `mobile` project (360×780, touch); every other spec runs only in `chromium` at desktop size.
 
 **Run against**: real frontend + real API, using the Aspire dev stack with a seeded test database. No mocking, with two exceptions, both with `page.route`:
 
