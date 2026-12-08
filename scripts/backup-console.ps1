@@ -57,7 +57,9 @@ if ($Project) {
 }
 # Single quotes: $(...) runs on the VPS, not here.
 $remote = 'docker exec $(docker ps -q ' + $filter + ') cat /var/lib/backup-agent/console-link'
-$link = (ssh -o ConnectTimeout=15 $Server $remote | Select-Object -First 1)
+# Capture first, then take line 1: Select-Object -First in the pipeline stops ssh early and leaves $LASTEXITCODE unset.
+$output = ssh -o ConnectTimeout=15 $Server $remote
+$link = @($output)[0]
 if ($LASTEXITCODE -eq 255) {
     Write-Host "Can't SSH to $Server. Check the address and your key: ssh $Server" -ForegroundColor Red
     exit 1

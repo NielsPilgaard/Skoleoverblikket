@@ -11960,6 +11960,7 @@
       "BoardFilesController_BoardFileDto": {
         "required": [
           "contentType",
+          "downloadUrl",
           "fileName",
           "id",
           "sizeBytes",
@@ -11984,6 +11985,9 @@
             "format": "int64"
           },
           "url": {
+            "type": "string"
+          },
+          "downloadUrl": {
             "type": "string"
           },
           "folderId": {
@@ -13645,6 +13649,7 @@
       "FilesController_FileDto": {
         "required": [
           "contentType",
+          "downloadUrl",
           "fileName",
           "id",
           "sizeBytes",
@@ -13669,6 +13674,9 @@
             "format": "int64"
           },
           "url": {
+            "type": "string"
+          },
+          "downloadUrl": {
             "type": "string"
           },
           "courseId": {

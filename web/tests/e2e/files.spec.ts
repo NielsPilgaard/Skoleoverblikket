@@ -157,11 +157,17 @@ test.describe('FilesPage — file preview modal', () => {
     await expect(page.locator('button[title="Luk"]')).toBeVisible({ timeout: 5_000 })
   })
 
-  test('clicking file name opens preview modal', async ({ page }) => {
+  test('clicking the file row outside the name opens preview modal', async ({ page }) => {
     await uploadTestImage(page)
     const fileRow = page.locator('[data-testid^="file-row-"]').filter({ hasText: 'e2e-preview-test' }).first()
-    await fileRow.locator('button').first().click()
+    // The row's corner is padding, not the name button.
+    await fileRow.click({ position: { x: 4, y: 4 } })
     await expect(page.locator('button[title="Luk"]')).toBeVisible({ timeout: 5_000 })
+    // The image loaded from storage, not a broken-image icon (the bucket is private).
+    const image = page.getByTestId('file-preview-image')
+    await expect
+      .poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth), { timeout: 10_000 })
+      .toBeGreaterThan(0)
   })
 
   test('preview modal closes when clicking close button', async ({ page }) => {

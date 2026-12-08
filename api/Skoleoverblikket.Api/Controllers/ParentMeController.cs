@@ -60,7 +60,7 @@ public sealed class ParentMeController(AppDbContext db, IObjectStorage storage) 
 		return Ok(new ParentMeDto(
 			parent.Id,
 			parent.Name,
-			parent.AvatarUrl,
+			storage.SignedUrl(parent.AvatarUrl),
 			parent.Phone,
 			parent.Address,
 			parent.PostalCode,

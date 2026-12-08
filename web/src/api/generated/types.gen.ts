@@ -194,6 +194,7 @@ export type BoardFilesControllerBoardFileDto = {
     contentType: string;
     sizeBytes: number;
     url: string;
+    downloadUrl: string;
     folderId?: string | null;
     uploadedBy: string;
     uploadedAt: string;
@@ -642,6 +643,7 @@ export type FilesControllerFileDto = {
     contentType: string;
     sizeBytes: number;
     url: string;
+    downloadUrl: string;
     courseId?: string | null;
     courseName?: string | null;
     folderId?: string | null;

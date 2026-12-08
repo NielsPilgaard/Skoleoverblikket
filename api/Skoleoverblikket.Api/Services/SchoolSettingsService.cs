@@ -30,10 +30,7 @@ public sealed class SchoolSettingsService(
 	}
 
 	public async Task<SchoolSettingsDto?> GetAsync(CancellationToken cancellationToken) =>
-		await CurrentSchool()
-			.AsNoTracking()
-			.Select(s => new SchoolSettingsDto(s.Name, s.ContactEmail, s.ContactPhone, s.LogoUrl))
-			.FirstOrDefaultAsync(cancellationToken);
+		await CurrentSchool().AsNoTracking().FirstOrDefaultAsync(cancellationToken) is { } school ? ToDto(school) : null;
 
 	public async Task<SchoolSettingsDto?> UpdateAsync(UpdateSchoolSettingsRequest req, CancellationToken cancellationToken)
 	{
@@ -112,5 +109,5 @@ public sealed class SchoolSettingsService(
 	private IQueryable<School> CurrentSchool() =>
 		db.Schools.IgnoreQueryFilters().Where(s => s.Id == tenant.TenantId);
 
-	private static SchoolSettingsDto ToDto(School s) => new(s.Name, s.ContactEmail, s.ContactPhone, s.LogoUrl);
+	private SchoolSettingsDto ToDto(School s) => new(s.Name, s.ContactEmail, s.ContactPhone, storage.SignedUrl(s.LogoUrl));
 }

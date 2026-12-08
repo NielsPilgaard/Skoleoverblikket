@@ -3,6 +3,7 @@ using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Skoleoverblikket.Api.Data;
 using Skoleoverblikket.Api.Models;
+using Skoleoverblikket.Api.Storage;
 using Skoleoverblikket.Api.Tenancy;
 
 namespace Skoleoverblikket.Api.Services;
@@ -114,7 +115,8 @@ public sealed class AbsenceService(
 	ITenantContext tenant,
 	INotificationService notifications,
 	ClassMembershipService membership,
-	AbsenceStatsService stats)
+	AbsenceStatsService stats,
+	IObjectStorage storage)
 {
 	/// <summary>Classes from this klassetrin up note fremmøde at the end of the day too, and can have half days.</summary>
 	public const int EndOfDayFromGrade = 7;
@@ -485,7 +487,7 @@ public sealed class AbsenceService(
 				var morning = staffFull ?? parentCounting;
 				var parentNote = morning == parentAny ? null : parentAny;
 				return new StudentAttendanceDto(
-					s.Id, s.Name, s.AvatarUrl,
+					s.Id, s.Name, storage.SignedUrl(s.AvatarUrl),
 					Mark(morning), staffFull is null && parentCounting is null ? Mark(half) : null, Mark(parentNote));
 			})
 			.ToList();

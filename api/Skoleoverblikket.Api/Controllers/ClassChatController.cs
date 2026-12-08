@@ -6,6 +6,7 @@ using Skoleoverblikket.Api.Auth;
 using Skoleoverblikket.Api.Data;
 using Skoleoverblikket.Api.Models;
 using Skoleoverblikket.Api.Services;
+using Skoleoverblikket.Api.Storage;
 using Skoleoverblikket.Api.Tenancy;
 
 namespace Skoleoverblikket.Api.Controllers;
@@ -24,6 +25,7 @@ public sealed class ClassChatController(
 	ITenantContext tenant,
 	ClassMembershipService membership,
 	FileUploadService uploads,
+	IObjectStorage storage,
 	INotificationService notifications,
 	ILogger<ClassChatController> logger) : ControllerBase
 {
@@ -257,7 +259,7 @@ public sealed class ClassChatController(
 				m.Body,
 				m.SentAt,
 				Attachments = m.Attachments
-					.Select(a => new ClassChatAttachmentDto(a.Id, a.FileName, a.ContentType, a.SizeBytes, a.Url))
+					.Select(a => new { a.Id, a.FileName, a.ContentType, a.SizeBytes, a.StorageKey })
 					.ToList(),
 			})
 			.ToListAsync(cancellationToken);
@@ -275,11 +277,13 @@ public sealed class ClassChatController(
 				m.SenderType,
 				m.SenderId,
 				sender.Name ?? "Ukendt",
-				sender.AvatarUrl,
+				storage.SignedUrl(sender.AvatarUrl),
 				m.Body,
 				m.SentAt,
 				isOwn || canModerate,
-				m.Attachments);
+				m.Attachments
+					.Select(a => new ClassChatAttachmentDto(a.Id, a.FileName, a.ContentType, a.SizeBytes, uploads.DownloadUrl(a.StorageKey)))
+					.ToList());
 		}).ToList();
 
 		return Ok(new PagedResult<ClassChatMessageDto>(items, total, page, pageSize));
@@ -381,11 +385,11 @@ public sealed class ClassChatController(
 			message.SenderType,
 			message.SenderId,
 			caller.Name,
-			avatarUrl,
+			storage.SignedUrl(avatarUrl),
 			message.Body,
 			message.SentAt,
 			CanDelete: true,
-			attachments.Select(a => new ClassChatAttachmentDto(a.Id, a.FileName, a.ContentType, a.SizeBytes, a.Url)).ToList()));
+			attachments.Select(a => new ClassChatAttachmentDto(a.Id, a.FileName, a.ContentType, a.SizeBytes, uploads.DownloadUrl(a.StorageKey))).ToList()));
 	}
 
 	/// <summary>Soft-deletes a post. Allowed for the sender, roster staff, and tenant admins.</summary>
@@ -550,7 +554,7 @@ public sealed class ClassChatController(
 
 		if (existing is not null)
 		{
-			return Ok(new ClassChatAttachmentDto(existing.Id, existing.FileName, existing.ContentType, existing.SizeBytes, existing.Url));
+			return Ok(new ClassChatAttachmentDto(existing.Id, existing.FileName, existing.ContentType, existing.SizeBytes, uploads.DownloadUrl(existing.StorageKey)));
 		}
 
 		var uploadVerified = await uploads.VerifyUploadedObjectAsync(payload.StorageKey, payload.SizeBytes, cancellationToken);
@@ -575,7 +579,7 @@ public sealed class ClassChatController(
 		await db.SaveChangesAsync(cancellationToken);
 
 		return Ok(new ClassChatAttachmentDto(
-			attachment.Id, attachment.FileName, attachment.ContentType, attachment.SizeBytes, attachment.Url));
+			attachment.Id, attachment.FileName, attachment.ContentType, attachment.SizeBytes, uploads.DownloadUrl(attachment.StorageKey)));
 	}
 
 	/// <summary>Documents and images only — no archives, executables, or arbitrary binaries.</summary>

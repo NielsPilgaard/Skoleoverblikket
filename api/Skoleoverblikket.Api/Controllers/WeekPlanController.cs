@@ -7,6 +7,7 @@ using Skoleoverblikket.Api.Auth;
 using Skoleoverblikket.Api.Data;
 using Skoleoverblikket.Api.Models;
 using Skoleoverblikket.Api.Services;
+using Skoleoverblikket.Api.Storage;
 using Skoleoverblikket.Api.Tenancy;
 using static Skoleoverblikket.Api.Services.WeekPlanService;
 
@@ -15,7 +16,7 @@ namespace Skoleoverblikket.Api.Controllers;
 [ApiController]
 [Route("api/v1/classes/{classId:guid}/week-plan")]
 [Authorize]
-public sealed class WeekPlanController(AppDbContext db, ITenantContext tenant, IAuthorizationService authz, WeekPlanService weekPlans) : ControllerBase
+public sealed class WeekPlanController(AppDbContext db, ITenantContext tenant, IAuthorizationService authz, WeekPlanService weekPlans, IObjectStorage storage) : ControllerBase
 {
 	public record WeekPlanSlotDto(
 		Guid Id,
@@ -198,7 +199,7 @@ public sealed class WeekPlanController(AppDbContext db, ITenantContext tenant, I
 				Description: wps?.Description,
 				Lektier: wps?.Lektier,
 				Files: (wps?.Files ?? [])
-					.Select(f => new WeekPlanSlotFileDto(f.Id, f.SchoolFileId, f.SchoolFile.FileName, f.SchoolFile.Url))
+					.Select(f => new WeekPlanSlotFileDto(f.Id, f.SchoolFileId, f.SchoolFile.FileName, storage.GetDownloadUrl(f.SchoolFile.StorageKey)))
 					.ToList(),
 				SubstituteTeacherId: wps?.SubstituteTeacherId,
 				SubstituteTeacherName: wps?.SubstituteTeacher?.Name,
@@ -320,7 +321,7 @@ public sealed class WeekPlanController(AppDbContext db, ITenantContext tenant, I
 			Description: slot.Description,
 			Lektier: slot.Lektier,
 			Files: slot.Files
-				.Select(f => new WeekPlanSlotFileDto(f.Id, f.SchoolFileId, f.SchoolFile.FileName, f.SchoolFile.Url))
+				.Select(f => new WeekPlanSlotFileDto(f.Id, f.SchoolFileId, f.SchoolFile.FileName, storage.GetDownloadUrl(f.SchoolFile.StorageKey)))
 				.ToList(),
 			SubstituteTeacherId: slot.SubstituteTeacherId,
 			SubstituteTeacherName: slot.SubstituteTeacher?.Name,
