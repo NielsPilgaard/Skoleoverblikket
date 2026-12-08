@@ -17,8 +17,9 @@ public interface IObjectStorage
 	/// A presigned GET URL for the object at <paramref name="key"/> that stops working after an hour.
 	/// Uploaded files are private, so this is how a browser reads one. Lists refetch on focus, so
 	/// an open page gets fresh links; an hour covers a preview clicked long after the list loaded.
+	/// With <paramref name="downloadAs"/>, opening the link saves the file under that name instead of showing it.
 	/// </summary>
-	string GetDownloadUrl(string key);
+	string GetDownloadUrl(string key, string? downloadAs = null);
 
 	Task DeleteAsync(string key, CancellationToken cancellationToken = default);
 

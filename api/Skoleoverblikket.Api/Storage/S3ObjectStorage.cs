@@ -75,15 +75,36 @@ public sealed class S3ObjectStorage(IAmazonS3 s3, IOptions<S3Options> opts) : IO
 		return Task.FromResult((uploadUrl, publicUrl));
 	}
 
-	public string GetDownloadUrl(string key) =>
-		Signer.GetPreSignedURL(new GetPreSignedUrlRequest
+	public string GetDownloadUrl(string key, string? downloadAs = null)
+	{
+		var request = new GetPreSignedUrlRequest
 		{
 			BucketName = _options.DefaultBucketName,
 			Key = key,
 			Verb = HttpVerb.GET,
 			Expires = DateTime.UtcNow.AddHours(1),
 			Protocol = PublicProtocol,
-		});
+		};
+
+		// An SVG opened as a page runs its scripts (on the storage origin), so it always downloads.
+		// Content-Disposition doesn't stop an <img> from showing it.
+		if (downloadAs is not null || key.EndsWith(".svg", StringComparison.OrdinalIgnoreCase))
+		{
+			request.ResponseHeaderOverrides = new ResponseHeaderOverrides
+			{
+				ContentDisposition = AttachmentDisposition(downloadAs ?? Path.GetFileName(key)),
+			};
+		}
+
+		return Signer.GetPreSignedURL(request);
+	}
+
+	// RFC 6266: filename* carries the real (e.g. Danish) name, filename an ASCII fallback.
+	private static string AttachmentDisposition(string fileName)
+	{
+		var ascii = new string(fileName.Select(c => c is >= ' ' and < '\x7f' and not '"' and not '\\' ? c : '_').ToArray());
+		return $"attachment; filename=\"{ascii}\"; filename*=UTF-8''{Uri.EscapeDataString(fileName)}";
+	}
 
 	public async Task DeleteAsync(string key, CancellationToken cancellationToken = default)
 	{

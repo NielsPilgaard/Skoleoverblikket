@@ -54,6 +54,30 @@ public sealed class FileDownloadTests(ApiFactory factory)
 	}
 
 	[Test]
+	public async Task StaffFile_DownloadUrl_SavesUnderItsDanishName()
+	{
+		var presignResponse = await _admin.PostAsJsonAsync("/api/v1/files/presign",
+			new FilesController.PresignRequest("Skolefest på åen.jpg", Jpeg.Length, null, null));
+		var presign = (await presignResponse.Content.ReadFromJsonAsync<FilesController.PresignResponse>(JsonOpts))!;
+		await PutAsync(presign.UploadUrl, presign.ContentType);
+		await _admin.PostAsJsonAsync("/api/v1/files/confirm", new FilesController.ConfirmRequest(presign.ConfirmToken));
+
+		var list = (await _admin.GetFromJsonAsync<FilesController.FilesResponseDto>("/api/v1/files", JsonOpts))!;
+		var file = list.Files.Single(f => f.Id == presign.FileId);
+
+		using var browser = new HttpClient();
+		var download = await browser.GetAsync(file.DownloadUrl);
+		await Assert.That(download.StatusCode).IsEqualTo(HttpStatusCode.OK);
+		var disposition = download.Content.Headers.ContentDisposition!;
+		await Assert.That(disposition.DispositionType).IsEqualTo("attachment");
+		await Assert.That(disposition.FileNameStar).IsEqualTo("Skolefest på åen.jpg");
+
+		// The preview link still shows the file inline.
+		var preview = await browser.GetAsync(file.Url);
+		await Assert.That(preview.Content.Headers.ContentDisposition).IsNull();
+	}
+
+	[Test]
 	public async Task BoardFile_ListedUrl_DownloadsTheImage()
 	{
 		var presignResponse = await _admin.PostAsJsonAsync("/api/v1/board-files/presign",
