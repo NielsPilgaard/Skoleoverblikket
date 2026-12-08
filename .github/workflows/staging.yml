@@ -41,7 +41,7 @@ jobs:
           RUN_SHA: ${{ github.event.workflow_run.head_sha }}
           CI_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
           HEALTH_URL: https://skoleoverblikket.dk/api/health
-        run: infrastructure/scripts/deploy-gate.sh
+        run: bash infrastructure/scripts/deploy-gate.sh
 
   e2e:
     name: E2E

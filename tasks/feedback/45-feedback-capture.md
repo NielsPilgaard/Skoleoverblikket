@@ -28,6 +28,8 @@ The generic parts move to Kupro [task 047](https://github.com/NielsPilgaard/Kupr
 
 Sections 1, 3 (except redaction and the checks above) and 4 below are superseded by Kupro 047; rewrite them when this task is picked up.
 
+**Blocker: data boundary.** [ai-data-boundary](../../docs/adr/ai-data-boundary.md) decision 1 keeps raw reports in our PostgreSQL/OVH and shows them only in the SuperAdmin backoffice. Storing them in Kupro breaks that. Before building on 047, amend the ADR (Kupro hosted in the EU, DPA signed, Kupro on the sub-processor list) or keep raw storage and the backoffice here.
+
 ## Context
 
 Today users who hit a bug have to email, and most won't — Hanne doesn't know what a "browser version" is and won't describe the steps. We lose bugs and lose touch with users. Ideas the grilling settled:
