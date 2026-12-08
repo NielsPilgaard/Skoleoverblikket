@@ -14,7 +14,7 @@ status: 'Done'
 
 ## TL;DR
 
-**Done 2026-12-08, by hand instead of the script.** Niels created the four checks on Healthchecks.io and put their ping URLs into `backup.env` with `Heartbeats_Provider=Ping` and `Heartbeats_Ping_FailSuffix=/fail`. The script below was never written; write it only if the checks must be recreated often. Docs now name Healthchecks.io (DEPLOYMENT.md, manual-steps.md, task 54).
+**Done 2026-12-08, by hand instead of the script.** Niels created the four checks on Healthchecks.io and put their ping URLs into `backup.env` with `Heartbeats_Provider=Ping` and `Heartbeats_Ping_FailSuffix=/fail`. The script below was never written; write it only if the checks must be recreated often. A test failure ping reached Niels by email. Docs now name Healthchecks.io (DEPLOYMENT.md, manual-steps.md, task 54).
 
 - The backup agent sends four heartbeats ([DEPLOYMENT.md](../../docs/DEPLOYMENT.md#self-hosted-postgres-and-the-backup-agent)): WAL with the agent's overall health every 5 minutes, backup daily, drill and verify weekly. Our elmah.io plan allows one.
 - The agent already supports `Heartbeats_Provider=Ping`: a GET to a URL is a heartbeat, the URL plus `/fail` a failure. That is Healthchecks.io's format, so no agent code changes.
