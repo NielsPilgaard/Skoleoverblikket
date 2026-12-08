@@ -7,12 +7,14 @@ description: >-
   commit prod runs (X-App-Version) with the commit CI built, and skips e2e and
   the deploy when no path that ships differs. Deploys anyway when prod's
   version can't be read.
-status: 'Proposed'
+status: 'In progress'
 ---
 
 # Skip Staging e2e and deploy when nothing that ships changed
 
 ## TL;DR
+
+**Built 2026-12-08** (branch `feat/84-skip-deploy-without-stack-changes`). The gate script was run locally against prod and the GitHub API; docs-only and test-only diffs come out empty. Left: merge, then the checks in [Testing](#testing) on main.
 
 - Today every push to main runs [staging.yml](../.github/workflows/staging.yml): e2e against the published images, then [cd.yml](../.github/workflows/cd.yml) deploys and watches prod for 15 minutes. A PR that only changes `tasks/` or `scripts/` costs about 25 runner minutes, restarts api, web and Keycloak for nothing, and blocks [prod-db.ps1](../scripts/prod-db.ps1) steps that refuse to run while Staging is in progress.
 - A new first job in staging.yml reads the commit prod runs from `X-App-Version` on `/api/health` and runs `git diff` against the newest commit on main that CI built. If none of the paths that ship changed, e2e and the deploy are skipped and the run summary says why.

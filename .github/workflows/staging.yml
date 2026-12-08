@@ -7,27 +7,120 @@ on:
     types: [completed]
     branches: [main]
 
+# One Staging run at a time (task 84). Otherwise run B, a revert of A, can compare with prod while A
+# is still in e2e, find nothing to deploy and skip, and A then deploys what B reverted. Not cd.yml's
+# production-deploy group: a caller sharing a group with the workflow it calls waits on itself.
+# GitHub keeps one pending run per group and cancels the older one. That loses nothing, because each
+# run deploys the newest commit CI built, not its own.
+concurrency:
+  group: staging
+  cancel-in-progress: false
+
 jobs:
+  # Task 84: skip e2e and the deploy when nothing that ships changed since the commit prod runs.
+  # Compares with prod's commit, not the parent, so a skipped or cancelled run can't lose a change.
+  changes:
+    name: Anything to deploy?
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      sha: ${{ steps.gate.outputs.sha }}
+      deploy: ${{ steps.gate.outputs.deploy }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Compare with the commit prod runs
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          HEALTH_URL: https://skoleoverblikket.dk/api/health
+        run: |
+          set -uo pipefail
+          summary() { echo "$1" >> "$GITHUB_STEP_SUMMARY"; }
+          deploy() { echo "deploy=true" >> "$GITHUB_OUTPUT"; summary "Deploying: $1"; exit 0; }
+          # A failed lookup must never block a deploy.
+          deploy_warn() { echo "::warning title=Deploy gate::$1, so deploying"; deploy "$1"; }
+
+          # Deploy the newest commit on main that CI built, not this run's own: CI runs can finish out
+          # of order, and a newer commit's Staging run may have been cancelled while this one waited.
+          target=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1" \
+            --jq '.workflow_runs[0].head_sha // empty' 2>/dev/null || true)
+          if [[ ! "$target" =~ ^[0-9a-f]{40}$ ]] || ! git merge-base --is-ancestor "$RUN_SHA" "$target" 2>/dev/null; then
+            target=$RUN_SHA
+          fi
+          echo "sha=$target" >> "$GITHUB_OUTPUT"
+          short=${target:0:7}
+
+          # A manual deploy (workflow_dispatch of cd.yml) would replace the commit read below.
+          for i in $(seq 60); do
+            busy=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/cd.yml/runs?event=workflow_dispatch&per_page=20" \
+              --jq '[.workflow_runs[] | select(.status != "completed")] | length') || deploy_warn "couldn't check for manual CD runs"
+            [ "$busy" = "0" ] && break
+            [ "$i" = 60 ] && deploy_warn "a manual CD run was still going after 30 minutes"
+            echo "Waiting for $busy manual CD run(s) to finish"
+            sleep 30
+          done
+
+          prod=$(curl -sS --max-time 20 -o /dev/null -D - "$HEALTH_URL" | tr -d '\r' \
+            | awk -F': ' 'tolower($1) == "x-app-version" { v = $2 } END { print v }')
+          [[ "$prod" =~ ^[0-9a-f]{7,40}$ ]] || deploy_warn "couldn't read X-App-Version from $HEALTH_URL"
+          git cat-file -e "$prod^{commit}" 2>/dev/null || deploy_warn "prod's commit ${prod:0:7} isn't in main's history"
+
+          if git merge-base --is-ancestor "$target" "$prod"; then
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+            summary "Skipped: prod already runs ${prod:0:7}, which includes $short."
+            exit 0
+          fi
+
+          # Everything that ends up on the server: the api, web and Keycloak images (see their
+          # Dockerfiles) and the compose file Dokploy reads from the repo. Postgres and the backup
+          # agent are pinned by sha in the compose file, so they deploy only through it.
+          paths=(
+            api ':(exclude)api/tests'
+            infrastructure/aspire/Skoleoverblikket.ServiceDefaults
+            web ':(exclude)web/tests'
+            openapi
+            infrastructure/keycloak
+            infrastructure/docker/docker-compose.prod.yml
+          )
+          changed=$(git diff --name-only "$prod" "$target" -- "${paths[@]}") || deploy_warn "git diff ${prod:0:7}..$short failed"
+          if [ -n "$changed" ]; then
+            where=$(echo "$changed" | cut -d/ -f1-2 | sort -u | head -5 | paste -sd ' ')
+            deploy "$where changed since ${prod:0:7} (prod), deploying $short"
+          fi
+          echo "deploy=false" >> "$GITHUB_OUTPUT"
+          summary "Skipped: nothing that ships changed between ${prod:0:7} (prod) and $short."
+
   e2e:
     name: E2E
-    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    needs: [changes]
+    if: ${{ needs.changes.outputs.deploy == 'true' }}
     permissions:
       contents: read
       packages: read
     uses: ./.github/workflows/e2e.yml
     with:
-      image_tag: sha-${{ github.event.workflow_run.head_sha }}
-      ref: ${{ github.event.workflow_run.head_sha }}
+      image_tag: sha-${{ needs.changes.outputs.sha }}
+      ref: ${{ needs.changes.outputs.sha }}
 
   # Deploy from here rather than a workflow_run-triggered CD: this run's own head_sha can be a
-  # later [skip ci] commit with no images. workflow_run.head_sha is the commit CI built.
+  # later [skip ci] commit with no images. The changes job picks a commit CI built.
   deploy:
     name: Deploy
-    needs: [e2e]
+    needs: [changes, e2e]
+    if: ${{ needs.changes.outputs.deploy == 'true' }}
     permissions:
       contents: read
       packages: read
     uses: ./.github/workflows/cd.yml
     with:
-      image_tag: sha-${{ github.event.workflow_run.head_sha }}
+      image_tag: sha-${{ needs.changes.outputs.sha }}
     secrets: inherit
