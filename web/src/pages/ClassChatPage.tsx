@@ -258,7 +258,7 @@ export default function ClassChatPage() {
   const selectedThread = threads.find((t) => t.classId === selectedClassId)
 
   return (
-    <div className="flex h-[calc(100vh-4rem)] min-h-0 overflow-hidden">
+    <div className="flex h-full min-h-0 overflow-hidden">
       {/* Thread list — hidden on mobile while the conversation is open */}
       <div
         className={`w-full lg:w-80 shrink-0 border-r border-gray-200 bg-white flex-col ${showMobileMessages ? 'hidden lg:flex' : 'flex'}`}
