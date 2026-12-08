@@ -13,6 +13,8 @@ status: 'In progress'
 
 ## TL;DR
 
+**Built 2026-12-08** in #184 and 571778a. Left: check that a jpg previews on prod (f5be345 was rolled back on 2026-12-08 after the prod smoke login failed; redeploy first), then move this file to completed/.
+
 - Two bugs on [/filer](https://skoleoverblikket.dk/filer), reported 2026-12-07:
   1. Clicking a file row does nothing. Only the file name button and the "Vis" menu item open the preview. Hanne expects the whole row to work, as it does for folders.
   2. Previewing a `.jpg` doesn't show the image.

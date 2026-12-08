@@ -7,27 +7,64 @@ on:
     types: [completed]
     branches: [main]
 
+# One Staging run at a time (task 84). Otherwise run B, a revert of A, can compare with prod while A
+# is still in e2e, find nothing to deploy and skip, and A then deploys what B reverted. Not cd.yml's
+# production-deploy group: a caller sharing a group with the workflow it calls waits on itself.
+# GitHub keeps one pending run per group and cancels the older one, even when the newer one is for
+# a failed CI. That loses nothing: every run, failed CI or not, deploys the newest commit CI built.
+concurrency:
+  group: staging
+  cancel-in-progress: false
+
 jobs:
+  # Skip e2e and the deploy when nothing that ships changed since the commit prod runs.
+  changes:
+    name: Anything to deploy?
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      sha: ${{ steps.gate.outputs.sha }}
+      deploy: ${{ steps.gate.outputs.deploy }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Compare with the commit prod runs
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          CI_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          HEALTH_URL: https://skoleoverblikket.dk/api/health
+        run: bash infrastructure/scripts/deploy-gate.sh
+
   e2e:
     name: E2E
-    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    needs: [changes]
+    if: ${{ needs.changes.outputs.deploy == 'true' }}
     permissions:
       contents: read
       packages: read
     uses: ./.github/workflows/e2e.yml
     with:
-      image_tag: sha-${{ github.event.workflow_run.head_sha }}
-      ref: ${{ github.event.workflow_run.head_sha }}
+      image_tag: sha-${{ needs.changes.outputs.sha }}
+      ref: ${{ needs.changes.outputs.sha }}
 
   # Deploy from here rather than a workflow_run-triggered CD: this run's own head_sha can be a
-  # later [skip ci] commit with no images. workflow_run.head_sha is the commit CI built.
+  # later [skip ci] commit with no images. The changes job picks a commit CI built.
   deploy:
     name: Deploy
-    needs: [e2e]
+    needs: [changes, e2e]
+    if: ${{ needs.changes.outputs.deploy == 'true' }}
     permissions:
       contents: read
       packages: read
     uses: ./.github/workflows/cd.yml
     with:
-      image_tag: sha-${{ github.event.workflow_run.head_sha }}
+      image_tag: sha-${{ needs.changes.outputs.sha }}
     secrets: inherit

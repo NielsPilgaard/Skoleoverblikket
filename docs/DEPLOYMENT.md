@@ -199,6 +199,8 @@ That is every agent variable the compose passes through. The agent's other setti
 
 ## GitHub Actions secrets and variables for CD
 
+After CI passes on `main`, [staging.yml](../.github/workflows/staging.yml) runs e2e and then CD, one run at a time, for the newest commit CI built. It skips both when nothing that ships changed since the commit prod reports in `X-App-Version`. The `paths` list in [deploy-gate.sh](../infrastructure/scripts/deploy-gate.sh) says what ships, and why. When that header can't be read, it deploys. A manual `workflow_dispatch` of cd.yml still deploys any tag ([task 84](../tasks/84-skip-deploy-without-stack-changes.md)).
+
 CD ([cd.yml](../.github/workflows/cd.yml)) watches prod for 15 minutes after each deploy and redeploys the previous tag on failure ([task 44](../tasks/44-auto-rollback.md)). A failed watch leaves the run red, so the alert is GitHub's failed-workflow email. Repository settings → Secrets and variables → Actions. Everything except `DOKPLOY_*` is optional: without it, that check is skipped with a warning.
 
 | Name | Kind | Used for |

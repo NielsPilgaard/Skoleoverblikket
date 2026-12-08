@@ -20,7 +20,7 @@ A background job in the API sends each new report (redacted text, DOM outline, a
 
 ## Context
 
-Builds on [task 45](45-feedback-capture.md). Scaleway Generative APIs is the LLM provider for every AI feature ([ai-data-boundary](../../docs/adr/ai-data-boundary.md); switched from Alexandra Instituttet 2026-10-31 on price). No LLM client exists in the API yet. Whichever of this task and [task 25](../25-schema-import.md) lands first builds the shared one.
+Builds on [task 45](45-feedback-capture.md), which moves report storage to Kupro task 047. Where reports and triage state live (section 4) follows that choice and the [ai-data-boundary](../../docs/adr/ai-data-boundary.md) amendment task 45 requires: either the triage fields move to Kupro's report store, or they stay in a local table keyed by the Kupro report id. Decide this before starting. Scaleway Generative APIs is the LLM provider for every AI feature ([ai-data-boundary](../../docs/adr/ai-data-boundary.md); switched from Alexandra Instituttet 2026-10-31 on price). No LLM client exists in the API yet. Whichever of this task and [task 25](../25-schema-import.md) lands first builds the shared one.
 
 **Provider facts (checked 2026-10-31):**
 
