@@ -8,6 +8,23 @@ const password = process.env.SMOKE_PASSWORD
 test("admin logs in, opens a klasse's ugeplan, and logs out", async ({ page }) => {
   if (!user || !password) throw new Error('SMOKE_USER and SMOKE_PASSWORD must be set')
 
+  // Screenshots and traces are off (public logs), so collect enough text to tell where login stops.
+  // Paths only: query strings and fragments can hold codes and tokens.
+  const clues: string[] = []
+  const where = (u: string) => {
+    const url = new URL(u)
+    return url.host + url.pathname
+  }
+  page.on('console', (m) => {
+    if (m.type() === 'error')
+      clues.push(`console: ${m.text().replace(/[?#]\S*/g, '').slice(0, 200)}`)
+  })
+  page.on('pageerror', (e) => clues.push(`pageerror: ${e.message.slice(0, 200)}`))
+  page.on('response', (r) => {
+    if (r.status() >= 400) clues.push(`HTTP ${r.status()} ${where(r.url())}`)
+  })
+  page.on('requestfailed', (r) => clues.push(`failed ${where(r.url())}: ${r.failure()?.errorText}`))
+
   await page.goto('/login')
   // Keycloak's own login page, so its field ids rather than data-testid.
   await page.waitForURL(/\/realms\/Skoleoverblikket\//, { timeout: 30_000 })
@@ -15,7 +32,22 @@ test("admin logs in, opens a klasse's ugeplan, and logs out", async ({ page }) =
   await page.locator('#password').fill(password)
   await page.getByRole('button', { name: /log ind|sign in/i }).click()
 
-  await expect(page.getByTestId('admin-dashboard')).toBeVisible({ timeout: 30_000 })
+  try {
+    await expect(page.getByTestId('admin-dashboard')).toBeVisible({ timeout: 30_000 })
+  } catch (err) {
+    const text = await page
+      .locator('body')
+      .innerText()
+      .catch(() => '')
+    console.log(
+      [
+        `Stuck at ${where(page.url())}, title "${await page.title()}"`,
+        `Page text: ${text.replace(/\s+/g, ' ').slice(0, 300)}`,
+        ...clues,
+      ].join('\n')
+    )
+    throw err
+  }
 
   // Opens klasser one at a time until one has a schema, so it doesn't matter which klasse the
   // smoke school keeps its schema on.
