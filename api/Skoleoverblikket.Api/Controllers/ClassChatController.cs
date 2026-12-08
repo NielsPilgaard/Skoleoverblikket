@@ -259,7 +259,7 @@ public sealed class ClassChatController(
 				m.Body,
 				m.SentAt,
 				Attachments = m.Attachments
-					.Select(a => new ClassChatAttachmentDto(a.Id, a.FileName, a.ContentType, a.SizeBytes, uploads.DownloadUrl(a.StorageKey)))
+					.Select(a => new { a.Id, a.FileName, a.ContentType, a.SizeBytes, a.StorageKey })
 					.ToList(),
 			})
 			.ToListAsync(cancellationToken);
@@ -281,7 +281,9 @@ public sealed class ClassChatController(
 				m.Body,
 				m.SentAt,
 				isOwn || canModerate,
-				m.Attachments);
+				m.Attachments
+					.Select(a => new ClassChatAttachmentDto(a.Id, a.FileName, a.ContentType, a.SizeBytes, uploads.DownloadUrl(a.StorageKey)))
+					.ToList());
 		}).ToList();
 
 		return Ok(new PagedResult<ClassChatMessageDto>(items, total, page, pageSize));

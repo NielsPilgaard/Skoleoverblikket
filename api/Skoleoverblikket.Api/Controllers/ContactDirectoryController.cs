@@ -104,7 +104,7 @@ public sealed class ContactDirectoryController(AppDbContext db, IObjectStorage s
 				hideDetails ? null : p.PostalCode,
 				hideDetails ? null : p.City,
 				hideDetails ? null : p.Email,
-				p.AvatarUrl,
+				storage.SignedUrl(p.AvatarUrl),
 				visibleStudents.Select(s => s.Name).OrderBy(n => n).ToList(),
 				visibleStudents.Select(s => new ContactDirectoryStudentDto(s.Id, s.Name)).OrderBy(s => s.Name).ToList());
 		}).ToList();
