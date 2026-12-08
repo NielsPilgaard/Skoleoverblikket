@@ -662,7 +662,8 @@ type TabRole = 'admin' | 'staff' | 'parent' | 'board'
  */
 const mobileTabs: Record<TabRole, readonly (readonly SidebarRoute[])[]> = {
   admin: [['/dashboard'], ['/vikardaekning'], ['/kalender'], ['/beskeder', '/klasser']],
-  staff: [['/mig/oversigt'], ['/mig/skema'], ['/mig/fravaer'], ['/kalender']],
+  // Class fremmøde is daily work; own sick reporting is rare, so it is only the fallback.
+  staff: [['/mig/oversigt'], ['/mig/skema'], ['/fravaer', '/mig/fravaer'], ['/kalender']],
   parent: [
     ['/foraeldrevisning/ugeplan'],
     ['/foraeldrevisning/kalender'],

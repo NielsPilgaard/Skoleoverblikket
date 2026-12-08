@@ -1076,6 +1076,9 @@ export type PendingAttendanceDto = {
     classId: string;
     className: string;
     checkpoint: AttendanceCheckpoint;
+    lessonStart: string;
+    courseName: string;
+    isNow: boolean;
 };
 
 export type QuarterStatsDto = {

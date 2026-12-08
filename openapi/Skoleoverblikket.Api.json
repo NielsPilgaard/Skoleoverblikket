@@ -15339,7 +15339,10 @@
         "required": [
           "checkpoint",
           "classId",
-          "className"
+          "className",
+          "courseName",
+          "isNow",
+          "lessonStart"
         ],
         "type": "object",
         "properties": {
@@ -15352,6 +15355,16 @@
           },
           "checkpoint": {
             "$ref": "#/components/schemas/AttendanceCheckpoint"
+          },
+          "lessonStart": {
+            "type": "string",
+            "format": "time"
+          },
+          "courseName": {
+            "type": "string"
+          },
+          "isNow": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
