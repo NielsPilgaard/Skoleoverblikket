@@ -10,18 +10,16 @@ on:
 # One Staging run at a time (task 84). Otherwise run B, a revert of A, can compare with prod while A
 # is still in e2e, find nothing to deploy and skip, and A then deploys what B reverted. Not cd.yml's
 # production-deploy group: a caller sharing a group with the workflow it calls waits on itself.
-# GitHub keeps one pending run per group and cancels the older one. That loses nothing, because each
-# run deploys the newest commit CI built, not its own. If that lookup fails, the run warns.
+# GitHub keeps one pending run per group and cancels the older one, even when the newer one is for
+# a failed CI. That loses nothing: every run, failed CI or not, deploys the newest commit CI built.
 concurrency:
   group: staging
   cancel-in-progress: false
 
 jobs:
-  # Task 84: skip e2e and the deploy when nothing that ships changed since the commit prod runs.
-  # Compares with prod's commit, not the parent, so a skipped or cancelled run can't lose a change.
+  # Skip e2e and the deploy when nothing that ships changed since the commit prod runs.
   changes:
     name: Anything to deploy?
-    if: ${{ github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -41,75 +39,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          CI_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
           HEALTH_URL: https://skoleoverblikket.dk/api/health
-        run: |
-          set -uo pipefail
-          summary() { echo "$1" >> "$GITHUB_STEP_SUMMARY"; }
-          deploy() { echo "deploy=true" >> "$GITHUB_OUTPUT"; summary "Deploying: $1"; exit 0; }
-          # A failed lookup must never block a deploy.
-          deploy_warn() { echo "::warning title=Deploy gate::$1, so deploying"; deploy "$1"; }
-
-          # Deploy the newest commit on main that CI built, not this run's own: CI runs can finish out
-          # of order, and a newer commit's Staging run may have been cancelled while this one waited.
-          for i in 1 2 3; do
-            target=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1" \
-              --jq '.workflow_runs[0].head_sha // empty' 2>/dev/null || true)
-            [[ "$target" =~ ^[0-9a-f]{40}$ ]] && break
-            [ "$i" = 3 ] || sleep 10
-          done
-          if [[ ! "$target" =~ ^[0-9a-f]{40}$ ]]; then
-            # A newer commit whose Staging run was cancelled then waits for the next run.
-            echo "::warning title=Deploy gate::couldn't find the newest commit CI built, so using this run's ${RUN_SHA:0:7}"
-            target=$RUN_SHA
-          elif ! git merge-base --is-ancestor "$RUN_SHA" "$target" 2>/dev/null; then
-            target=$RUN_SHA
-          fi
-          echo "sha=$target" >> "$GITHUB_OUTPUT"
-          short=${target:0:7}
-
-          # A manual deploy (workflow_dispatch of cd.yml) would replace the commit read below.
-          for i in $(seq 60); do
-            busy=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/cd.yml/runs?event=workflow_dispatch&per_page=20" \
-              --jq '[.workflow_runs[] | select(.status != "completed")] | length') || deploy_warn "couldn't check for manual CD runs"
-            [ "$busy" = "0" ] && break
-            [ "$i" = 60 ] && deploy_warn "a manual CD run was still going after 30 minutes"
-            echo "Waiting for $busy manual CD run(s) to finish"
-            sleep 30
-          done
-
-          prod=$(curl -sS --max-time 20 -o /dev/null -D - "$HEALTH_URL" | tr -d '\r' \
-            | awk -F': ' 'tolower($1) == "x-app-version" { v = $2 } END { print v }') \
-            || deploy_warn "couldn't reach $HEALTH_URL"
-          [[ "$prod" =~ ^[0-9a-f]{7,40}$ ]] || deploy_warn "couldn't read X-App-Version from $HEALTH_URL"
-          git cat-file -e "$prod^{commit}" 2>/dev/null || deploy_warn "prod's commit ${prod:0:7} isn't in main's history"
-
-          if git merge-base --is-ancestor "$target" "$prod"; then
-            echo "deploy=false" >> "$GITHUB_OUTPUT"
-            summary "Skipped: prod already runs ${prod:0:7}, which includes $short."
-            exit 0
-          fi
-
-          # Everything that ends up on the server: the api, web and Keycloak images (see their
-          # Dockerfiles, the build args in ci.yml and the root .dockerignore) and the compose file
-          # Dokploy reads from the repo. Postgres and the backup
-          # agent are pinned by sha in the compose file, so they deploy only through it.
-          paths=(
-            api ':(exclude)api/tests'
-            infrastructure/aspire/Skoleoverblikket.ServiceDefaults
-            web ':(exclude)web/tests'
-            openapi
-            infrastructure/keycloak
-            infrastructure/docker/docker-compose.prod.yml
-            .github/workflows/ci.yml
-            .dockerignore
-          )
-          changed=$(git diff --name-only "$prod" "$target" -- "${paths[@]}") || deploy_warn "git diff ${prod:0:7}..$short failed"
-          if [ -n "$changed" ]; then
-            where=$(echo "$changed" | cut -d/ -f1-2 | sort -u | head -5 | paste -sd ' ')
-            deploy "$where changed since ${prod:0:7} (prod), deploying $short"
-          fi
-          echo "deploy=false" >> "$GITHUB_OUTPUT"
-          summary "Skipped: nothing that ships changed between ${prod:0:7} (prod) and $short."
+        run: infrastructure/scripts/deploy-gate.sh
 
   e2e:
     name: E2E

@@ -17,6 +17,17 @@ status: 'Proposed'
 
 Click "Tilbagemelding" → screenshot + masked DOM outline taken **before** the panel opens → one text field ("Fortæl hvad du gjorde, og hvad du forventede der ville ske") with a mic button for dictation → Send. The last 100 actions and technical context are attached automatically. The API stores a **raw** copy (owner-only) and a **masked/redacted** copy (the only thing AI ever sees, task 46). New `FeedbackReport` + `FeedbackEvent` timeline, SuperAdmin page "Tilbagemeldinger", email to the owner, in-app/email status notifications and a "Mine tilbagemeldinger" list for the reporter. Data boundary: [ai-data-boundary](../../docs/adr/ai-data-boundary.md).
 
+## Built on Kupro's feedback widget (decided 2026-12-08)
+
+The generic parts move to Kupro [task 047](https://github.com/NielsPilgaard/Kupro/blob/main/tasks/047-feedback-widget.md) (feedback widget): the capture (action log, raw and masked screenshot, DOM outline, context), the panel with dictation, the intake, raw/masked storage, retention, reporter status emails, and the backoffice, which becomes an issue list in a Kupro workspace. This task waits on 047 and shrinks to what only Skoleoverblikket knows:
+
+- embed `@kupro/feedback` in **relay mode**: the browser posts to Skoleoverblikket's API, which applies D1 (who may report) and D2 (rate limits), runs `FeedbackRedactor` and forwards to Kupro with a `feedback:write` token, raw description and `descriptionRedacted` both;
+- `data-sensitive` markup, the Danish copy and the header/profile-menu button (`trigger: 'none'`);
+- "Mine tilbagemeldinger" and in-app notifications, read from Kupro's `GET /feedback/reports?reporterRef=`;
+- a DPA with Kupro and Kupro on the sub-processor list.
+
+Sections 1, 3 (except redaction and the checks above) and 4 below are superseded by Kupro 047; rewrite them when this task is picked up.
+
 ## Context
 
 Today users who hit a bug have to email, and most won't — Hanne doesn't know what a "browser version" is and won't describe the steps. We lose bugs and lose touch with users. Ideas the grilling settled:
