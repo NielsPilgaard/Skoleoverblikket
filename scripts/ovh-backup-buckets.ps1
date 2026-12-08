@@ -26,8 +26,8 @@
     The first run asks OVH for a consumer key limited to /cloud/project, prints it and a link to
     approve it. Set $env:OVH_CONSUMER_KEY to it, approve, and run again.
 
-    The elmah.io heartbeats can't be created through elmah.io's API: make them in the UI and put
-    their ids in backup.env (Heartbeats_*).
+    Heartbeats are separate: four checks on Healthchecks.io, their ping URLs in backup.env
+    (Heartbeats_*, Heartbeats_Provider=Ping).
 
 .PARAMETER Apply
     Make the changes. Without it, only checks and prints what it would do.
@@ -273,4 +273,4 @@ foreach ($c in $checks) {
     if ($ok) { Report ok $label } else { Report fail $label; $failed++ }
 }
 if ($failed) { Stop-Run "$failed access check(s) failed. Fix the policies before using these keys." }
-Write-Host "`nDone. Next: the elmah.io heartbeats into $envPath (Heartbeats_*), then scripts/prod-db.ps1 prepare." -ForegroundColor Green
+Write-Host "`nDone. Next: the Healthchecks.io ping URLs into $envPath (Heartbeats_*), if not there yet, then scripts/prod-db.ps1 prepare." -ForegroundColor Green

@@ -28,7 +28,7 @@ The short version of everything below that concerns Postgres and the backup agen
 **Prepare (any time)**
 
 1. OVH: create the pgBackRest repo bucket with its own read-write key, and `skoleoverblikket-ops` with an agent key (read-write) and an API key (read-only). Lifecycle rule on the ops bucket: delete `history/` after 400 days.
-2. Heartbeats: create four (WAL every 30 min, backup daily, drill and verify weekly) and a key that can only write heartbeats.
+2. Heartbeats: four checks on Healthchecks.io (WAL every 30 min, backup daily, drill and verify weekly), ping URLs in `backup.env`. **Done 2026-12-08** ([task 83](completed/83-healthchecks-heartbeats.md)).
 3. Generate `PGBACKREST_REPO1_CIPHER_PASS` (`openssl rand -base64 48`) and the three Postgres passwords.
 
 **Pin the images (any time, one PR)**
@@ -147,7 +147,7 @@ New folder `infrastructure/postgres/` (Postgres only, no backup tooling):
 
 - [ ] After first start, from the agent: `pgbackrest --stanza=main stanza-create`, then `pgbackrest check` (proves WAL reaches the repo end to end).
 - [ ] The agent's own scheduler runs the daily 02:00 full backup and the weekly `verify` ([task 60](60-backup-console.md) Phase A). No Dokploy schedules for backups.
-- [ ] Failures go to elmah.io heartbeats (53 D3).
+- [ ] Failures go to the Healthchecks.io heartbeats ([task 83](completed/83-healthchecks-heartbeats.md)).
 - Pre-migration backup (53 Phase 1 §2) is no longer needed: with continuous WAL, restore to the second before `migrate` started. The `migrate` service logs its start time, which becomes the `--target` time.
 
 ### 4. Free up the VPS
