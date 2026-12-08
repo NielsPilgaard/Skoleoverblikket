@@ -11,7 +11,7 @@ on:
 # is still in e2e, find nothing to deploy and skip, and A then deploys what B reverted. Not cd.yml's
 # production-deploy group: a caller sharing a group with the workflow it calls waits on itself.
 # GitHub keeps one pending run per group and cancels the older one. That loses nothing, because each
-# run deploys the newest commit CI built, not its own.
+# run deploys the newest commit CI built, not its own. If that lookup fails, the run warns.
 concurrency:
   group: staging
   cancel-in-progress: false
@@ -51,9 +51,17 @@ jobs:
 
           # Deploy the newest commit on main that CI built, not this run's own: CI runs can finish out
           # of order, and a newer commit's Staging run may have been cancelled while this one waited.
-          target=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1" \
-            --jq '.workflow_runs[0].head_sha // empty' 2>/dev/null || true)
-          if [[ ! "$target" =~ ^[0-9a-f]{40}$ ]] || ! git merge-base --is-ancestor "$RUN_SHA" "$target" 2>/dev/null; then
+          for i in 1 2 3; do
+            target=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1" \
+              --jq '.workflow_runs[0].head_sha // empty' 2>/dev/null || true)
+            [[ "$target" =~ ^[0-9a-f]{40}$ ]] && break
+            [ "$i" = 3 ] || sleep 10
+          done
+          if [[ ! "$target" =~ ^[0-9a-f]{40}$ ]]; then
+            # A newer commit whose Staging run was cancelled then waits for the next run.
+            echo "::warning title=Deploy gate::couldn't find the newest commit CI built, so using this run's ${RUN_SHA:0:7}"
+            target=$RUN_SHA
+          elif ! git merge-base --is-ancestor "$RUN_SHA" "$target" 2>/dev/null; then
             target=$RUN_SHA
           fi
           echo "sha=$target" >> "$GITHUB_OUTPUT"
@@ -70,7 +78,8 @@ jobs:
           done
 
           prod=$(curl -sS --max-time 20 -o /dev/null -D - "$HEALTH_URL" | tr -d '\r' \
-            | awk -F': ' 'tolower($1) == "x-app-version" { v = $2 } END { print v }')
+            | awk -F': ' 'tolower($1) == "x-app-version" { v = $2 } END { print v }') \
+            || deploy_warn "couldn't reach $HEALTH_URL"
           [[ "$prod" =~ ^[0-9a-f]{7,40}$ ]] || deploy_warn "couldn't read X-App-Version from $HEALTH_URL"
           git cat-file -e "$prod^{commit}" 2>/dev/null || deploy_warn "prod's commit ${prod:0:7} isn't in main's history"
 
@@ -81,7 +90,8 @@ jobs:
           fi
 
           # Everything that ends up on the server: the api, web and Keycloak images (see their
-          # Dockerfiles) and the compose file Dokploy reads from the repo. Postgres and the backup
+          # Dockerfiles, the build args in ci.yml and the root .dockerignore) and the compose file
+          # Dokploy reads from the repo. Postgres and the backup
           # agent are pinned by sha in the compose file, so they deploy only through it.
           paths=(
             api ':(exclude)api/tests'
@@ -90,6 +100,8 @@ jobs:
             openapi
             infrastructure/keycloak
             infrastructure/docker/docker-compose.prod.yml
+            .github/workflows/ci.yml
+            .dockerignore
           )
           changed=$(git diff --name-only "$prod" "$target" -- "${paths[@]}") || deploy_warn "git diff ${prod:0:7}..$short failed"
           if [ -n "$changed" ]; then
