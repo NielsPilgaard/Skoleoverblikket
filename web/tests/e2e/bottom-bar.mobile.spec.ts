@@ -91,7 +91,7 @@ test('admin: tabs, Mere with search and recent pages, Escape returns focus', asy
 test('staff: their own four tabs', async ({ page }) => {
   await page.goto('/dashboard')
   await viewAs(page, 'staff')
-  await expectTabs(page, ['/mig/oversigt', '/mig/skema', '/mig/fravaer', '/kalender'])
+  await expectTabs(page, ['/mig/oversigt', '/mig/skema', '/fravaer', '/kalender'])
 
   await page.getByTestId('bottom-bar-more').click()
   const sheet = page.getByTestId('more-sheet')

@@ -85,6 +85,15 @@ export default function Sidebar() {
 
   const activeGroup = currentItem(pathname, items)?.group
 
+  // Entering a page opens its group; "Skjul" can still close it while there.
+  const [openedFor, setOpenedFor] = useState<string | undefined>()
+  if (activeGroup !== openedFor) {
+    setOpenedFor(activeGroup)
+    if (activeGroup && !expandedGroups.has(activeGroup)) {
+      setExpandedGroups(new Set(expandedGroups).add(activeGroup))
+    }
+  }
+
   useEffect(() => {
     localStorage.setItem(NAV_EXPANDED_GROUPS_KEY, JSON.stringify([...expandedGroups]))
   }, [expandedGroups])
@@ -143,7 +152,7 @@ export default function Sidebar() {
             )
           }
 
-          const isCollapsed = !expandedGroups.has(block.group) && block.group !== activeGroup
+          const isCollapsed = !expandedGroups.has(block.group)
 
           return (
             <div key={block.group}>

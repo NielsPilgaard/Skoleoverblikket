@@ -25,7 +25,7 @@ export default function OutageNotice() {
     <div
       role="status"
       data-testid="outage-notice"
-      className="fixed inset-x-0 bottom-[calc(1rem+var(--spacing-bottombar))] z-50 flex justify-center px-4 pointer-events-none"
+      className="fixed inset-x-0 bottom-[calc(1rem+var(--spacing-bottombar))] max-lg:[:root:has([data-more-sheet])_&]:bottom-auto max-lg:[:root:has([data-more-sheet])_&]:top-4 z-50 flex justify-center px-4 pointer-events-none"
     >
       <div className="flex items-center gap-3 max-w-md rounded-xl bg-white px-4 py-3 shadow-lg ring-1 ring-gray-200">
         <span

@@ -472,7 +472,7 @@ export default function ClassChatPage() {
             {/* Composer */}
             <div className="px-4 py-3 bg-white border-t border-gray-200 space-y-2">
               {pending.length > 0 && (
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap gap-2 max-h-24 overflow-y-auto">
                   {pending.map((attachment) => (
                     <span
                       key={attachment.id}
