@@ -14,6 +14,7 @@ import {
   useNavItems,
 } from './navItems'
 import { readRecentPages, recentPagesKey, rememberRecentPage } from './recentPages'
+import { searchHitPath, searchKindLabel, useRecordSearch } from './recordSearch'
 import { matchesSearch } from './search'
 
 const MAX_RECENT = 3
@@ -108,7 +109,10 @@ function MoreSheet({ id, items, footer, tabs, recent, onClose }: MoreSheetProps)
   const hits = query.trim()
     ? [...items, ...footer].filter((item) => matchesSearch(item.label, query))
     : null
+  const records = useRecordSearch(query)
+  const firstTarget = hits?.[0]?.to ?? (records.hits[0] ? searchHitPath(records.hits[0]) : null)
   const closeAfterLink = () => onClose(false)
+  const placeholder = records.enabled ? 'Søg efter side, klasse, elev …' : 'Søg efter en side'
 
   return (
     <>
@@ -135,15 +139,35 @@ function MoreSheet({ id, items, footer, tabs, recent, onClose }: MoreSheetProps)
         </h2>
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 pt-3 pb-2">
           {hits ? (
-            hits.length > 0 ? (
-              hits.map((item) => (
+            <>
+              {hits.map((item) => (
                 <SheetLink key={item.to} item={item} onNavigate={closeAfterLink} />
-              ))
-            ) : (
-              <p data-testid="more-search-empty" className="px-3 py-6 text-sm text-gray-500">
-                Ingen sider matcher
-              </p>
-            )
+              ))}
+              {records.hits.length > 0 && (
+                <section aria-label="Klasser, personer og lokaler" data-testid="more-records">
+                  {hits.length > 0 && <div className="mx-3 my-2 border-t border-gray-100" />}
+                  {records.hits.map((hit) => (
+                    <NavLink
+                      key={`${hit.kind}-${hit.id}`}
+                      to={searchHitPath(hit)}
+                      onClick={closeAfterLink}
+                      data-testid={`more-record-${hit.kind.toLowerCase()}`}
+                      className="flex flex-col justify-center min-h-11 px-3 py-1 rounded-lg text-gray-800 hover:bg-gray-50 active:bg-gray-100"
+                    >
+                      <span className="text-[15px] truncate">{hit.label}</span>
+                      <span className="text-xs text-gray-500 truncate">
+                        {[searchKindLabel[hit.kind], hit.sublabel].filter(Boolean).join(' · ')}
+                      </span>
+                    </NavLink>
+                  ))}
+                </section>
+              )}
+              {hits.length === 0 && records.hits.length === 0 && !records.pending && (
+                <p data-testid="more-search-empty" className="px-3 py-6 text-sm text-gray-500">
+                  {records.enabled ? 'Intet matcher' : 'Ingen sider matcher'}
+                </p>
+              )}
+            </>
           ) : (
             <>
               {recent.length > 0 && (
@@ -204,7 +228,7 @@ function MoreSheet({ id, items, footer, tabs, recent, onClose }: MoreSheetProps)
         </div>
         <div className="shrink-0 border-t border-gray-100 px-3 py-2.5">
           <label className="relative block">
-            <span className="sr-only">Søg efter en side</span>
+            <span className="sr-only">{placeholder}</span>
             <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-gray-400">
               <svg
                 width="16"
@@ -226,14 +250,14 @@ function MoreSheet({ id, items, footer, tabs, recent, onClose }: MoreSheetProps)
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && hits?.[0]) {
+                if (e.key === 'Enter' && firstTarget) {
                   e.preventDefault()
-                  navigate(hits[0].to)
+                  navigate(firstTarget)
                   onClose(false)
                 }
               }}
               enterKeyHint="go"
-              placeholder="Søg efter en side"
+              placeholder={placeholder}
               data-testid="more-search"
               className="w-full h-11 pl-9 pr-3 rounded-lg border border-gray-200 bg-gray-50 text-base text-gray-900 focus:bg-white focus:border-brand-500 focus:outline-hidden focus:ring-2 focus:ring-brand-500/30"
             />

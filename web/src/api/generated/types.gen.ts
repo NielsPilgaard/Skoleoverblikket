@@ -1238,6 +1238,16 @@ export type SchoolsControllerUpdateSchoolSettingsRequest = {
     contactPhone?: string | null;
 };
 
+export type SearchHitDto = {
+    kind: SearchHitKind;
+    id: string;
+    label: string;
+    sublabel?: string | null;
+    schemaId?: string | null;
+};
+
+export type SearchHitKind = 'Class' | 'Staff' | 'Room' | 'Student';
+
 export type SenderType = 'Parent' | 'Staff';
 
 export type SetInvitationPasswordRequest = {
@@ -1468,6 +1478,29 @@ export type StudentAttendanceDto = {
     morning?: AbsenceMarkDto;
     endOfDay?: AbsenceMarkDto;
     parentReport?: AbsenceMarkDto;
+};
+
+export type StudentDetailDto = {
+    id: string;
+    name: string;
+    avatarUrl?: string | null;
+    classId: string;
+    className: string;
+    classSchemaId?: string | null;
+    isEnrolledInSfo: boolean;
+    parents?: Array<StudentParentContactDto>;
+};
+
+export type StudentParentContactDto = {
+    id: string;
+    name: string;
+    phone?: string | null;
+    email?: string | null;
+    address?: string | null;
+    postalCode?: string | null;
+    city?: string | null;
+    avatarUrl?: string | null;
+    adresseBeskyttet: boolean;
 };
 
 export type StudentQuarterStatsDto = {
@@ -4616,6 +4649,24 @@ export type PostApiV1SchoolsLogoResponses = {
 
 export type PostApiV1SchoolsLogoResponse = PostApiV1SchoolsLogoResponses[keyof PostApiV1SchoolsLogoResponses];
 
+export type GetApiV1SearchData = {
+    body?: never;
+    path?: never;
+    query?: {
+        q?: string;
+    };
+    url: '/api/v1/search';
+};
+
+export type GetApiV1SearchResponses = {
+    /**
+     * OK
+     */
+    200: Array<SearchHitDto>;
+};
+
+export type GetApiV1SearchResponse = GetApiV1SearchResponses[keyof GetApiV1SearchResponses];
+
 export type GetApiV1SfoShiftsData = {
     body?: never;
     path?: never;
@@ -5279,6 +5330,24 @@ export type DeleteApiV1StudentsByIdResponses = {
      */
     200: unknown;
 };
+
+export type GetApiV1StudentsByIdData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/students/{id}';
+};
+
+export type GetApiV1StudentsByIdResponses = {
+    /**
+     * OK
+     */
+    200: StudentDetailDto;
+};
+
+export type GetApiV1StudentsByIdResponse = GetApiV1StudentsByIdResponses[keyof GetApiV1StudentsByIdResponses];
 
 export type PutApiV1StudentsByIdData = {
     body?: StudentsControllerUpsertStudentRequest;

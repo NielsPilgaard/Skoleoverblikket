@@ -238,7 +238,16 @@ export default function StudentsPage() {
             },
           ],
           actions: [
-            ...(hasParentModule ? [{ label: 'Rediger', onClick: () => setEditingStudent(s) }] : []),
+            { label: 'Kontaktkort', href: `/elever/${s.id}`, testId: 'student-open' },
+            ...(hasParentModule
+              ? [
+                  {
+                    label: 'Rediger',
+                    variant: 'secondary' as const,
+                    onClick: () => setEditingStudent(s),
+                  },
+                ]
+              : []),
             {
               label: 'Slet',
               variant: 'danger' as const,
