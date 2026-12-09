@@ -73,7 +73,12 @@ export default function VacationRegistrationPage() {
   const [form, setForm] = useState(emptyForm)
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null)
 
-  const { data: windows = [] } = useQuery(getApiV1VacationRegistrationOptions())
+  const {
+    data: windows = [],
+    isLoading,
+    isError,
+    refetch,
+  } = useQuery(getApiV1VacationRegistrationOptions())
 
   const createMutation = useMutation({
     ...postApiV1VacationRegistrationMutation(),
@@ -114,6 +119,7 @@ export default function VacationRegistrationPage() {
 
   function toggleOpen(w: WindowDto) {
     if (!w.id) return
+    deleteMutation.reset()
     updateMutation.mutate({
       path: { id: w.id },
       body: {
@@ -139,8 +145,33 @@ export default function VacationRegistrationPage() {
         </button>
       </div>
 
-      {windows.length === 0 && (
+      {isLoading && <p className="text-sm text-gray-500 py-8">Indlæser ferietilmeldinger…</p>}
+
+      {isError && (
+        <div
+          role="alert"
+          className="bg-red-50 border border-red-200 rounded-xl p-5 flex items-center justify-between gap-3"
+        >
+          <p className="text-red-700 text-sm font-medium">Kunne ikke hente ferietilmeldinger</p>
+          <button
+            onClick={() => refetch()}
+            className="text-sm px-3 py-1.5 bg-red-100 text-red-700 rounded-lg"
+          >
+            Prøv igen
+          </button>
+        </div>
+      )}
+
+      {!isLoading && !isError && windows.length === 0 && (
         <p className="text-sm text-gray-500 py-8">Ingen ferietilmeldinger oprettet endnu.</p>
+      )}
+
+      {(updateMutation.isError || deleteMutation.isError) && (
+        <p role="alert" className="text-sm text-red-600 mb-3">
+          {updateMutation.isError
+            ? 'Kunne ikke åbne eller lukke ferietilmeldingen. Prøv igen.'
+            : 'Kunne ikke slette ferietilmeldingen. Prøv igen.'}
+        </p>
       )}
 
       <div className="space-y-3">
@@ -189,6 +220,7 @@ export default function VacationRegistrationPage() {
                 <button
                   onClick={() => {
                     if (w.id == null) return
+                    updateMutation.reset()
                     deleteMutation.mutate({ path: { id: w.id } })
                   }}
                   disabled={deleteMutation.isPending}
