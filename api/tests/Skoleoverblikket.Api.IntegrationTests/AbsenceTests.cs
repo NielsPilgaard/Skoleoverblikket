@@ -18,7 +18,7 @@ public sealed class AbsenceTests(ApiFactory factory)
 	private AbsenceTestKit _kit = null!;
 	private HttpClient _admin = null!;
 	private Guid _classId;
-	private Student _student = null!;
+	private StudentsController.StudentDto _student = null!;
 	private HttpClient _parent = null!;
 
 	[Before(Test)]
