@@ -1113,6 +1113,9 @@ public sealed class AbsenceService(
 	/// <summary>Today in Denmark, from the injected clock so tests can pin it.</summary>
 	private DateOnly Today() => SchoolDayCalendar.DanishDate(time.GetUtcNow());
 
+	/// <summary>The given day, or today in Denmark when none is given.</summary>
+	public DateOnly DayOrToday(DateOnly? date) => date ?? Today();
+
 	/// <summary>Registrations can be corrected until the end of the quarter they fall in.</summary>
 	private bool IsQuarterOpen(DateOnly date) =>
 		SchoolDayCalendar.QuarterEnd(SchoolDayCalendar.QuarterStart(date)) >= Today();
@@ -1199,6 +1202,8 @@ public sealed class AbsenceService(
 			&& w.WeekPlan.IsoWeek == isoWeek
 			&& w.SchemaSlot.Weekday == date.DayOfWeek
 			&& w.SchemaSlot.Schema.ClassId == classId
+			&& (w.SchemaSlot.Schema.StartDate == null || w.SchemaSlot.Schema.StartDate <= date)
+			&& (w.SchemaSlot.Schema.EndDate == null || w.SchemaSlot.Schema.EndDate >= date)
 			&& (w.SubstituteTeacherId == staffId || w.SubstituteAideId == staffId),
 			cancellationToken);
 	}
