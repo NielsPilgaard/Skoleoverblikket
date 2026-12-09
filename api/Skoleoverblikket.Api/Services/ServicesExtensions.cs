@@ -20,6 +20,8 @@ public static class ServicesExtensions
 		services.AddScoped<FileUploadService>();
 		services.AddScoped<ClassMembershipService>();
 		services.AddScoped<ClassPermissionService>();
+		services.AddScoped<StudentService>();
+		services.AddScoped<SearchService>();
 		services.AddScoped<ComplianceCoverageService>();
 		services.AddSingleton(TimeProvider.System);
 		services.AddScoped<AbsenceService>();
