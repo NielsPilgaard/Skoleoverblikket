@@ -293,4 +293,49 @@ public sealed class AttendanceTests(ApiFactory factory)
 		await Assert.That(parentGet.StatusCode).IsEqualTo(HttpStatusCode.Forbidden);
 		await Assert.That(overview.StatusCode).IsEqualTo(HttpStatusCode.Forbidden);
 	}
+
+	[Test]
+	public async Task Substitute_TakesAttendanceInRestrictedClass_OnlyOnTheDayTheyCover()
+	{
+		if (RecentSchoolDay() is not { } day)
+		{
+			return;
+		}
+
+		var services = factory.Services;
+		var timeSlot = await TestDataBuilder.CreateTimeSlotAsync(services, _kit.TenantId, new TimeOnly(8, 0), new TimeOnly(8, 45));
+		var course = await TestDataBuilder.CreateCourseAsync(services, _kit.TenantId, "Dansk");
+		var (klass, schema) = await TestDataBuilder.CreateClassWithSchemaAsync(services, _kit.TenantId, "5.d");
+		await _kit.CreateStudentAsync(klass.Id);
+		var (_, owner) = await _kit.TeacherAsync("cover-owner", "Ejer Lærer");
+		await _kit.RestrictClassToAsync(klass.Id, owner.Id);
+		var (vikar, vikarStaff) = await _kit.TeacherAsync("cover-vikar", "Vikar Pedersen");
+
+		(await _admin.PutAsJsonAsync($"/api/v1/classes/{klass.Id}/schemas/{schema.Id}/slots",
+			new { timeSlotId = timeSlot.Id, weekday = (int)day.DayOfWeek, courseId = course.Id, teacherId = owner.Id }))
+			.EnsureSuccessStatusCode();
+
+		var date = day.ToDateTime(TimeOnly.MinValue);
+		var week = $"isoYear={System.Globalization.ISOWeek.GetYear(date)}&isoWeek={System.Globalization.ISOWeek.GetWeekOfYear(date)}";
+		var plan = await _admin.GetFromJsonAsync<WeekPlanController.WeekPlanDto>(
+			$"/api/v1/classes/{klass.Id}/week-plan?{week}", JsonOpts);
+		var upsert = await _admin.PutAsJsonAsync($"/api/v1/classes/{klass.Id}/week-plan/slots?{week}",
+			new WeekPlanController.UpsertWeekPlanSlotRequest(plan!.Slots[0].SchemaSlotId, null, null, null));
+		upsert.EnsureSuccessStatusCode();
+		var slot = await upsert.Content.ReadFromJsonAsync<WeekPlanController.WeekPlanSlotDto>(JsonOpts);
+
+		var before = await vikar.GetAsync($"/api/v1/attendance/classes/{klass.Id}?date={day:yyyy-MM-dd}");
+		await Assert.That(before.StatusCode).IsEqualTo(HttpStatusCode.Forbidden);
+
+		(await _admin.PutAsJsonAsync($"/api/v1/week-plans/{slot!.WeekPlanId}/slots/{slot.Id}/substitute",
+			new AssignSubstituteRequest(vikarStaff.Id, null))).EnsureSuccessStatusCode();
+
+		var get = await vikar.GetAsync($"/api/v1/attendance/classes/{klass.Id}?date={day:yyyy-MM-dd}");
+		var put = await SaveAttendanceAsync(vikar, klass.Id, day, AttendanceCheckpoint.StartOfDay);
+		var otherWeek = await vikar.GetAsync($"/api/v1/attendance/classes/{klass.Id}?date={day.AddDays(-7):yyyy-MM-dd}");
+
+		await Assert.That(get.StatusCode).IsEqualTo(HttpStatusCode.OK);
+		await Assert.That(put.StatusCode).IsEqualTo(HttpStatusCode.NoContent);
+		await Assert.That(otherWeek.StatusCode).IsEqualTo(HttpStatusCode.Forbidden);
+	}
 }

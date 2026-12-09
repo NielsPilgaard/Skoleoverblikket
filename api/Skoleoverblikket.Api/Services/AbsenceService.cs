@@ -123,7 +123,8 @@ public sealed class AbsenceService(
 	INotificationService notifications,
 	ClassMembershipService membership,
 	AbsenceStatsService stats,
-	IObjectStorage storage)
+	IObjectStorage storage,
+	TimeProvider time)
 {
 	/// <summary>Classes from this klassetrin up note fremmøde at the end of the day too, and can have half days.</summary>
 	public const int EndOfDayFromGrade = 7;
@@ -160,7 +161,7 @@ public sealed class AbsenceService(
 			return (ParentReportResult.InvalidCategory, null);
 		}
 
-		var today = SchoolDayCalendar.Today();
+		var today = Today();
 		var endDate = req.EndDate is { } end && end != req.Date ? end : (DateOnly?)null;
 		var lastDay = endDate ?? req.Date;
 		var earliest = req.Category == AbsenceCategory.ExtraordinaryLeave ? today : today.AddDays(-ParentReportDaysBack);
@@ -210,7 +211,7 @@ public sealed class AbsenceService(
 	/// <summary>Everything registered on the parent's own children — including staff-registered fravær.</summary>
 	public async Task<List<AbsenceRecordDto>> GetForParentAsync(string? parentSubject, CancellationToken cancellationToken)
 	{
-		var today = SchoolDayCalendar.Today();
+		var today = Today();
 		return await Project(
 				db.AbsenceReports
 					.Where(a => a.Student.Parents.Any(p => p.KeycloakSubject == parentSubject))
@@ -239,7 +240,7 @@ public sealed class AbsenceService(
 		}
 
 		// Approved fri can be given back until its first day; a sick report until the day itself.
-		var today = SchoolDayCalendar.Today();
+		var today = Today();
 		var cancellable = report.RegisteredByStaffId == null
 			&& (report.LeaveStatus is LeaveStatus.Pending or LeaveStatus.Rejected
 				|| (report.LeaveStatus == LeaveStatus.Approved ? report.Date > today : report.Date >= today));
@@ -327,14 +328,14 @@ public sealed class AbsenceService(
 			.OrderByDescending(a => a.Date)
 			.ThenBy(a => a.Student.Class.Name)
 			.ThenBy(a => a.Student.Name);
-		return await Project(query, parentView: false, SchoolDayCalendar.Today())
+		return await Project(query, parentView: false, Today())
 			.ToListAsync(cancellationToken);
 	}
 
 	/// <summary>Leave requests awaiting the principal, plus those decided in the last 30 days for context.</summary>
 	public async Task<List<AbsenceRecordDto>> GetLeaveRequestsAsync(CancellationToken cancellationToken)
 	{
-		var today = SchoolDayCalendar.Today();
+		var today = Today();
 		var since = today.AddDays(-30);
 		return await Project(
 				db.AbsenceReports
@@ -384,8 +385,8 @@ public sealed class AbsenceService(
 
 		report.LeaveStatus = approve ? LeaveStatus.Approved : LeaveStatus.Rejected;
 		report.DecidedByStaffId = await StaffIdAsync(subject, cancellationToken);
-		report.DecidedAt = DateTimeOffset.UtcNow;
-		report.UpdatedAt = DateTimeOffset.UtcNow;
+		report.DecidedAt = time.GetUtcNow();
+		report.UpdatedAt = time.GetUtcNow();
 		await db.SaveChangesAsync(cancellationToken);
 
 		var body = approve
@@ -437,7 +438,7 @@ public sealed class AbsenceService(
 		}
 
 		report.Category = category;
-		report.UpdatedAt = DateTimeOffset.UtcNow;
+		report.UpdatedAt = time.GetUtcNow();
 		await db.SaveChangesAsync(cancellationToken);
 
 		if (category == AbsenceCategory.Unauthorized)
@@ -503,7 +504,7 @@ public sealed class AbsenceService(
 			klass.Id, klass.Name, date,
 			calendar.IsSchoolDay(date),
 			RequiresEndOfDay(klass.GradeLevel),
-			date <= SchoolDayCalendar.Today() && IsQuarterOpen(date),
+			date <= Today() && IsQuarterOpen(date),
 			checks.GetValueOrDefault((classId, AttendanceCheckpoint.StartOfDay)),
 			checks.GetValueOrDefault((classId, AttendanceCheckpoint.EndOfDay)),
 			rows);
@@ -536,7 +537,7 @@ public sealed class AbsenceService(
 			return SaveAttendanceResult.NoStaffRecord;
 		}
 
-		if (date > SchoolDayCalendar.Today())
+		if (date > Today())
 		{
 			return SaveAttendanceResult.FutureDate;
 		}
@@ -581,7 +582,7 @@ public sealed class AbsenceService(
 			.Where(a => a.LeaveStatus == null || a.LeaveStatus != LeaveStatus.Rejected)
 			.ToListAsync(cancellationToken);
 
-		var now = DateTimeOffset.UtcNow;
+		var now = time.GetUtcNow();
 		var newUnauthorized = new List<AbsenceReport>();
 		var becameUnauthorized = new List<AbsenceReport>();
 
@@ -751,7 +752,7 @@ public sealed class AbsenceService(
 	/// first: the lektion going on now, then the next one, then the most recent one already over.
 	/// </summary>
 	public async Task<List<PendingAttendanceDto>> GetMyPendingAsync(
-		string? subject, DateTimeOffset now, CancellationToken cancellationToken)
+		string? subject, CancellationToken cancellationToken)
 	{
 		var staffId = await StaffIdAsync(subject, cancellationToken);
 		if (staffId is null)
@@ -759,6 +760,7 @@ public sealed class AbsenceService(
 			return [];
 		}
 
+		var now = time.GetUtcNow();
 		var today = SchoolDayCalendar.DanishDate(now);
 		var calendar = await SchoolDayCalendar.LoadAsync(db, today, today, cancellationToken);
 		if (!calendar.IsSchoolDay(today))
@@ -898,7 +900,7 @@ public sealed class AbsenceService(
 	/// <summary>Classes with students that have not noted start-of-day fremmøde today. Zero when the school doesn't use fremmøde.</summary>
 	public async Task<int> CountClassesMissingAttendanceTodayAsync(CancellationToken cancellationToken)
 	{
-		var today = SchoolDayCalendar.Today();
+		var today = Today();
 		var usesAttendance = await db.AttendanceChecks.AnyAsync(c => c.Date >= today.AddDays(-30), cancellationToken);
 		if (!usesAttendance)
 		{
@@ -930,7 +932,7 @@ public sealed class AbsenceService(
 
 		var quarterStart = SchoolDayCalendar.QuarterStart(year, quarter);
 		var followUp = await GetOrCreateFollowUpAsync(studentId, quarterStart, cancellationToken);
-		followUp.ParentsInformedAt = DateTimeOffset.UtcNow;
+		followUp.ParentsInformedAt = time.GetUtcNow();
 		followUp.ParentsInformedByStaffId = await StaffIdAsync(subject, cancellationToken);
 		await db.SaveChangesAsync(cancellationToken);
 		return true;
@@ -968,7 +970,7 @@ public sealed class AbsenceService(
 			return;
 		}
 
-		followUp.WarningSentAt = DateTimeOffset.UtcNow;
+		followUp.WarningSentAt = time.GetUtcNow();
 		await db.SaveChangesAsync(cancellationToken);
 
 		var student = await db.Students
@@ -1108,9 +1110,12 @@ public sealed class AbsenceService(
 
 	public static bool RequiresEndOfDay(int? gradeLevel) => gradeLevel >= EndOfDayFromGrade;
 
+	/// <summary>Today in Denmark, from the injected clock so tests can pin it.</summary>
+	private DateOnly Today() => SchoolDayCalendar.DanishDate(time.GetUtcNow());
+
 	/// <summary>Registrations can be corrected until the end of the quarter they fall in.</summary>
-	public static bool IsQuarterOpen(DateOnly date) =>
-		SchoolDayCalendar.QuarterEnd(SchoolDayCalendar.QuarterStart(date)) >= SchoolDayCalendar.Today();
+	private bool IsQuarterOpen(DateOnly date) =>
+		SchoolDayCalendar.QuarterEnd(SchoolDayCalendar.QuarterStart(date)) >= Today();
 
 	private AbsenceReport NewStaffRecord(Guid studentId, DateOnly date, AbsenceCategory category, bool halfDay, Guid staffId)
 	{
@@ -1142,7 +1147,7 @@ public sealed class AbsenceService(
 			.Select(s => new { s.Id, s.Name, ParentIds = s.Parents.Select(p => p.Id).ToList() })
 			.ToListAsync(cancellationToken);
 
-		var isToday = date == SchoolDayCalendar.Today();
+		var isToday = date == Today();
 		var dayText = isToday ? "i dag" : date.ToString("d. MMMM", Danish);
 		var requests = new List<NotificationRequest>();
 		foreach (var record in records)
@@ -1170,6 +1175,31 @@ public sealed class AbsenceService(
 
 		await notifications.CreateBatchAsync(
 			parentIds.Select(id => new NotificationRequest(id, RecipientType.Parent, type, referenceId, body)),
+			cancellationToken);
+	}
+
+	/// <summary>
+	/// True when the staff member is vikar for a lektion in the klasse on that day. Covering a lektion
+	/// lets them note that day's fremmøde, even in a klasse with ClassPermission rows they are not in.
+	/// </summary>
+	public async Task<bool> IsCoveringClassAsync(
+		string? subject, Guid classId, DateOnly date, CancellationToken cancellationToken)
+	{
+		var staffId = await StaffIdAsync(subject, cancellationToken);
+		if (staffId is null)
+		{
+			return false;
+		}
+
+		var day = date.ToDateTime(TimeOnly.MinValue);
+		var isoYear = ISOWeek.GetYear(day);
+		var isoWeek = ISOWeek.GetWeekOfYear(day);
+		return await db.WeekPlanSlots.AnyAsync(w =>
+			w.WeekPlan.IsoYear == isoYear
+			&& w.WeekPlan.IsoWeek == isoWeek
+			&& w.SchemaSlot.Weekday == date.DayOfWeek
+			&& w.SchemaSlot.Schema.ClassId == classId
+			&& (w.SubstituteTeacherId == staffId || w.SubstituteAideId == staffId),
 			cancellationToken);
 	}
 

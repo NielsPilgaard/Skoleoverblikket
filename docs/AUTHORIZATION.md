@@ -192,7 +192,7 @@ A bare `[Authorize]` admits any login: parents, board members and logins with no
 | `GET /api/v1/absence`, `GET stats` | `[Authorize(Roles = "staff")]` | Filtered to classes the caller passes `EditClass` for (admins: all) |
 | `PUT /api/v1/absence/{id}/category`, `POST follow-ups` | `EditClass` on the student's class | |
 | `GET leave-requests`, `POST {id}/approve`, `POST {id}/reject`, `GET export`, `GET flagged-export` | `[Authorize(Roles = "admin")]` | The principal grants ekstraordinær frihed |
-| `GET/PUT /api/v1/attendance/classes/{classId}` | `EditClass` on the class | Requires a staff row, so parents/board are rejected |
+| `GET/PUT /api/v1/attendance/classes/{classId}` | `EditClass` on the class, or vikar for one of its lektioner that day | Requires a staff row, so parents/board are rejected. A vikar gets that day only, also in a restricted class |
 | `GET /api/v1/attendance/overview` | `[Authorize(Roles = "admin")]` | |
 | `GET /api/v1/attendance/mine/pending` | `[Authorize(Roles = "staff")]` | The whole `AttendanceController` is staff-only |
 | `POST /api/v1/staff-absences`, `GET mine`, `DELETE {id}` | `[Authorize(Roles = "staff")]` | Staff report themselves; admins may report for anyone and delete any |
