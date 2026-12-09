@@ -104,7 +104,7 @@ export default function CoursesSidebar({
       <button
         type="button"
         onClick={onToggle}
-        className="lg:hidden fixed bottom-4 left-4 z-40 flex items-center gap-2 px-4 py-2.5 bg-brand-600 text-white text-sm font-medium rounded-full shadow-lg hover:bg-brand-700 transition-colors"
+        className="lg:hidden fixed bottom-[calc(1rem+var(--spacing-bottombar))] left-4 z-30 flex items-center gap-2 px-4 py-2.5 bg-brand-600 text-white text-sm font-medium rounded-full shadow-lg hover:bg-brand-700 transition-colors"
         aria-label="Vis fag"
       >
         <svg

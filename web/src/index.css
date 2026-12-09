@@ -14,6 +14,16 @@
   --color-brand-700: #174d19;
   --color-brand-800: #113b14;
   --color-brand-900: #0c2c0e;
+
+  /* Height of the phone's bottom bar (nav/BottomBar.tsx); 0 where there is none. */
+  --spacing-bottombar: 0px;
+}
+
+/* Below lg, while the bottom bar is on the page: fixed elements read this to sit above it. */
+@media (width < 64rem) {
+  :root:has([data-bottom-bar]) {
+    --spacing-bottombar: calc(4rem + env(safe-area-inset-bottom));
+  }
 }
 
 /*

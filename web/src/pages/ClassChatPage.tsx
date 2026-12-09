@@ -258,7 +258,7 @@ export default function ClassChatPage() {
   const selectedThread = threads.find((t) => t.classId === selectedClassId)
 
   return (
-    <div className="flex h-[calc(100vh-4rem)] min-h-0 overflow-hidden">
+    <div className="flex h-full min-h-0 overflow-hidden">
       {/* Thread list — hidden on mobile while the conversation is open */}
       <div
         className={`w-full lg:w-80 shrink-0 border-r border-gray-200 bg-white flex-col ${showMobileMessages ? 'hidden lg:flex' : 'flex'}`}
@@ -472,7 +472,7 @@ export default function ClassChatPage() {
             {/* Composer */}
             <div className="px-4 py-3 bg-white border-t border-gray-200 space-y-2">
               {pending.length > 0 && (
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap gap-2 max-h-24 overflow-y-auto">
                   {pending.map((attachment) => (
                     <span
                       key={attachment.id}

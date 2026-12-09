@@ -1,6 +1,7 @@
-import { useState } from 'react'
 import { Link, Outlet } from 'react-router-dom'
 import Sidebar from './Sidebar'
+import { useSchoolBrand } from './nav/useSchoolBrand'
+import BottomBar from './nav/BottomBar'
 import Logo from './Logo'
 import ErrorBoundary from './ErrorBoundary'
 import DataProcessingAgreementBanner from './DataProcessingAgreementBanner'
@@ -69,56 +70,50 @@ function ModuleInactiveScreen({ moduleName }: { moduleName: string }) {
   )
 }
 
+/** Phones and tablets: logo, school name and the bell. Navigation is the bottom bar. */
+function MobileTopBar() {
+  const brand = useSchoolBrand()
+  return (
+    <header className="lg:hidden flex items-center gap-3 px-4 py-2 bg-white border-b border-gray-200 shrink-0">
+      <Link to={brand.home} className="flex items-center gap-2.5 flex-1 min-w-0 min-h-11">
+        {brand.logoUrl ? (
+          <img src={brand.logoUrl} alt="" className="h-7 w-7 rounded-sm object-contain shrink-0" />
+        ) : (
+          <Logo variant="light" size={24} />
+        )}
+        <span className="font-display text-lg font-semibold text-brand-800 truncate">
+          {brand.name ?? 'Skoleoverblikket'}
+        </span>
+      </Link>
+      <NotificationBell />
+    </header>
+  )
+}
+
 export default function Layout() {
-  const [sidebarOpen, setSidebarOpen] = useState(false)
   const inactiveModule = useInactiveModule()
 
   if (inactiveModule) return <ModuleInactiveScreen moduleName={inactiveModule} />
 
   return (
-    <div className="flex h-screen bg-brand-50 overflow-hidden">
-      <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+    <div className="flex h-dvh bg-brand-50 overflow-hidden">
+      <Sidebar />
 
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+      {/* Ends above the phone's bottom bar, so page content and sticky footers never sit under it. */}
+      <div className="flex-1 flex flex-col min-w-0 overflow-hidden pb-bottombar">
         <SubscriptionBanner />
         <DataProcessingAgreementBanner />
-
-        {/* Mobile top bar */}
-        <header className="lg:hidden flex items-center gap-3 px-4 py-3 bg-white border-b border-gray-200 shrink-0">
-          <button
-            onClick={() => setSidebarOpen(true)}
-            aria-label="Åbn menu"
-            className="w-11 h-11 -ml-2 flex items-center justify-center rounded-sm text-gray-600 hover:text-gray-700 hover:bg-gray-100"
-          >
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-            >
-              <line x1="3" y1="6" x2="21" y2="6" />
-              <line x1="3" y1="12" x2="21" y2="12" />
-              <line x1="3" y1="18" x2="21" y2="18" />
-            </svg>
-          </button>
-          <Link to="/dashboard" className="flex items-center gap-3 flex-1">
-            <Logo variant="light" size={24} />
-            <span className="font-display text-lg font-semibold text-brand-800">
-              Skoleoverblikket
-            </span>
-          </Link>
-          <NotificationBell />
-        </header>
+        <MobileTopBar />
 
         {/* Page content */}
-        <main className="flex-1 overflow-y-auto">
+        <main data-testid="app-main" className="flex-1 overflow-y-auto">
           <ErrorBoundary>
             <Outlet />
           </ErrorBoundary>
         </main>
       </div>
+
+      <BottomBar />
     </div>
   )
 }

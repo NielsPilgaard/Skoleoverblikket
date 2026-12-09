@@ -64,14 +64,29 @@ public sealed class AbsenceTestKit(ApiFactory factory)
 		return dto!.Id;
 	}
 
-	public async Task<Student> CreateStudentAsync(Guid classId, string name = "Mikkel Elev")
+	private HttpClient? _studentAdmin;
+
+	/// <summary>The test's own admin when it has one, so no extra admin receives notifications.</summary>
+	private async Task<HttpClient?> ExistingAdminAsync()
 	{
 		using var scope = Factory.Services.CreateScope();
 		var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-		var student = new Student { Id = Guid.NewGuid(), TenantId = TenantId, Name = name, ClassId = classId };
-		db.Students.Add(student);
-		await db.SaveChangesAsync();
-		return student;
+		// The test scope has no tenant context, so filter by TenantId by hand.
+		var subject = await db.Staff.IgnoreQueryFilters()
+			.Where(s => s.TenantId == TenantId && s.IsAdmin && s.KeycloakSubject != null)
+			.Select(s => s.KeycloakSubject)
+			.FirstOrDefaultAsync();
+		return subject is null ? null : Client("admin", subject);
+	}
+
+	/// <summary>Creates a student through the API.</summary>
+	public async Task<StudentsController.StudentDto> CreateStudentAsync(Guid classId, string name = "Mikkel Elev")
+	{
+		_studentAdmin ??= await ExistingAdminAsync() ?? await AdminAsync("absence-kit-admin");
+		var response = await _studentAdmin.PostAsJsonAsync("/api/v1/students",
+			new StudentsController.UpsertStudentRequest(name, classId, false), JsonOpts);
+		response.EnsureSuccessStatusCode();
+		return (await response.Content.ReadFromJsonAsync<StudentsController.StudentDto>(JsonOpts))!;
 	}
 
 	public async Task<HttpClient> ParentOfAsync(Guid studentId, string subject)

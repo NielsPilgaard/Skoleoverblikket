@@ -21,6 +21,7 @@ public static class ServicesExtensions
 		services.AddScoped<ClassMembershipService>();
 		services.AddScoped<ClassPermissionService>();
 		services.AddScoped<ComplianceCoverageService>();
+		services.AddSingleton(TimeProvider.System);
 		services.AddScoped<AbsenceService>();
 		services.AddScoped<AbsenceStatsService>();
 		services.AddScoped<StaffAbsenceService>();

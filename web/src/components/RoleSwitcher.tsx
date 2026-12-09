@@ -17,8 +17,9 @@ const moduleOff: Record<SchoolRole, string> = {
 /**
  * "Vis som" for a person with several roles at the school, e.g. a teacher who is also a parent.
  * Hidden for everyone with one role. Choosing a role reloads the app as that role.
+ * `onDark` for the sidebar; Mere on phones is white.
  */
-export default function RoleSwitcher() {
+export default function RoleSwitcher({ onDark = true }: { onDark?: boolean }) {
   const { schoolRoles, actingAs, switchRole, viewAs } = useAuth()
 
   // Superadmin's own "Vis som" toolbar (ViewModeToolbar) takes over while it's in use.
@@ -29,7 +30,7 @@ export default function RoleSwitcher() {
       <SegmentedControl
         label="Vis som"
         vertical
-        onDark
+        onDark={onDark}
         value={actingAs}
         onChange={switchRole}
         options={schoolRoles.map(({ role, active }) => ({

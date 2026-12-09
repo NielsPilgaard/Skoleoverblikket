@@ -9,6 +9,7 @@ import {
 import type { AttendanceCheckDto, ClassAttendanceStatusDto } from '../../api/generated/types.gen'
 import { DatePicker } from '../DatePicker'
 import { todayIso } from '../../lib/absence'
+import { PendingAttendance } from './PendingAttendance'
 
 function time(check: AttendanceCheckDto): string {
   return new Date(check.takenAt).toLocaleTimeString('da-DK', { hour: '2-digit', minute: '2-digit' })
@@ -35,9 +36,8 @@ function CheckCell({
   )
 }
 
-function attendanceLink(classId: string, date: string, step?: 'slut') {
+function attendanceLink(classId: string, date: string) {
   const params = new URLSearchParams({ dato: date })
-  if (step) params.set('trin', step)
   return `/fravaer/fremmoede/${classId}?${params}`
 }
 
@@ -105,28 +105,7 @@ function MyAttendance() {
 
   return (
     <div className="space-y-6">
-      {pending.length > 0 && (
-        <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
-          <p className="text-sm font-medium text-amber-900 mb-2">Fremmøde mangler i dag</p>
-          <div className="flex flex-wrap gap-2">
-            {pending.map((p) => (
-              <Link
-                key={`${p.classId}-${p.checkpoint}`}
-                to={attendanceLink(
-                  p.classId,
-                  today,
-                  p.checkpoint === 'EndOfDay' ? 'slut' : undefined
-                )}
-                data-testid={`attendance-pending-${p.classId}`}
-                className="px-3 py-2 rounded-lg bg-white border border-amber-300 text-sm font-medium text-amber-900"
-              >
-                {p.className}
-                {p.checkpoint === 'EndOfDay' ? ' · dagens slutning' : ''}
-              </Link>
-            ))}
-          </div>
-        </div>
-      )}
+      <PendingAttendance pending={pending} />
 
       <div>
         <p className="text-sm text-gray-600 mb-2">Vælg klasse</p>

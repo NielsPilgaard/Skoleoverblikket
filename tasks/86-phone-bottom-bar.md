@@ -6,7 +6,7 @@ description: >-
   most used ones are hidden. Replace it with a bottom bar of four role-specific tabs plus Mere, a sheet with the rest
   of the sidebar, recently visited pages and a search field. Phase 1 searches pages only; phase 2 adds klasser, medarbejdere, lokaler and
   elever through a new role-scoped search endpoint, and an elev contact page. Modelled on Kupro task 042.
-status: 'Ready'
+status: 'In progress'
 ---
 
 # Bottom bar with Mere and search on phones
@@ -18,6 +18,7 @@ status: 'Ready'
 - **Reference**: Kupro built the same in its task 042 (`Kupro/web/src/app/TabBar.tsx`, `nav.ts`). Reuse the structure (one nav list read by both sidebar and bar, sheet above the bar, search by the thumb), not the code: Kupro uses TanStack Router, i18n and lucide; we use react-router, Danish strings and inline SVGs.
 - **Two phases, two PRs**: phase 1 is the bar, Mere and search over pages (web only). Phase 2 adds search over klasser, medarbejdere, lokaler and elever (new API endpoint) and an elev contact page at `/elever/:id`.
 - Size M (phase 1 S–M, phase 2 S–M). Owner: Agent.
+- **Phase 1 built 2026-12-08** (branch `feat/86-phone-bottom-bar`). Nav list in `web/src/components/nav/`, e2e in `bottom-bar.mobile.spec.ts`. Tabs close Mere on click and the back button closes it, rather than closing on every pathname change: a tap on Mere while a lazy page loads would otherwise close it when the page arrives. Not done: `viewport-fit=cover` in `index.html`, so `env(safe-area-inset-bottom)` is 0 for now; adding it lets landscape iPhones draw pages under the notch, so it needs its own look. Phase 2 is next.
 
 ## Tabs per role
 

@@ -6,6 +6,7 @@ import {
 } from '../api/generated/@tanstack/react-query.gen'
 import type { StatsControllerTodayLektion } from '../api/generated/types.gen'
 import LinksCard from '../components/LinksCard'
+import { PendingAttendance } from '../components/absence/PendingAttendance'
 import { usePageTitle } from '../hooks/usePageTitle'
 import { formatLongDate, todayIso } from '../lib/absence'
 
@@ -131,26 +132,7 @@ export default function StaffDashboardPage() {
         <p className="mt-1 text-sm text-gray-500 first-letter:uppercase">{today}</p>
       </div>
 
-      {pendingAttendance.length > 0 && (
-        <div
-          className="bg-amber-50 border border-amber-200 rounded-xl px-5 py-4"
-          data-testid="staff-attendance-missing"
-        >
-          <p className="text-sm font-medium text-amber-900">Fremmøde mangler</p>
-          <div className="flex flex-wrap gap-2 mt-2">
-            {pendingAttendance.map((p) => (
-              <Link
-                key={`${p.classId}-${p.checkpoint}`}
-                to={`/fravaer/fremmoede/${p.classId}?dato=${todayDate}${p.checkpoint === 'EndOfDay' ? '&trin=slut' : ''}`}
-                className="px-4 py-2.5 rounded-lg bg-white border border-amber-300 text-sm font-medium text-amber-900 hover:bg-amber-100"
-              >
-                {p.className}
-                {p.checkpoint === 'EndOfDay' ? ' · dagens slutning' : ''}
-              </Link>
-            ))}
-          </div>
-        </div>
-      )}
+      <PendingAttendance pending={pendingAttendance} testId="staff-attendance-missing" />
 
       {/* Unread counts — omitted entirely at zero or when the parent module is inactive */}
       {(unreadMessages > 0 || unreadKontaktbog > 0) && (

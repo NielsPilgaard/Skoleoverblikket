@@ -21,12 +21,13 @@ public sealed class AttendanceController(AbsenceService absence, IAuthorizationS
 	public async Task<ActionResult<ClassAttendanceDto>> GetClassAttendance(
 		Guid classId, [FromQuery] DateOnly? date, CancellationToken cancellationToken)
 	{
-		if (!(await authorization.AuthorizeAsync(User, classId, new EditClassRequirement())).Succeeded)
+		var day = absence.DayOrToday(date);
+		if (!await CanTakeAttendanceAsync(classId, day, cancellationToken))
 		{
 			return Forbid();
 		}
 
-		var attendance = await absence.GetClassAttendanceAsync(classId, date ?? SchoolDayCalendar.Today(), cancellationToken);
+		var attendance = await absence.GetClassAttendanceAsync(classId, day, cancellationToken);
 		return attendance is null ? NotFound() : attendance;
 	}
 
@@ -34,13 +35,14 @@ public sealed class AttendanceController(AbsenceService absence, IAuthorizationS
 	public async Task<IActionResult> SaveClassAttendance(
 		Guid classId, [FromQuery] DateOnly? date, [FromBody] SaveAttendanceRequest req, CancellationToken cancellationToken)
 	{
-		if (!(await authorization.AuthorizeAsync(User, classId, new EditClassRequirement())).Succeeded)
+		var day = absence.DayOrToday(date);
+		if (!await CanTakeAttendanceAsync(classId, day, cancellationToken))
 		{
 			return Forbid();
 		}
 
 		var result = await absence.SaveClassAttendanceAsync(
-			classId, date ?? SchoolDayCalendar.Today(), req, User.GetKeycloakSubject(), cancellationToken);
+			classId, day, req, User.GetKeycloakSubject(), cancellationToken);
 
 		return result switch
 		{
@@ -68,6 +70,12 @@ public sealed class AttendanceController(AbsenceService absence, IAuthorizationS
 	[HttpGet("mine/pending")]
 	public async Task<ActionResult<IReadOnlyList<PendingAttendanceDto>>> GetMyPending(CancellationToken cancellationToken)
 	{
-		return await absence.GetMyPendingAsync(User.GetKeycloakSubject(), DateTimeOffset.UtcNow, cancellationToken);
+		return await absence.GetMyPendingAsync(User.GetKeycloakSubject(), cancellationToken);
 	}
+
+	/// <summary>EditClass on the klasse, or vikar for one of its lektioner that day.</summary>
+	private async Task<bool> CanTakeAttendanceAsync(Guid classId, DateOnly date, CancellationToken cancellationToken) =>
+		(await authorization.AuthorizeAsync(User, classId, new EditClassRequirement())).Succeeded
+		|| (User.IsInRole(Roles.Staff) && await absence.IsCoveringClassAsync(
+			User.GetKeycloakSubject(), classId, date, cancellationToken));
 }

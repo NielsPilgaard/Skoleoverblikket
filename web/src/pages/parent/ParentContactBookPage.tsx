@@ -314,7 +314,7 @@ export default function ParentContactBookPage() {
   const selectedThread = threads.find((t) => t.id === selectedThreadId)
 
   return (
-    <div className="flex h-full min-h-0 overflow-hidden" style={{ height: 'calc(100vh - 4rem)' }}>
+    <div className="flex h-full min-h-0 overflow-hidden">
       {/* Sidebar — hidden on mobile when message panel is open */}
       <div
         className={`w-full lg:w-80 shrink-0 border-r border-gray-200 bg-white flex flex-col ${showMobileMessages ? 'hidden lg:flex' : 'flex'}`}
