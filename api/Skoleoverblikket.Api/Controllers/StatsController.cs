@@ -256,7 +256,7 @@ public sealed class StatsController(
 		// Fremmøde is part of the parent module (fraværsregistrering), so only nag when it is active.
 		var pendingAttendance = unreadMessages is null
 			? null
-			: await absence.GetMyPendingAsync(User.GetKeycloakSubject(), DateTimeOffset.UtcNow, cancellationToken);
+			: await absence.GetMyPendingAsync(User.GetKeycloakSubject(), cancellationToken);
 
 		var upcomingSubstitutions = await substitutes.GetMySubstitutionsAsync(
 			User.GetKeycloakSubject(), today, today.AddDays(7), cancellationToken);
