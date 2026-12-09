@@ -94,6 +94,42 @@ public sealed class ClassPermissionService(AppDbContext db, ITenantContext tenan
 		return (GrantPermissionResult.Granted, new ClassPermissionDto(permission.StaffId, lookup.StaffName, permission.GrantedAt));
 	}
 
+	/// <summary>
+	/// Class ids the staff member may work with (register fravær, find and open elever): every class for
+	/// admins, otherwise the same rule as <c>EditClassRequirement</c> — classes without permission rows are
+	/// open, the rest need a row. Null means "all classes".
+	/// </summary>
+	public async Task<IReadOnlyCollection<Guid>?> GetEditableClassIdsAsync(
+		string? subject, bool isAdminRole, CancellationToken cancellationToken)
+	{
+		if (isAdminRole)
+		{
+			return null;
+		}
+
+		var staff = await db.Staff
+			.AsNoTracking()
+			.Where(s => s.KeycloakSubject == subject)
+			.Select(s => new { s.Id, s.IsAdmin })
+			.FirstOrDefaultAsync(cancellationToken);
+
+		if (staff is null)
+		{
+			return [];
+		}
+
+		if (staff.IsAdmin)
+		{
+			return null;
+		}
+
+		return await db.Classes
+			.Where(c => !db.ClassPermissions.Any(p => p.ClassId == c.Id)
+					 || db.ClassPermissions.Any(p => p.ClassId == c.Id && p.StaffId == staff.Id))
+			.Select(c => c.Id)
+			.ToListAsync(cancellationToken);
+	}
+
 	/// <summary>False when the staff member has no permission row for the class.</summary>
 	public async Task<bool> RevokeAsync(Guid classId, Guid staffId, CancellationToken cancellationToken)
 	{

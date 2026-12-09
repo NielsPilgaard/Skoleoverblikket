@@ -257,42 +257,6 @@ public sealed class AbsenceService(
 
 	// ── Staff register views ─────────────────────────────────────────────────────
 
-	/// <summary>
-	/// Class ids the staff member may register fravær for: every class for admins, otherwise the
-	/// same rule as <c>EditClassRequirement</c> — classes without permission rows are open, the rest
-	/// need a row. Null means "all classes".
-	/// </summary>
-	public async Task<IReadOnlyCollection<Guid>?> GetEditableClassIdsAsync(
-		string? subject, bool isAdminRole, CancellationToken cancellationToken)
-	{
-		if (isAdminRole)
-		{
-			return null;
-		}
-
-		var staff = await db.Staff
-			.AsNoTracking()
-			.Where(s => s.KeycloakSubject == subject)
-			.Select(s => new { s.Id, s.IsAdmin })
-			.FirstOrDefaultAsync(cancellationToken);
-
-		if (staff is null)
-		{
-			return [];
-		}
-
-		if (staff.IsAdmin)
-		{
-			return null;
-		}
-
-		return await db.Classes
-			.Where(c => !db.ClassPermissions.Any(p => p.ClassId == c.Id)
-					 || db.ClassPermissions.Any(p => p.ClassId == c.Id && p.StaffId == staff.Id))
-			.Select(c => c.Id)
-			.ToListAsync(cancellationToken);
-	}
-
 	public async Task<List<AbsenceRecordDto>> ListAsync(
 		Guid? classId, DateOnly? from, DateOnly? to, AbsenceCategory? category,
 		IReadOnlyCollection<Guid>? allowedClassIds, CancellationToken cancellationToken)

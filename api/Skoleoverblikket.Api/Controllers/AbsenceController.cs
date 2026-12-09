@@ -17,6 +17,7 @@ namespace Skoleoverblikket.Api.Controllers;
 public sealed class AbsenceController(
 	AbsenceService absence,
 	AbsenceStatsService absenceStats,
+	ClassPermissionService classPermissions,
 	IAuthorizationService authorization) : ControllerBase
 {
 	public record ChangeAbsenceCategoryRequest(AbsenceCategory Category);
@@ -64,7 +65,7 @@ public sealed class AbsenceController(
 		[FromQuery] Guid? classId, [FromQuery] DateOnly? from, [FromQuery] DateOnly? to, [FromQuery] AbsenceCategory? category,
 		CancellationToken cancellationToken)
 	{
-		var allowed = await absence.GetEditableClassIdsAsync(User.GetKeycloakSubject(), User.IsInRole(Roles.Admin), cancellationToken);
+		var allowed = await classPermissions.GetEditableClassIdsAsync(User.GetKeycloakSubject(), User.IsInRole(Roles.Admin), cancellationToken);
 		return await absence.ListAsync(classId, from, to, category, allowed, cancellationToken);
 	}
 
@@ -121,7 +122,7 @@ public sealed class AbsenceController(
 			return Problem("Ugyldigt kvartal", statusCode: 400);
 		}
 
-		var allowed = await absence.GetEditableClassIdsAsync(User.GetKeycloakSubject(), User.IsInRole(Roles.Admin), cancellationToken);
+		var allowed = await classPermissions.GetEditableClassIdsAsync(User.GetKeycloakSubject(), User.IsInRole(Roles.Admin), cancellationToken);
 		return await absenceStats.GetQuarterStatsAsync(year, quarter, classId, allowed, cancellationToken);
 	}
 
