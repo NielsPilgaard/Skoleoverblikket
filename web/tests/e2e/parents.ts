@@ -51,6 +51,7 @@ export async function parentInvitationToken(page: Page, email: string, since: nu
 export type ParentLogin = {
   parentId: string
   classId: string
+  studentId: string
   parentName: string
   studentName: string
   context: BrowserContext
@@ -122,6 +123,7 @@ export async function createParentLogin(
   return {
     parentId: parent.id,
     classId,
+    studentId: student.id,
     parentName,
     studentName,
     context,

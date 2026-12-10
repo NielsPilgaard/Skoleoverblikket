@@ -26,7 +26,10 @@ function getMondayOfWeek(date: Date): Date {
 }
 
 function toIso(date: Date): string {
-  return date.toISOString().slice(0, 10)
+  // Local date, not toISOString: in Danish time local midnight is the day before in UTC.
+  const mm = String(date.getMonth() + 1).padStart(2, '0')
+  const dd = String(date.getDate()).padStart(2, '0')
+  return `${date.getFullYear()}-${mm}-${dd}`
 }
 
 function parseDate(iso: string): Date {
@@ -142,6 +145,7 @@ function WeekPicker({
               type="checkbox"
               checked={selected.has(w)}
               onChange={() => toggle(w)}
+              data-testid={`vacation-week-${w}`}
               className="accent-brand-600"
             />
             <span className="text-sm text-gray-700">{weekLabel(w)}</span>
@@ -278,11 +282,17 @@ function ChildCard({ window_, entry }: { window_: WindowDto; entry: MyEntryDto }
       JSON.stringify([...(entry.selectedDates ?? [])].sort()) || note !== (entry.note ?? '')
 
   return (
-    <div className="bg-white border border-gray-200 rounded-xl p-5">
+    <div
+      className="bg-white border border-gray-200 rounded-xl p-5"
+      data-testid={`vacation-child-${entry.studentId}`}
+    >
       <div className="flex items-center justify-between mb-4">
         <h3 className="font-semibold text-gray-900">{entry.studentName}</h3>
         {saved && !isDirty && (
-          <span className="text-xs text-green-700 bg-green-50 border border-green-200 px-2 py-0.5 rounded-sm">
+          <span
+            className="text-xs text-green-700 bg-green-50 border border-green-200 px-2 py-0.5 rounded-sm"
+            data-testid="vacation-entry-saved"
+          >
             Gemt
           </span>
         )}
@@ -307,12 +317,15 @@ function ChildCard({ window_, entry }: { window_: WindowDto; entry: MyEntryDto }
         </div>
 
         {upsertMutation.isError && (
-          <p className="text-sm text-red-600">Der opstod en fejl. Prøv igen.</p>
+          <p className="text-sm text-red-600" data-testid="vacation-entry-error">
+            Der opstod en fejl. Prøv igen.
+          </p>
         )}
 
         <button
           type="submit"
           disabled={upsertMutation.isPending || (!isDirty && saved)}
+          data-testid="vacation-entry-save"
           className="px-4 py-2 bg-brand-600 text-white text-sm font-medium rounded-lg hover:bg-brand-700 transition-colors disabled:opacity-50"
         >
           {upsertMutation.isPending ? 'Gemmer…' : 'Gem tilmelding'}
@@ -331,7 +344,7 @@ function WindowSection({ window_ }: { window_: WindowDto }) {
   })
 
   return (
-    <div className="mb-10">
+    <div className="mb-10" data-testid={`vacation-open-window-${window_.id}`}>
       <div className="mb-4">
         <h2 className="font-display text-lg font-semibold text-gray-900">{window_.title}</h2>
         <p className="text-sm text-gray-500 mt-0.5">
