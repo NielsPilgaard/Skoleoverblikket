@@ -47,6 +47,7 @@ const CalendarPage = lazy(() => import('./pages/CalendarPage'))
 const WeekPlanPage = lazy(() => import('./pages/WeekPlanPage'))
 const SfoPage = lazy(() => import('./pages/SfoPage'))
 const StudentsPage = lazy(() => import('./pages/StudentsPage'))
+const StudentPage = lazy(() => import('./pages/StudentPage'))
 const ParentsPage = lazy(() => import('./pages/ParentsPage'))
 const BoardMembersPage = lazy(() => import('./pages/BoardMembersPage'))
 const YearRollPage = lazy(() => import('./pages/ClassRolloverPage'))
@@ -152,6 +153,15 @@ function BoardRoute({ children }: { children: ReactElement }) {
   const { isBoard } = useAuth()
   // Route through HomeRedirect — see ParentRoute.
   if (!isBoard) return <Navigate to="/" replace />
+  return <>{children}</>
+}
+
+/** Staff and admins (anyone acting as staff); parents and board members land elsewhere. */
+function SchoolStaffRoute({ children }: { children: ReactElement }) {
+  const { isParent, isBoard, actingAs } = useAuth()
+  if (isParent || isBoard || actingAs !== 'staff') {
+    return <Navigate to="/" replace />
+  }
   return <>{children}</>
 }
 
@@ -335,6 +345,14 @@ export default function App() {
                       <AdminRoute>
                         <StudentsPage />
                       </AdminRoute>
+                    }
+                  />
+                  <Route
+                    path="elever/:studentId"
+                    element={
+                      <SchoolStaffRoute>
+                        <StudentPage />
+                      </SchoolStaffRoute>
                     }
                   />
                   <Route

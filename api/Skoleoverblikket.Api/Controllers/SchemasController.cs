@@ -36,7 +36,8 @@ public sealed class SchemasController(AppDbContext db, ITenantContext tenant, Co
 	public record SchemaDetailDto(
 		SchemaDto Schema,
 		IReadOnlyList<SlotDto> Slots,
-		IReadOnlyList<ConflictInfo> Conflicts);
+		IReadOnlyList<ConflictInfo> Conflicts,
+		bool CanEdit);
 
 	public record SlotsAndConflictsDto(IReadOnlyList<SlotDto> Slots, IReadOnlyList<ConflictInfo> Conflicts);
 
@@ -55,7 +56,7 @@ public sealed class SchemasController(AppDbContext db, ITenantContext tenant, Co
 		Guid? AideId);
 
 	[HttpGet]
-	[Authorize(Roles = $"{Roles.Admin},{Roles.Parent},{Roles.Board}")]
+	[Authorize(Roles = $"{Roles.Admin},{Roles.Staff},{Roles.Parent},{Roles.Board}")]
 	public async Task<ActionResult<List<SchemaDto>>> GetAll(Guid classId, CancellationToken cancellationToken)
 	{
 		if (User.IsInRole(Roles.Board))
@@ -84,7 +85,7 @@ public sealed class SchemasController(AppDbContext db, ITenantContext tenant, Co
 	}
 
 	[HttpGet("{schemaId:guid}")]
-	[Authorize(Roles = $"{Roles.Admin},{Roles.Parent},{Roles.Board}")]
+	[Authorize(Roles = $"{Roles.Admin},{Roles.Staff},{Roles.Parent},{Roles.Board}")]
 	public async Task<ActionResult<SchemaDetailDto>> GetById(Guid classId, Guid schemaId, CancellationToken cancellationToken)
 	{
 		if (User.IsInRole(Roles.Board))
@@ -110,11 +111,14 @@ public sealed class SchemasController(AppDbContext db, ITenantContext tenant, Co
 
 		var slots = await GetSlotDtos(schemaId, cancellationToken);
 		var conflictList = await conflicts.DetectAsync(schemaId, cancellationToken);
+		// Staff read every class's schema, so the builder needs to know when to show it read-only.
+		var canEdit = (await authz.AuthorizeAsync(User, classId, Policies.EditClass)).Succeeded;
 
 		return Ok(new SchemaDetailDto(
 					  new SchemaDto(schema.Id, schema.ClassId, schema.Name, schema.StartDate, schema.EndDate),
 					  slots,
-					  conflictList));
+					  conflictList,
+					  canEdit));
 	}
 
 	[HttpPost]
@@ -397,7 +401,7 @@ public sealed class SchemasController(AppDbContext db, ITenantContext tenant, Co
 	}
 
 	[HttpGet("{schemaId:guid}/slots")]
-	[Authorize(Roles = $"{Roles.Admin},{Roles.Parent},{Roles.Board}")]
+	[Authorize(Roles = $"{Roles.Admin},{Roles.Staff},{Roles.Parent},{Roles.Board}")]
 	public async Task<ActionResult<List<SlotDto>>> GetSlots(Guid classId, Guid schemaId, CancellationToken cancellationToken)
 	{
 		if (User.IsInRole(Roles.Board))
@@ -520,7 +524,7 @@ public sealed class SchemasController(AppDbContext db, ITenantContext tenant, Co
 	}
 
 	[HttpGet("{schemaId:guid}/conflicts")]
-	[Authorize(Roles = $"{Roles.Admin},{Roles.Parent},{Roles.Board}")]
+	[Authorize(Roles = $"{Roles.Admin},{Roles.Staff},{Roles.Parent},{Roles.Board}")]
 	public async Task<ActionResult<List<ConflictInfo>>> GetConflicts(Guid classId, Guid schemaId, CancellationToken cancellationToken)
 	{
 		if (User.IsInRole(Roles.Board))

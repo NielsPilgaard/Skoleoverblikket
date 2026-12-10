@@ -23,6 +23,8 @@ Built features beyond the core schema planner, with the controllers and services
 - Stå mål med / compliance publishing (`ComplianceCoverageController`) — lets friskoler publish teaching goals and plans per course/grade to satisfy Friskoleloven §1a public-disclosure requirements
 - Stats dashboard (`StatsController`) — school-wide overview numbers (classes, staff, schema completeness) for the admin dashboard
 - Reports (`ReportsController`) — Excel export of teacher/staff hours, hours per course, the full schema and UVM timetal comparisons
+- Phone navigation and search (`web/src/components/nav/`, `SearchController`, `SearchService`) — bottom bar with four tabs per role and Mere; Mere's search finds pages, and for staff and admins klasser, medarbejdere (admins), lokaler and elever
+- Elev contact card (`StudentsController.GetById`, `StudentService`) — `/elever/:id`: class, SFO and the parents' phone, email and address for admins and the elev's teachers; an `AdresseBeskyttet` parent's details are shown to nobody
 - CSV import (`ImportsController`) — bulk import of parents/students onto existing classes, admin-only, with per-row warnings
 - Demo requests (`DemoRequestController`) — public "book a demo" form on the marketing site, emailed to sales
 - School data export (`SchoolExportController`, `SchoolExportService`) — admin downloads one ZIP with a CSV per table plus every uploaded file (GDPR art. 20 portability), still available after the subscription is canceled

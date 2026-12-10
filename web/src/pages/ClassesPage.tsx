@@ -903,14 +903,17 @@ export default function ClassesPage() {
   useEffect(() => {
     const action = searchParams.get('action')
     const classId = searchParams.get('classId')
-    if (action === 'new-schema' && classId && classes) {
-      const match = classes.find((c) => c.id === classId)
-      if (match) {
-        setExpandedClass(classId)
-        setNewSchemaForClass(classId)
-        setSearchParams({}, { replace: true })
-      }
-    }
+    if (!classId || !classes.some((c) => c.id === classId)) return
+    // ?classId= alone (from search) opens that class's panel; with action=new-schema also the create form.
+    setExpandedClass(classId)
+    localStorage.setItem('classes-expanded', classId)
+    if (action === 'new-schema') setNewSchemaForClass(classId)
+    setSearchParams({}, { replace: true })
+    requestAnimationFrame(() =>
+      document
+        .querySelector(`[data-testid="class-row-${classId}"]`)
+        ?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+    )
   }, [searchParams, classes, setSearchParams])
 
   const deleteMutation = useMutation({

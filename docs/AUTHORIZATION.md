@@ -199,6 +199,8 @@ A bare `[Authorize]` admits any login: parents, board members and logins with no
 | `GET /api/v1/staff-absences`, `GET {id}`, `PUT {id}/substitute` | `[Authorize(Roles = "admin")]` | Whole-school action, no ClassPermission check |
 | `GET /api/v1/staff/available`, `GET /api/v1/substitutions/mine` | `[Authorize(Roles = "staff")]` | |
 | `ContactThreadsController`, `ContactDirectoryController`, `MessagesController`, `ClassChatController` | `[Authorize(Roles = "staff,parent")]` | Board members don't use these |
+| `GET /api/v1/search` | `[Authorize(Roles = "admin,staff")]` | Phone search in Mere. Admins: klasser, medarbejdere, lokaler, elever. Staff: klasser, lokaler, and elever in classes they pass `EditClass` for (`ClassPermissionService.GetEditableClassIdsAsync`) |
+| `GET /api/v1/students/{id}` | `[Authorize(Roles = "admin,staff")]` | Elev contact card. Staff: 404 outside their `EditClass` classes. Nobody, admins included, gets phone, email or address of an `AdresseBeskyttet` parent. The rest of `StudentsController` is admin-only |
 | `PUT /api/v1/week-plans/{id}/slots/{slotId}/substitute` | `EditClass` on the week plan's class | |
 | `GET /api/v1/external-links` | `[Authorize]` | Links for the acting role: staff and board by audience, parents also by their children's classes (`ExternalLinkService`). No role → empty list |
 | `GET /api/v1/external-links/all`, `POST/PUT/DELETE`, `PUT order` | `[Authorize(Roles = "admin")]` | Basis, not module-gated |

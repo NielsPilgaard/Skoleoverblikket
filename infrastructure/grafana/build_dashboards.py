@@ -647,8 +647,10 @@ V += [
 y += 8
 
 V.append(row("Journal", y)); y += 1
+# sshd logs internet scanners' broken handshakes at err priority (hundreds a day). Not actionable: drop them.
+SSH_SCAN_NOISE = '!~ "^error: (kex_|maximum authentication attempts exceeded|Protocol major versions differ)"'
 V += [
-    ts("Journal lines by level", [loki(f"sum by (level) (count_over_time({jsel()} [$__interval]))", legend="{{level}}")],
+    ts("Journal lines by level", [loki(f"sum by (level) (count_over_time({jsel()} {SSH_SCAN_NOISE} [$__interval]))", legend="{{level}}")],
        0, y, w=12, h=8, draw="bars", stack=True,
        overrides=[{"matcher": {"id": "byName", "options": k}, "properties": [{"id": "color", "value": {"mode": "fixed", "fixedColor": v}}]}
                   for k, v in {"error": "red", "crit": "dark-red", "warning": "orange", "notice": "blue", "info": "green"}.items()]),
@@ -659,8 +661,9 @@ V += [
 ]
 y += 8
 V += [
-    logs_panel("Host errors", jsel('level=~"emerg|alert|crit|err|error"'), 0, y, w=12, h=10,
-               desc="Journal lines with priority err or worse: OOM kills, failed units, disk errors."),
+    logs_panel("Host errors", jsel('level=~"emerg|alert|crit|err|error"') + " " + SSH_SCAN_NOISE, 0, y, w=12, h=10,
+               desc="Journal lines with priority err or worse: OOM kills, failed units, disk errors. "
+                    "sshd handshake errors from internet scanners are filtered out."),
     logs_panel("SSH logins and failures", jsel('unit="ssh.service"') + ' |~ "Accepted|Failed|Invalid user"', 12, y, w=12, h=10,
                desc="Every 'Accepted publickey' should be you. Failed attempts from the internet are normal noise; "
                     "ufw rate-limits them and password login is off."),
