@@ -5,6 +5,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   getApiV1StudentsOptions,
   getApiV1StudentsQueryKey,
+  getApiV1StudentsByIdQueryKey,
   postApiV1StudentsMutation,
   putApiV1StudentsByIdMutation,
   deleteApiV1StudentsByIdMutation,
@@ -38,8 +39,9 @@ function StudentModal({ initial, classes, onClose }: StudentModalProps) {
   })
   const updateMutation = useMutation({
     ...putApiV1StudentsByIdMutation(),
-    onSuccess: () => {
+    onSuccess: (_data, { path }) => {
       qc.invalidateQueries({ queryKey: getApiV1StudentsQueryKey() })
+      qc.invalidateQueries({ queryKey: getApiV1StudentsByIdQueryKey({ path }) })
       onClose()
     },
   })
@@ -129,7 +131,10 @@ export default function StudentsPage() {
 
   const deleteMutation = useMutation({
     mutationFn: deleteApiV1StudentsByIdMutation().mutationFn,
-    onSuccess: () => qc.invalidateQueries({ queryKey: getApiV1StudentsQueryKey() }),
+    onSuccess: (_, { path }) => {
+      qc.removeQueries({ queryKey: getApiV1StudentsByIdQueryKey({ path }) })
+      return qc.invalidateQueries({ queryKey: getApiV1StudentsQueryKey() })
+    },
   })
 
   return (
@@ -238,7 +243,16 @@ export default function StudentsPage() {
             },
           ],
           actions: [
-            ...(hasParentModule ? [{ label: 'Rediger', onClick: () => setEditingStudent(s) }] : []),
+            { label: 'Kontaktkort', href: `/elever/${s.id}`, testId: 'student-open' },
+            ...(hasParentModule
+              ? [
+                  {
+                    label: 'Rediger',
+                    variant: 'secondary' as const,
+                    onClick: () => setEditingStudent(s),
+                  },
+                ]
+              : []),
             {
               label: 'Slet',
               variant: 'danger' as const,

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { api } from './parents'
 
 // Phones navigate with a bottom bar: four tabs for the role and Mere, a sheet with every other
 // page and a page search. The seeded admin is a superadmin, so "Vis som" shows the other roles.
@@ -66,7 +67,7 @@ test('admin: tabs, Mere with search and recent pages, Escape returns focus', asy
 
   await more.click()
   await sheet.getByTestId('more-search').fill('xyzzy')
-  await expect(sheet.getByTestId('more-search-empty')).toHaveText('Ingen sider matcher')
+  await expect(sheet.getByTestId('more-search-empty')).toHaveText('Intet matcher')
   await page.keyboard.press('Escape')
   await expect(sheet).toBeHidden()
   await expect(more).toBeFocused()
@@ -86,6 +87,41 @@ test('admin: tabs, Mere with search and recent pages, Escape returns focus', asy
   await page.goBack()
   await expect(page).toHaveURL(/\/kalender$/)
   await expect(sheet).toBeHidden()
+})
+
+test('admin: search finds staff and an elev, and opens the elev contact card', async ({ page }) => {
+  await page.goto('/dashboard')
+  await expect(page.getByTestId('bottom-bar')).toBeVisible({ timeout: 15_000 })
+  await page.getByTestId('view-mode-toolbar-collapse').click()
+  const stamp = Date.now()
+  const className = `Søg ${stamp}`
+  const studentName = `Søgbar Elev ${stamp}`
+  const klass = await api<{ id: string }>(page, 'POST', '/classes', { name: className, gradeLevel: 3 })
+  const student = await api<{ id: string }>(page, 'POST', '/students', {
+    name: studentName,
+    classId: klass.id,
+    isEnrolledInSfo: true,
+  })
+  try {
+    const more = page.getByTestId('bottom-bar-more')
+    const sheet = page.getByTestId('more-sheet')
+    await more.click()
+    await sheet.getByTestId('more-search').fill('debug admin')
+    await expect(sheet.getByTestId('more-record-staff').first()).toContainText('Medarbejder')
+
+    await sheet.getByTestId('more-search').fill(studentName)
+    const hit = sheet.getByTestId('more-record-student')
+    await expect(hit).toContainText(className)
+    await hit.click()
+    await expect(page).toHaveURL(new RegExp(`/elever/${student.id}$`))
+    await expect(sheet).toBeHidden()
+    await expect(page.getByTestId('student-name')).toHaveText(studentName)
+    await expect(page.getByTestId('student-class')).toHaveText(className)
+    await expectNoSidewaysScroll(page)
+  } finally {
+    await api(page, 'DELETE', `/students/${student.id}`)
+    await api(page, 'DELETE', `/classes/${klass.id}`)
+  }
 })
 
 test('staff: their own four tabs', async ({ page }) => {

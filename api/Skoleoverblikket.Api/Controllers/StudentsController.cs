@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Skoleoverblikket.Api.Auth;
 using Skoleoverblikket.Api.Data;
 using Skoleoverblikket.Api.Models;
+using Skoleoverblikket.Api.Services;
 using Skoleoverblikket.Api.Storage;
 using Skoleoverblikket.Api.Tenancy;
 using System.ComponentModel.DataAnnotations;
@@ -12,9 +13,9 @@ namespace Skoleoverblikket.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/students")]
-[Authorize(Roles = Roles.Admin)]
 [RequiresModule(SubscriptionModule.ParentModule)]
-public sealed class StudentsController(AppDbContext db, ITenantContext tenant, IObjectStorage storage) : ControllerBase
+// Roles are set per action: everything is admin-only except the elev contact card, which staff may open.
+public sealed class StudentsController(AppDbContext db, ITenantContext tenant, IObjectStorage storage, StudentService students) : ControllerBase
 {
 	public record StudentDto(Guid Id, string Name, Guid ClassId, string ClassName, bool IsEnrolledInSfo, DateTimeOffset CreatedAt);
 	public record UpsertStudentRequest(
@@ -23,6 +24,7 @@ public sealed class StudentsController(AppDbContext db, ITenantContext tenant, I
 		bool IsEnrolledInSfo);
 
 	[HttpGet]
+	[Authorize(Roles = Roles.Admin)]
 	public async Task<ActionResult<List<StudentDto>>> GetAll([FromQuery] Guid? classId, CancellationToken cancellationToken)
 	{
 		var query = db.Students.AsNoTracking().Include(s => s.Class).AsQueryable();
@@ -41,7 +43,20 @@ public sealed class StudentsController(AppDbContext db, ITenantContext tenant, I
 		return Ok(students);
 	}
 
+	/// <summary>
+	/// The elev contact card. Staff only get elever in classes they may work with (the fravær rule);
+	/// any other elev is 404, as is an id from another school.
+	/// </summary>
+	[HttpGet("{id:guid}")]
+	[Authorize(Roles = $"{Roles.Admin},{Roles.Staff}")]
+	public async Task<ActionResult<StudentDetailDto>> GetById(Guid id, CancellationToken cancellationToken)
+	{
+		var student = await students.GetStudentAsync(id, User.GetKeycloakSubject(), User.IsInRole(Roles.Admin), cancellationToken);
+		return student is null ? NotFound() : Ok(student);
+	}
+
 	[HttpPost]
+	[Authorize(Roles = Roles.Admin)]
 	public async Task<ActionResult<StudentDto>> Create([FromBody] UpsertStudentRequest req, CancellationToken cancellationToken)
 	{
 		var classExists = await db.Classes.AnyAsync(c => c.Id == req.ClassId, cancellationToken);
@@ -67,6 +82,7 @@ public sealed class StudentsController(AppDbContext db, ITenantContext tenant, I
 	}
 
 	[HttpPut("{id:guid}")]
+	[Authorize(Roles = Roles.Admin)]
 	public async Task<ActionResult<StudentDto>> Update(Guid id, [FromBody] UpsertStudentRequest req, CancellationToken cancellationToken)
 	{
 		var student = await db.Students.Include(s => s.Class).FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
@@ -91,6 +107,7 @@ public sealed class StudentsController(AppDbContext db, ITenantContext tenant, I
 	}
 
 	[HttpDelete("{id:guid}")]
+	[Authorize(Roles = Roles.Admin)]
 	public async Task<ActionResult> Delete(Guid id, CancellationToken cancellationToken)
 	{
 		var student = await db.Students.FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
@@ -108,6 +125,7 @@ public sealed class StudentsController(AppDbContext db, ITenantContext tenant, I
 	public record AvatarPresignResponse(string UploadUrl, string ObjectKey);
 
 	[HttpPost("{id:guid}/avatar/presign")]
+	[Authorize(Roles = Roles.Admin)]
 	public async Task<ActionResult<AvatarPresignResponse>> PresignAvatar(
 		Guid id, [FromBody] AvatarPresignRequest req, CancellationToken cancellationToken)
 	{
@@ -142,6 +160,7 @@ public sealed class StudentsController(AppDbContext db, ITenantContext tenant, I
 	public record AvatarConfirmRequest(string ObjectKey);
 
 	[HttpPost("{id:guid}/avatar/confirm")]
+	[Authorize(Roles = Roles.Admin)]
 	public async Task<IActionResult> ConfirmAvatar(
 		Guid id, [FromBody] AvatarConfirmRequest req, CancellationToken cancellationToken)
 	{

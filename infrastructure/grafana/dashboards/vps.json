@@ -1061,7 +1061,7 @@
             "uid": "grafanacloud-logs"
           },
           "refId": "A",
-          "expr": "sum by (level) (count_over_time({job=\"integrations/node_exporter\", service=~\"$service\", instance=~\"$instance\"} [$__interval]))",
+          "expr": "sum by (level) (count_over_time({job=\"integrations/node_exporter\", service=~\"$service\", instance=~\"$instance\"} !~ \"^error: (kex_|maximum authentication attempts exceeded|Protocol major versions differ)\" [$__interval]))",
           "legendFormat": "{{level}}",
           "queryType": "range"
         }
@@ -1219,7 +1219,7 @@
       "type": "logs",
       "id": 15,
       "title": "Host errors",
-      "description": "Journal lines with priority err or worse: OOM kills, failed units, disk errors.",
+      "description": "Journal lines with priority err or worse: OOM kills, failed units, disk errors. sshd handshake errors from internet scanners are filtered out.",
       "gridPos": {
         "h": 10,
         "w": 12,
@@ -1237,7 +1237,7 @@
             "uid": "grafanacloud-logs"
           },
           "refId": "A",
-          "expr": "{job=\"integrations/node_exporter\", service=~\"$service\", instance=~\"$instance\", level=~\"emerg|alert|crit|err|error\"}",
+          "expr": "{job=\"integrations/node_exporter\", service=~\"$service\", instance=~\"$instance\", level=~\"emerg|alert|crit|err|error\"} !~ \"^error: (kex_|maximum authentication attempts exceeded|Protocol major versions differ)\"",
           "legendFormat": "",
           "queryType": "range"
         }
