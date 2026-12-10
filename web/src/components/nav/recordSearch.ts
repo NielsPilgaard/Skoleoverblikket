@@ -14,11 +14,11 @@ export const searchKindLabel: Record<SearchHitKind, string> = {
   Student: 'Elev',
 }
 
-/** The page a record hit opens. A class without a schema opens the class list. */
+/** The page a record hit opens. A class opens its panel on Klasser (schemaer, ugeplan, fravær). */
 export function searchHitPath(hit: SearchHitDto): string {
   switch (hit.kind) {
     case 'Class':
-      return hit.schemaId ? `/klasser/${hit.id}/skema/${hit.schemaId}` : '/klasser'
+      return `/klasser?classId=${hit.id}`
     case 'Staff':
       return `/medarbejdere/${hit.id}/skema`
     case 'Room':
