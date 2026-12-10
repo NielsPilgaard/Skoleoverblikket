@@ -78,6 +78,7 @@ function StatusDot({ subject }: { subject: SubjectCoverageDto }) {
   return (
     <span
       className={`inline-block w-3 h-3 rounded-full ${colors[status] ?? 'bg-gray-200'}`}
+      data-testid={`coverage-subject-${subject.category}`}
       title={`${statusLabels[status] ?? status}${hoursSuffix}`}
     />
   )
@@ -152,7 +153,11 @@ function CoverageTable({ data }: { data: CoverageResponseDto | undefined }) {
             )
             const unexpected = cls.unexpectedGradeCategories ?? []
             return (
-              <tr key={cls.classId} className="hover:bg-gray-50">
+              <tr
+                key={cls.classId}
+                className="hover:bg-gray-50"
+                data-testid={`coverage-row-${cls.classId}`}
+              >
                 <td className="sticky left-0 bg-white px-4 py-2.5 font-medium text-gray-900 border-b border-gray-100 whitespace-nowrap">
                   <div>{cls.className}</div>
                   {unexpected.length > 0 && (

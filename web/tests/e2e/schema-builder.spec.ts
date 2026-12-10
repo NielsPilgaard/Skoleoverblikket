@@ -1,32 +1,10 @@
 import { test, expect, type Page } from '@playwright/test'
 import { api } from './parents'
+import { createClassWithSchema, createTeacher, END, START } from './schemas'
 
 // The schema builder is what schools buy the product for: Hanne adds lektioner, sees conflicts
 // across klasser and fixes them. Every lærer, klasse and lokale here is new, so the conflicts the
 // test checks can't involve data from other tests or earlier runs.
-
-const START = '08:00'
-const END = '08:45'
-
-/** A klasse with an active schema (last year to next year) and one time slot. */
-async function createClassWithSchema(admin: Page, name: string) {
-  const klass = await api<{ id: string }>(admin, 'POST', '/classes', { name, gradeLevel: 5 })
-  const schema = await api<{ id: string }>(admin, 'POST', `/classes/${klass.id}/schemas`, { name: 'Skema' })
-  const year = new Date().getFullYear()
-  await api(admin, 'PUT', `/classes/${klass.id}/schemas/${schema.id}/daterange`, {
-    startDate: `${year - 1}-01-01`,
-    endDate: `${year + 1}-12-31`,
-  })
-  const [timeSlot] = await api<{ id: string }[]>(admin, 'PUT', `/classes/${klass.id}/schemas/${schema.id}/time-slots`, [
-    { sortOrder: 1, startTime: START, endTime: END, label: '1.' },
-  ])
-  return { classId: klass.id, schemaId: schema.id, timeSlotId: timeSlot.id, url: `/klasser/${klass.id}/skema/${schema.id}` }
-}
-
-async function createTeacher(admin: Page, name: string) {
-  const email = `${name.toLowerCase().replace(/\W+/g, '-')}@testskole.dk`
-  return (await api<{ id: string }>(admin, 'POST', '/staff', { name, email, role: 'Teacher' })).id
-}
 
 /** Opens the cell, fills the panel and saves. Leaves the lokale alone when `roomId` is undefined. */
 async function saveLesson(page: Page, weekday: string, lesson: { courseId?: string; teacherId?: string; roomId?: string }) {
