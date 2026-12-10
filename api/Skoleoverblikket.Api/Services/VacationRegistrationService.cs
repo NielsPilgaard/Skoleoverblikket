@@ -88,6 +88,152 @@ public sealed class VacationRegistrationService(AppDbContext db, ITenantContext 
 		return true;
 	}
 
+	/// <summary>
+	/// The calling parent's children with their entry in the window, if any. NotYourChild when the login has no
+	/// parent profile, NotFound when the window doesn't exist.
+	/// </summary>
+	public async Task<(VacationEntryResult Result, IReadOnlyList<MyEntryDto> Entries)> GetMyEntriesAsync(
+		Guid windowId, string? parentSubject, CancellationToken cancellationToken)
+	{
+		if (parentSubject is null)
+		{
+			return (VacationEntryResult.NotYourChild, []);
+		}
+
+		var students = await db.Parents
+			.AsNoTracking()
+			.Where(p => p.KeycloakSubject == parentSubject)
+			.Select(p => p.Students.Select(s => new { s.Id, s.Name }).ToList())
+			.FirstOrDefaultAsync(cancellationToken);
+
+		if (students is null)
+		{
+			return (VacationEntryResult.NotYourChild, []);
+		}
+
+		if (!await db.VacationRegistrationWindows.AnyAsync(w => w.Id == windowId, cancellationToken))
+		{
+			return (VacationEntryResult.NotFound, []);
+		}
+
+		var studentIds = students.Select(s => s.Id).ToList();
+		var existingEntries = await db.VacationRegistrationEntries
+			.AsNoTracking()
+			.Where(e => e.WindowId == windowId && studentIds.Contains(e.StudentId))
+			.Select(e => new { e.StudentId, e.SelectedDates, e.Note, e.SubmittedAt })
+			.ToDictionaryAsync(e => e.StudentId, cancellationToken);
+
+		var result = students
+			.OrderBy(s => s.Name)
+			.Select(s =>
+			{
+				existingEntries.TryGetValue(s.Id, out var entry);
+				return new MyEntryDto(
+					s.Id,
+					s.Name,
+					entry is null || entry.SelectedDates == string.Empty
+						? []
+						: entry.SelectedDates.Split(',', StringSplitOptions.RemoveEmptyEntries),
+					entry?.Note,
+					entry?.SubmittedAt);
+			})
+			.ToList();
+
+		return (VacationEntryResult.Saved, result);
+	}
+
+	/// <summary>Creates or replaces the calling parent's entry for their child while the window is open.</summary>
+	public async Task<VacationEntryResult> UpsertEntryAsync(
+		Guid windowId, Guid studentId, UpsertEntryRequest req, string? parentSubject, CancellationToken cancellationToken)
+	{
+		var parentId = await GetOwningParentIdAsync(parentSubject, studentId, cancellationToken);
+		if (parentId is null)
+		{
+			return VacationEntryResult.NotYourChild;
+		}
+
+		var windowState = await GetWindowStateAsync(windowId, cancellationToken);
+		if (windowState != VacationEntryResult.Saved)
+		{
+			return windowState;
+		}
+
+		var entry = await db.VacationRegistrationEntries
+			.FirstOrDefaultAsync(e => e.WindowId == windowId && e.StudentId == studentId, cancellationToken);
+
+		var selectedDates = string.Join(',', req.SelectedDates);
+
+		if (entry is null)
+		{
+			db.VacationRegistrationEntries.Add(new VacationRegistrationEntry
+			{
+				TenantId = tenant.TenantId,
+				WindowId = windowId,
+				StudentId = studentId,
+				SubmittedByParentId = parentId.Value,
+				SelectedDates = selectedDates,
+				Note = req.Note,
+			});
+		}
+		else
+		{
+			entry.SelectedDates = selectedDates;
+			entry.Note = req.Note;
+			entry.UpdatedAt = DateTimeOffset.UtcNow;
+		}
+
+		await db.SaveChangesAsync(cancellationToken);
+		return VacationEntryResult.Saved;
+	}
+
+	/// <summary>Removes the calling parent's entry for their child while the window is open.</summary>
+	public async Task<VacationEntryResult> DeleteEntryAsync(
+		Guid windowId, Guid studentId, string? parentSubject, CancellationToken cancellationToken)
+	{
+		if (await GetOwningParentIdAsync(parentSubject, studentId, cancellationToken) is null)
+		{
+			return VacationEntryResult.NotYourChild;
+		}
+
+		var windowState = await GetWindowStateAsync(windowId, cancellationToken);
+		if (windowState != VacationEntryResult.Saved)
+		{
+			return windowState;
+		}
+
+		var deleted = await db.VacationRegistrationEntries
+			.Where(e => e.WindowId == windowId && e.StudentId == studentId)
+			.ExecuteDeleteAsync(cancellationToken);
+
+		return deleted == 0 ? VacationEntryResult.NotFound : VacationEntryResult.Saved;
+	}
+
+	/// <summary>The parent's id when the login is a parent of <paramref name="studentId"/>, otherwise null.</summary>
+	private async Task<Guid?> GetOwningParentIdAsync(string? parentSubject, Guid studentId, CancellationToken cancellationToken) =>
+		parentSubject is null ? null : await db.Parents
+			.Where(p => p.KeycloakSubject == parentSubject && p.Students.Any(s => s.Id == studentId))
+			.Select(p => (Guid?)p.Id)
+			.FirstOrDefaultAsync(cancellationToken);
+
+	/// <summary>Saved when the window takes entries today, NotFound or WindowClosed otherwise.</summary>
+	private async Task<VacationEntryResult> GetWindowStateAsync(Guid windowId, CancellationToken cancellationToken)
+	{
+		var today = DateOnly.FromDateTime(DateTime.UtcNow);
+		var window = await db.VacationRegistrationWindows
+			.Where(w => w.Id == windowId)
+			.Select(w => new { w.IsOpen, w.RegistrationDeadline })
+			.FirstOrDefaultAsync(cancellationToken);
+
+		if (window is null)
+		{
+			return VacationEntryResult.NotFound;
+		}
+
+		return window.IsOpen && window.RegistrationDeadline >= today
+			? VacationEntryResult.Saved
+			: VacationEntryResult.WindowClosed;
+	}
+
 	// One batch for the whole school: preferences, inserts and e-mail lookups are a handful of queries
 	// instead of several per parent. Not cancellable: the window is already saved as open, so a closed tab
 	// must not leave parents unnotified, and a retry would not notify them again.
@@ -105,4 +251,12 @@ public sealed class VacationRegistrationService(AppDbContext db, ITenantContext 
 				id, RecipientType.Parent, NotificationType.VacationRegistrationOpened, window.Id, body)),
 			CancellationToken.None);
 	}
+}
+
+public enum VacationEntryResult
+{
+	Saved,
+	NotYourChild,
+	NotFound,
+	WindowClosed,
 }
