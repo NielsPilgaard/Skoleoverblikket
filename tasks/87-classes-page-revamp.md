@@ -21,7 +21,7 @@ status: 'Ready'
 ## Today
 
 - `GET /api/v1/classes` returns `ClassDto(Id, Name, Description, GradeLevel, IsAccessibleToCurrentUser)`. `GradeLevel` is optional (0–10), so classes can be grouped by grade. Schemas load per class when its panel opens.
-- Staff see every class. `IsAccessibleToCurrentUser` marks those they may edit. Admins also create, edit and delete classes, and grant access on the Adgang tab.
+- Staff don't see every class today: `GetAll` drops classes with `ClassPermission` rows that don't include them, and both projections set `IsAccessibleToCurrentUser` to `true`. That contradicts docs/AUTHORIZATION.md ("Read all classes and their schemas") and search, which returns every class to staff. Phase 1 fixes the list (see below). Admins also create, edit and delete classes, and grant access on the Adgang tab.
 - Which class is open is kept in `localStorage` (`classes-expanded`). `?classId=` opens a class's panel (used by search in Mere, task 86). `?classId=&action=new-schema` also opens the create-schema form (from the dashboard).
 - No search, no grouping, no sign of which class has a running schema, how many elever it has or who teaches it, until you open it.
 
@@ -33,7 +33,7 @@ Directions to cover (each option may combine them):
 
 - **Grouped list**: sections by school stage (Indskoling 0–3, Mellemtrin 4–6, Udskoling 7–9/10, "Uden klassetrin") from `GradeLevel`, with a search or filter field at the top.
 - **Cards or grid**: one tile per class showing the running schema, its dates and how many elever, with direct buttons for Skema, Ugeplan and Fravær, so most visits need no panel at all.
-- **List + detail page**: a compact searchable list where a row opens the class page from task 88 (schemaer, ugeplan, fravær, adgang, elever), and nothing expands in place.
+- **List + detail page**: a compact searchable list where a row opens the class page from task 88 (schemaer, ugeplan, fravær, adgang, elever), and nothing expands in place. `/klasser/:id` doesn't exist yet, so if this is picked, Niels also decides with the pick: either 87 phase 1 waits for 88 phase 1, or rows open something that exists today (the running schema, or the old panel) until 88 ships. Record that choice next to the pick.
 - **Table**: sortable columns (navn, klassetrin, aktivt skema, elever, lærere), the same pattern as the person list from task 67 (`web/src/components/ui/list/`).
 
 Each option shows: the staff view (classes they can't edit are marked or set apart), the empty state, a search with no hits, and where "Opret klasse" and the per-class menu (Rediger, Slet) go. Point out what Hanne (admin, laptop) and Thomas (teacher, phone) each do in two taps or fewer.
@@ -44,6 +44,9 @@ Put the link here when it's published, then stop until Niels picks.
 
 ## Phase 1: build the pick
 
+Starts only once the pick above is recorded.
+
+- **Staff see every class**: `GET /api/v1/classes` returns every class to staff, with `IsAccessibleToCurrentUser` from `ClassPermissionService` (true for admins and for classes the user may edit under `EditClass`). This matches docs/AUTHORIZATION.md and search. Move the read into a class service per AGENTS.md, and add integration tests: staff with and without a permission row on a restricted class, admin, and tenant isolation.
 - Reuse the shared list parts (`DataTable`, `ListToolbar`, `useListControls`) where they fit, rather than a new list component.
 - Data the page lacks (running schema per class, elev count, teachers) comes from one list endpoint with a projection, not a request per class. Owned by a class service if one exists by then, else add the read to the controller's existing query, following the AGENTS.md rules for changed endpoints.
 - Keep `?classId=` (opens that class, or redirects to `/klasser/:id` once 88 ships) and `?classId=&action=new-schema` working.

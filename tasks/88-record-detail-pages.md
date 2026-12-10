@@ -38,7 +38,7 @@ Proposals ordered by likely use. Each prototype shows them, and Niels strikes, a
 **Klasse** (`/klasser/:id`)
 - I dag: the current and next lesson (fag, lærer, lokale) from the running schema.
 - Fremmøde i dag (`/fravaer/fremmoede/:classId`), Ugeplan (`/klasser/:id/ugeplan`), Skema (the running schema, read-only for those who can't edit).
-- Elever (list, each to the elev card) and Lærere (from the schema's lessons).
+- Elever (list, each to the elev card) and Lærere (from the schema's lessons). Admins see the full list. Staff see the list only in classes they may open elev cards for (`EditClass`, the same rule as `GET /api/v1/students/{id}` and search), so a class they can't edit shows no Elever section rather than links that 404.
 - Skriv til forældrene (Beskeder, with the parent module) and Klassechat.
 - Admin: Rediger, Adgang, Nyt skema, Udskriv. The other schemas (next school year, old ones) are listed further down.
 
@@ -64,6 +64,8 @@ Read the design topic of the artifacts guide. Publish one artifact (shared with 
 **Pick**: _not made yet_.
 
 ## Phase 1: build
+
+Starts only once the pick above is recorded.
 
 - **API**: one read endpoint per kind (`GET /api/v1/classes/{id}/overview`, `/staff/{id}/overview`, `/rooms/{id}/overview`, or names that match the existing controllers) returning the header facts and today's lessons in one projection. They live in the owning feature's service, or a new `ScheduleTodayService` if "now and next from the running schemas" is shared by all three. Use Danish local time for "now" (see task 79 on UTC vs Danish today). Role attributes on each endpoint. Integration tests per role plus tenant isolation, in one `RecordDetailPagesTests.cs`.
 - **Web**: `ClassPage`, `StaffPage`, `RoomPage` in `web/src/pages/`, sharing the header/I dag/action layout with `StudentPage` (extract it only once two pages use it). Tailwind only, buttons at least 44 px, no sideways scroll at 360 px.
