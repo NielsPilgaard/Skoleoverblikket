@@ -61,6 +61,10 @@ For user flows that span frontend + backend and where a broken UI is a broken pr
 - Schedule views (each lesson shows once, under the right weekday)
 - Schema builder: adding, editing and deleting a lektion, a double-booked lærer as a conflict and its fix, and the lektion on the lærer's and lokale's schedule and on `/mig/skema` at phone width
 - Ferieindmelding: opening a window, a parent registering a week (in Danish time), the answer on the admin's detail page, and no saving after the window closes
+- SFO week plan: staffing a vagt, describing the week's activity, and the same on the print view
+- Stå mål med: a scheduled fag with its hours, for the admin and for a bestyrelsesmedlem
+- Årsrul: renaming, archiving and creating klasser, touching only the test's own klasser
+- Billing: the trial with every module on, "Abonner" reaching Stripe Checkout, and a parent using the parent pages
 - Fravær and vikardækning
 - Files, calendar, links, Klassechat, CSV import and the admin dashboard
 - Phone navigation: the bottom bar and Mere for every role, with no sideways scroll on the tab pages
@@ -69,10 +73,11 @@ For user flows that span frontend + backend and where a broken UI is a broken pr
 
 Specs named `*.mobile.spec.ts` run only in the `mobile` project (360×780, touch); every other spec runs only in `chromium` at desktop size.
 
-**Run against**: real frontend + real API, using the Aspire dev stack with a seeded test database. No mocking, with two exceptions, both with `page.route`:
+**Run against**: real frontend + real API, using the Aspire dev stack with a seeded test database. No mocking, with three exceptions, all with `page.route`:
 
 - `deploy.spec.ts` stubs the maintenance container's 503 + `X-Maintenance` answer, because that container runs only in production. It tests how the web app waits out a deploy, not the API.
 - `weekplan-lesson-editor.spec.ts` aborts, delays or holds single requests to act as a dropped or hanging connection, which the real API can't produce on demand. It never fakes a response, and it checks that the teacher's text and files aren't silently lost.
+- `billing.spec.ts` stubs the `checkout.stripe.com` page the admin is sent to. The API still creates the Checkout session: against Stripe's test mode in the Aspire stack, and against stripe-mock in the Compose stack CI uses.
 
 **How to run:**
 
@@ -132,5 +137,7 @@ Every PR runs:
 2. The full Playwright suite against the Docker Compose stack (`infrastructure/docker/docker-compose.staging.yml`), with images built from the PR's code (`.github/workflows/e2e.yml`)
 
 After merge, the Staging workflow runs the same suite against the images CI published for that commit, and only deploys if it passes.
+
+After each deploy, a read-only smoke test (`web/tests/smoke/smoke.spec.ts`) logs in to production as the smoke school's admin. It opens a ugeplan, a schema in the schema builder, `/mig/skema`, `/sfo`, `/ferieindmelding` and `/abonnement`, and fails if a page doesn't load or an API call fails. A failure rolls the deploy back ([task 44](../tasks/completed/44-auto-rollback.md)).
 
 PRs do not merge if tests fail.

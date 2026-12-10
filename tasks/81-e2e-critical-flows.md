@@ -7,7 +7,7 @@ description: >-
   start have no flow test. Add one spec per flow, ranked by how badly a silent
   break would block Hanne, and widen the read-only prod smoke test to open the
   same pages. Goal: deploying without manually clicking through the app.
-status: 'In progress'
+status: 'In review'
 ---
 
 # E2E coverage for critical flows
@@ -21,14 +21,25 @@ status: 'In progress'
 
 ## Built so far / Next
 
-**Built 2026-12-10** (branch `feat/81-e2e-critical-flows`): Phase 1 and the ferieindmelding spec from Phase 2. Both specs passed `--repeat-each=5` locally.
+**Built 2026-12-10** (branch `feat/81-e2e-critical-flows`): all four phases. Every new spec passed `--repeat-each=5` locally. What's left is the "Done when" list: green PR e2e and Staging, and the prod smoke run after the first deploy.
 
-- **Bug fixed on the way:** the parent ferieindmelding page turned each date into a string with `toISOString()`, so in Danish time every ticked week was saved as the Sunday before (and in day mode every day shifted back one). The admin saw the wrong week number. `vacation-registration.spec.ts` runs in `Europe/Copenhagen` so CI catches it too.
+- **Bugs fixed on the way:**
+  - The parent ferieindmelding page turned each date into a string with `toISOString()`, so in Danish time every ticked week was saved as the Sunday before (and in day mode every day shifted back one). The admin saw the wrong week number. `vacation-registration.spec.ts` runs in `Europe/Copenhagen` so CI catches it too.
+  - The SFO cell dialog kept the vagt as it was when opened, so a medarbejder Hanne added didn't show in the dialog and stayed in the picker. The dialog now reads the refetched vagt. `sfo.spec.ts` fails without the fix.
+- **Found, not fixed** (outside this task; each needs its own change):
+  - Deleting a klasse whose schema has its own time slots fails with a 500: `FK_TimeSlots_Classes_ClassId` has no cascade. Hanne hits this from the Klasser page. Needs a migration.
+  - `PUT /classes/:id/schemas/:id/slots` without `teacherId` returns a 500 instead of a 400: `[Required]` on a non-nullable `Guid` doesn't reject a missing value. The UI always sends a lærer.
+  - Årsrul renames klasser but leaves their klassetrin, so after the roll a "5.a" is still measured as 4. klasse in stå-mål-med. Product decision whether the roll should bump it.
 - **Choices to check:**
   - The ferieindmelding window is created through the API, not the create dialog: its calendar (react-day-picker) can't be driven by `data-testid`. Opening, registering, the detail page and closing go through the UI.
   - Phone check on `/mig/skema`: the page and `app-main` don't scroll sideways, but the week table scrolls inside its own box (227 px at 390 px width). Every schedule view does this today (`StaffSchedulePage`, `RoomSchedulePage`, parent `ParentSchemaPage`). The spec accepts it. A day-by-day phone layout would be its own task.
   - The phone check uses the seeded admin as the lærer, since `/mig/skema` shows the logged-in user. Conflict checks use new lærere only, so runs can't collide.
-- **Next:** Phase 2 `sfo.spec.ts` (week notes are one value per school and week, so parallel runs would overwrite each other: test through a shift the test creates at a random time), `staa-maal-med.spec.ts`, `class-rollover.spec.ts`, then Phases 3 and 4.
+  - SFO: week notes are one value per school and week, so the spec fills its own vagt (created at a random time, deleted afterwards) instead of the notes.
+  - Stå mål med compares the hours on screen with the API's coverage response rather than hard-coding them: the annual hours depend on the school's holidays. The arithmetic is covered by integration tests.
+  - Årsrul: the page suggests a new name for every klasse, so the spec puts every row it didn't create back to its current name, and checks the confirm dialog says "omdøber 1 klasse, arkiverer 1 klasse og opretter 1 ny klasse" before confirming. A broken reset stops the test there, before anything is renamed.
+  - Billing: the staging Compose stack now runs `stripe/stripe-mock` (same version as the integration tests) and points `Stripe__ApiBase` at it, so "Abonner" creates a Checkout session without reaching Stripe. Locally the Aspire stack uses Stripe's test mode. Only the `checkout.stripe.com` page is stubbed with `page.route`.
+  - The parent-module check reuses the existing parent login and checks a lektion on `/foraeldrevisning/skema`, whose data comes from endpoints behind the Forældremodul.
+  - Smoke test: besides each page's "loaded" test id, it fails on any `/api/` response of 400 or more while it opens the new pages. Checked locally against Debugskolen: no errors, about 7 s for the five pages.
 
 ## Why now
 
@@ -56,24 +67,24 @@ Highest value. Admin flow on `/klasser/:classId/skema/:schemaId` ([SchemaBuilder
 These break unnoticed because they're used once a season, and then a whole school notices at once.
 
 - [x] **`vacation-registration.spec.ts`**: admin creates a window (weeks), opens it, parent registers their child for a week ([parents.ts](../web/tests/e2e/parents.ts) `createParentLogin`), admin sees the answer on the detail page, closes the window, and the parent can no longer submit. Remember the SFO rule: SFO holidays follow ferieindmelding, not the school's Ferie/Lukkedag.
-- [ ] **`sfo.spec.ts`**: admin fills the SFO week plan, it shows in every view that reads it (check [FEATURES.md](../docs/FEATURES.md) for which roles see it), the print view (`/udskriv/sfo`) renders.
-- [ ] **`staa-maal-med.spec.ts`**: with a schema from the Phase 1 arrange helper, the coverage page shows the fag with hours, and the board view (`/bestyrelse/staa-maal-med`) shows the same.
-- [ ] **`class-rollover.spec.ts`**: roll a test class over to the next school year ([ClassRolloverPage.tsx](../web/src/pages/ClassRolloverPage.tsx)) and check the result the page promises (read the page first; don't guess the rules). Use only classes the test created, never Debugskolen's seeded classes.
+- [x] **`sfo.spec.ts`**: admin fills the SFO week plan, it shows in every view that reads it (check [FEATURES.md](../docs/FEATURES.md) for which roles see it), the print view (`/udskriv/sfo`) renders.
+- [x] **`staa-maal-med.spec.ts`**: with a schema from the Phase 1 arrange helper, the coverage page shows the fag with hours, and the board view (`/bestyrelse/staa-maal-med`) shows the same.
+- [x] **`class-rollover.spec.ts`**: roll a test class over to the next school year ([ClassRolloverPage.tsx](../web/src/pages/ClassRolloverPage.tsx)) and check the result the page promises (read the page first; don't guess the rules). Use only classes the test created, never Debugskolen's seeded classes.
 
 ## Phase 3: Billing (`billing.spec.ts`)
 
-- [ ] `/abonnement` renders the trial/subscription state.
-- [ ] "Betal" starts Stripe Checkout: assert the redirect goes to `checkout.stripe.com` and stub that target with `page.route`. No e2e against Stripe itself (Stripe's test mode is covered by [STRIPE_LOCAL.md](../docs/STRIPE_LOCAL.md) manually). If [62](62-stripe-to-alunta.md) ships first, test the Alunta redirect instead.
-- [ ] A parent-module page is reachable for a parent when the module is on. A broken module gate locks every parent out.
+- [x] `/abonnement` renders the trial/subscription state.
+- [x] "Betal" starts Stripe Checkout: assert the redirect goes to `checkout.stripe.com` and stub that target with `page.route`. No e2e against Stripe itself (Stripe's test mode is covered by [STRIPE_LOCAL.md](../docs/STRIPE_LOCAL.md) manually). If [62](62-stripe-to-alunta.md) ships first, test the Alunta redirect instead.
+- [x] A parent-module page is reachable for a parent when the module is on. A broken module gate locks every parent out.
 
 ## Phase 4: Wider prod smoke test
 
 Staging catches code regressions. The smoke test after deploy ([smoke.spec.ts](../web/tests/smoke/smoke.spec.ts)) catches what only prod has: config, real data, migrations. Extend it, **read-only**, on the smoke school:
 
-- [ ] Open a schema in the schema builder (no edits) and check that lektioner render.
-- [ ] Open `/mig/skema` or a teacher's schedule, `/sfo`, `/ferieindmelding` and `/abonnement`, and check each renders its main `data-testid` without an error message.
-- [ ] Keep trace, video and screenshot off ([task 44](completed/44-auto-rollback.md) §4: traces would hold the smoke user's JWT in a public repo).
-- [ ] Keep the whole smoke run under 1 minute, so the watch window in task 44 isn't stretched.
+- [x] Open a schema in the schema builder (no edits) and check that lektioner render.
+- [x] Open `/mig/skema` or a teacher's schedule, `/sfo`, `/ferieindmelding` and `/abonnement`, and check each renders its main `data-testid` without an error message.
+- [x] Keep trace, video and screenshot off ([task 44](completed/44-auto-rollback.md) §4: traces would hold the smoke user's JWT in a public repo).
+- [x] Keep the whole smoke run under 1 minute, so the watch window in task 44 isn't stretched.
 
 ## Done when
 
