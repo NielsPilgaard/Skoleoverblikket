@@ -166,7 +166,11 @@ function MoreSheet({ id, items, footer, tabs, recent, onClose }: MoreSheetProps)
               )}
               {hits.length === 0 && records.hits.length === 0 && !records.pending && (
                 <p data-testid="more-search-empty" className="px-3 py-6 text-sm text-gray-500">
-                  {records.active ? 'Intet matcher' : 'Ingen sider matcher'}
+                  {records.failed
+                    ? 'Kunne ikke søge i klasser og personer. Prøv igen.'
+                    : records.active
+                      ? 'Intet matcher'
+                      : 'Ingen sider matcher'}
                 </p>
               )}
             </>

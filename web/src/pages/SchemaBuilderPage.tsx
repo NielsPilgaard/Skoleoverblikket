@@ -689,6 +689,10 @@ function SchemaBuilderPage() {
   const schema = detail?.schema
   // Staff open any class's schema from search; only those who may edit the class get the controls.
   const canEdit = detail?.canEdit ?? false
+  // Permission can be revoked while a lesson is open; drop the draft with it.
+  useEffect(() => {
+    if (!canEdit) setPanelCell(null)
+  }, [canEdit])
 
   const slotMap = useMemo(() => {
     const map: Record<string, Record<number, SlotDto>> = {}
@@ -894,9 +898,10 @@ function SchemaBuilderPage() {
   const isLoading = loadingDetail || loadingTs
   const hasConflicts = conflicts.length > 0
 
-  const openPanel = panelCell
-    ? { ...panelCell, existing: slotMap[panelCell.timeSlotId]?.[panelCell.weekday] ?? null }
-    : null
+  const openPanel =
+    canEdit && panelCell
+      ? { ...panelCell, existing: slotMap[panelCell.timeSlotId]?.[panelCell.weekday] ?? null }
+      : null
 
   if (errorDetail) {
     return (

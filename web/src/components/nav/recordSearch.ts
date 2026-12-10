@@ -44,19 +44,24 @@ export function useRecordSearch(query: string) {
   }, [trimmed])
 
   const active = enabled && trimmed.length >= MIN_LENGTH
-  const { data, isFetching } = useQuery({
+  const { data, isFetching, isError } = useQuery({
     ...getApiV1SearchOptions({ query: { q: debounced } }),
     enabled: active && debounced.length >= MIN_LENGTH,
     placeholderData: keepPreviousData,
     staleTime: 30_000,
   })
 
+  const pending = active && (debounced !== trimmed || isFetching)
+  const failed = active && !pending && isError
+
   return {
     enabled,
     /** True once the text is long enough to search records. */
     active,
-    hits: active ? (data ?? []) : [],
+    hits: active && !failed ? (data ?? []) : [],
     /** True while the text typed hasn't been searched yet; the hits shown may be for earlier text. */
-    pending: active && (debounced !== trimmed || isFetching),
+    pending,
+    /** True when the search for the text typed failed. */
+    failed,
   }
 }
