@@ -541,7 +541,13 @@ function deriveInitials(name: string | null | undefined): string {
 
 // ─── Main page ───────────────────────────────────────────────────────────────
 
-export default function SchemaBuilderPage() {
+/** Remounts per schema, so local edits from one schema never show on another opened from search. */
+export default function SchemaBuilderRoute() {
+  const { classId, schemaId } = useParams<{ classId: string; schemaId: string }>()
+  return <SchemaBuilderPage key={`${classId}/${schemaId}`} />
+}
+
+function SchemaBuilderPage() {
   usePageTitle('Skema')
   const { classId, schemaId } = useParams<{ classId: string; schemaId: string }>()
   const qc = useQueryClient()
@@ -681,6 +687,8 @@ export default function SchemaBuilderPage() {
     [localConflicts, detail?.conflicts]
   )
   const schema = detail?.schema
+  // Staff open any class's schema from search; only those who may edit the class get the controls.
+  const canEdit = detail?.canEdit ?? false
 
   const slotMap = useMemo(() => {
     const map: Record<string, Record<number, SlotDto>> = {}
@@ -925,7 +933,11 @@ export default function SchemaBuilderPage() {
             <div className="h-5 w-36 bg-gray-200 rounded-sm animate-pulse" />
           ) : (
             <>
-              {editingName ? (
+              {!canEdit ? (
+                <span className="font-display text-base font-semibold text-gray-900 truncate">
+                  {schema?.name}
+                </span>
+              ) : editingName ? (
                 <form onSubmit={submitName} className="flex items-center gap-1">
                   <input
                     autoFocus
@@ -994,7 +1006,15 @@ export default function SchemaBuilderPage() {
                 </button>
               )}
 
-              {editingDates ? (
+              {!canEdit ? (
+                (schema?.startDate || schema?.endDate) && (
+                  <span className="shrink-0 text-xs text-gray-400">
+                    {schema?.startDate && schema?.endDate
+                      ? `${schema.startDate} – ${schema.endDate}`
+                      : (schema?.startDate ?? schema?.endDate)}
+                  </span>
+                )
+              ) : editingDates ? (
                 <form onSubmit={submitDates} className="flex items-center gap-1 shrink-0">
                   <DatePicker
                     value={startDateValue}
@@ -1083,6 +1103,15 @@ export default function SchemaBuilderPage() {
                     Aktiv nu
                   </span>
                 )}
+
+              {detail && !canEdit && (
+                <span
+                  data-testid="schema-read-only"
+                  className="shrink-0 px-2 py-0.5 text-xs font-medium rounded-full bg-gray-100 text-gray-600"
+                >
+                  Kun læsning
+                </span>
+              )}
             </>
           )}
         </div>
@@ -1107,25 +1136,27 @@ export default function SchemaBuilderPage() {
             </svg>
             <span className="hidden sm:inline">Ugeplan</span>
           </Link>
-          <Link
-            to={`/klasser/${classId}/schemas/${schemaId}/lektioner`}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-sm text-gray-600 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
-          >
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
+          {canEdit && (
+            <Link
+              to={`/klasser/${classId}/schemas/${schemaId}/lektioner`}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-sm text-gray-600 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
             >
-              <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
-              <line x1="16" y1="2" x2="16" y2="6" />
-              <line x1="8" y1="2" x2="8" y2="6" />
-              <line x1="3" y1="10" x2="21" y2="10" />
-            </svg>
-            <span className="hidden sm:inline">Lektionsstruktur</span>
-          </Link>
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+              >
+                <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+                <line x1="16" y1="2" x2="16" y2="6" />
+                <line x1="8" y1="2" x2="8" y2="6" />
+                <line x1="3" y1="10" x2="21" y2="10" />
+              </svg>
+              <span className="hidden sm:inline">Lektionsstruktur</span>
+            </Link>
+          )}
           <a
             href={`/udskriv/klasse/${classId}`}
             target="_blank"
@@ -1175,15 +1206,17 @@ export default function SchemaBuilderPage() {
         onDragEnd={handleDragEnd}
       >
         <div className="flex flex-1 min-h-0">
-          <div className="hidden lg:block">
-            <CoursesSidebar
-              courses={courses}
-              selectedCourseId={selectedCourseId}
-              onSelectCourse={setSelectedCourseId}
-              isOpen={sidebarOpen}
-              onToggle={() => setSidebarOpen((v) => !v)}
-            />
-          </div>
+          {canEdit && (
+            <div className="hidden lg:block">
+              <CoursesSidebar
+                courses={courses}
+                selectedCourseId={selectedCourseId}
+                onSelectCourse={setSelectedCourseId}
+                isOpen={sidebarOpen}
+                onToggle={() => setSidebarOpen((v) => !v)}
+              />
+            </div>
+          )}
 
           {/* Main grid */}
           <div className="flex-1 overflow-auto">
@@ -1295,7 +1328,18 @@ export default function SchemaBuilderPage() {
                                       isEmpty={!slot}
                                       isSidebarDrag={isSidebarDrag}
                                     >
-                                      {slot ? (
+                                      {!canEdit ? (
+                                        slot ? (
+                                          <SlotCard
+                                            slot={slot}
+                                            isConflict={isConflict}
+                                            colorClass={colorClass}
+                                            colorStyle={colorStyle}
+                                          />
+                                        ) : (
+                                          <div className="h-full w-full rounded-lg border border-dashed border-gray-100" />
+                                        )
+                                      ) : slot ? (
                                         <DraggableCell
                                           dragId={dragId}
                                           slot={slot}
@@ -1329,16 +1373,20 @@ export default function SchemaBuilderPage() {
                           <p className="text-gray-500 text-sm font-medium">
                             Ingen lektionsstruktur defineret
                           </p>
-                          <p className="text-gray-400 text-sm mt-1">
-                            Opsæt skoledagens lektioner og pauser, så kan du begynde at bygge
-                            skemaet.
-                          </p>
-                          <Link
-                            to={`/klasser/${classId}/schemas/${schemaId}/lektioner`}
-                            className="inline-block mt-4 px-4 py-2 text-sm font-medium bg-brand-600 text-white rounded-lg hover:bg-brand-700 transition-colors"
-                          >
-                            Opsæt lektionsstruktur
-                          </Link>
+                          {canEdit && (
+                            <>
+                              <p className="text-gray-400 text-sm mt-1">
+                                Opsæt skoledagens lektioner og pauser, så kan du begynde at bygge
+                                skemaet.
+                              </p>
+                              <Link
+                                to={`/klasser/${classId}/schemas/${schemaId}/lektioner`}
+                                className="inline-block mt-4 px-4 py-2 text-sm font-medium bg-brand-600 text-white rounded-lg hover:bg-brand-700 transition-colors"
+                              >
+                                Opsæt lektionsstruktur
+                              </Link>
+                            </>
+                          )}
                         </div>
                       )}
                     </div>

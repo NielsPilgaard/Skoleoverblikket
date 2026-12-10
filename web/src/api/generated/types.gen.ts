@@ -1168,6 +1168,7 @@ export type SchemasControllerSchemaDetailDto = {
     schema?: SchemasControllerSchemaDto;
     slots?: Array<SchemasControllerSlotDto>;
     conflicts?: Array<ConflictInfo>;
+    canEdit: boolean;
 };
 
 export type SchemasControllerSchemaDto = {

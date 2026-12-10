@@ -36,7 +36,8 @@ public sealed class SchemasController(AppDbContext db, ITenantContext tenant, Co
 	public record SchemaDetailDto(
 		SchemaDto Schema,
 		IReadOnlyList<SlotDto> Slots,
-		IReadOnlyList<ConflictInfo> Conflicts);
+		IReadOnlyList<ConflictInfo> Conflicts,
+		bool CanEdit);
 
 	public record SlotsAndConflictsDto(IReadOnlyList<SlotDto> Slots, IReadOnlyList<ConflictInfo> Conflicts);
 
@@ -110,11 +111,14 @@ public sealed class SchemasController(AppDbContext db, ITenantContext tenant, Co
 
 		var slots = await GetSlotDtos(schemaId, cancellationToken);
 		var conflictList = await conflicts.DetectAsync(schemaId, cancellationToken);
+		// Staff read every class's schema, so the builder needs to know when to show it read-only.
+		var canEdit = (await authz.AuthorizeAsync(User, classId, Policies.EditClass)).Succeeded;
 
 		return Ok(new SchemaDetailDto(
 					  new SchemaDto(schema.Id, schema.ClassId, schema.Name, schema.StartDate, schema.EndDate),
 					  slots,
-					  conflictList));
+					  conflictList,
+					  canEdit));
 	}
 
 	[HttpPost]

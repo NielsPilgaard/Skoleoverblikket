@@ -15787,6 +15787,9 @@
         "additionalProperties": false
       },
       "SchemasController_SchemaDetailDto": {
+        "required": [
+          "canEdit"
+        ],
         "type": "object",
         "properties": {
           "schema": {
@@ -15803,6 +15806,9 @@
             "items": {
               "$ref": "#/components/schemas/ConflictInfo"
             }
+          },
+          "canEdit": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
