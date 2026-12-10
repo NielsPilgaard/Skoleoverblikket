@@ -145,7 +145,7 @@ function MoreSheet({ id, items, footer, tabs, recent, onClose }: MoreSheetProps)
               {hits.map((item) => (
                 <SheetLink key={item.to} item={item} onNavigate={closeAfterLink} />
               ))}
-              {records.hits.length > 0 && (
+              {!records.pending && records.hits.length > 0 && (
                 <section aria-label="Klasser, personer og lokaler" data-testid="more-records">
                   {hits.length > 0 && <div className="mx-3 my-2 border-t border-gray-100" />}
                   {records.hits.map((hit) => (

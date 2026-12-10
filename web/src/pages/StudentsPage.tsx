@@ -131,7 +131,10 @@ export default function StudentsPage() {
 
   const deleteMutation = useMutation({
     mutationFn: deleteApiV1StudentsByIdMutation().mutationFn,
-    onSuccess: () => qc.invalidateQueries({ queryKey: getApiV1StudentsQueryKey() }),
+    onSuccess: (_, { path }) => {
+      qc.removeQueries({ queryKey: getApiV1StudentsByIdQueryKey({ path }) })
+      return qc.invalidateQueries({ queryKey: getApiV1StudentsQueryKey() })
+    },
   })
 
   return (
