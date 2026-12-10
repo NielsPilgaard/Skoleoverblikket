@@ -365,6 +365,7 @@ function SlotCard({ slot, isConflict, colorClass, colorStyle, isDragging }: Slot
   if (isConflict) {
     return (
       <div
+        data-testid="schema-lesson"
         className={`h-full w-full flex flex-col gap-0.5 p-2 rounded-lg border-2 border-red-300 bg-red-50 text-left select-none ${isDragging ? 'opacity-80 shadow-lg rotate-1' : ''}`}
       >
         <div className="flex items-start justify-between gap-1">
@@ -404,6 +405,7 @@ function SlotCard({ slot, isConflict, colorClass, colorStyle, isDragging }: Slot
 
   return (
     <div
+      data-testid="schema-lesson"
       className={`h-full w-full flex flex-col gap-0.5 p-2 rounded-lg border text-left select-none ${colorClass} ${isDragging ? 'opacity-80 shadow-lg rotate-1' : ''}`}
       style={colorStyle}
     >

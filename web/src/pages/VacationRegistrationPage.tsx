@@ -163,7 +163,9 @@ export default function VacationRegistrationPage() {
       )}
 
       {!isLoading && !isError && windows.length === 0 && (
-        <p className="text-sm text-gray-500 py-8">Ingen ferietilmeldinger oprettet endnu.</p>
+        <p className="text-sm text-gray-500 py-8" data-testid="vacation-windows-empty">
+          Ingen ferietilmeldinger oprettet endnu.
+        </p>
       )}
 
       {(updateMutation.isError || deleteMutation.isError) && (
