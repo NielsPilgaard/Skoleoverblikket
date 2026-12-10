@@ -468,6 +468,34 @@ public sealed class VacationRegistrationTests(ApiFactory factory)
 	}
 
 	[Test]
+	public async Task DeleteEntry_OtherParentsStudent_Returns403AndKeepsEntry()
+	{
+		const string ownerSubject = "parent-delete-owner";
+		const string otherSubject = "parent-delete-other";
+		var (klass, _) = await TestDataBuilder.CreateClassWithSchemaAsync(
+			_factory.Services, _tenantId, "DeleteOtherParentClass");
+		var student = await CreateStudentAsync(klass.Id, "Elev Beskyttet");
+		await CreateParentAsync(ownerSubject, student.Id, "Ejer Forælder");
+		var otherStudent = await CreateStudentAsync(klass.Id, "Elev Anden");
+		await CreateParentAsync(otherSubject, otherStudent.Id, "Anden Forælder");
+		var window = await CreateWindowAsync(isOpen: true);
+		var today = DateOnly.FromDateTime(DateTime.UtcNow);
+		var url = $"/api/v1/vacation-registration/{window.Id}/entries/{student.Id}";
+
+		using var ownerClient = CreateParentClient(ownerSubject);
+		var upsert = await ownerClient.PutAsJsonAsync(
+			url, new VacationRegistrationController.UpsertEntryRequest([today.AddDays(65).ToString("yyyy-MM-dd")], null), JsonOpts);
+		await Assert.That(upsert.StatusCode).IsEqualTo(HttpStatusCode.NoContent);
+
+		using var otherClient = CreateParentClient(otherSubject);
+		var delete = await otherClient.DeleteAsync(url);
+		await Assert.That(delete.StatusCode).IsEqualTo(HttpStatusCode.Forbidden);
+
+		var mine = await GetMyEntriesAsync(ownerClient, window.Id);
+		await Assert.That(mine.Single().SubmittedAt).IsNotNull();
+	}
+
+	[Test]
 	public async Task DeleteEntry_WindowClosedAfterSubmission_Returns409()
 	{
 		const string subject = "parent-delete-closed";

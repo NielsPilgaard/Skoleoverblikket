@@ -156,172 +156,37 @@ public sealed class VacationRegistrationController(AppDbContext db, VacationRegi
 	[Authorize(Roles = Roles.Parent)]
 	public async Task<ActionResult<IReadOnlyList<MyEntryDto>>> GetMyEntries(Guid id, CancellationToken cancellationToken)
 	{
-		var subject = User.GetKeycloakSubject();
-
-		var parent = await db.Parents
-			.AsNoTracking()
-			.Include(p => p.Students)
-			.FirstOrDefaultAsync(p => p.KeycloakSubject == subject, cancellationToken);
-
-		if (parent is null)
+		var (result, entries) = await vacationRegistrations.GetMyEntriesAsync(id, User.GetKeycloakSubject(), cancellationToken);
+		return result switch
 		{
-			return Forbid();
-		}
-
-		var windowExists = await db.VacationRegistrationWindows
-			.AnyAsync(w => w.Id == id, cancellationToken);
-
-		if (!windowExists)
-		{
-			return NotFound();
-		}
-
-		var studentIds = parent.Students.Select(s => s.Id).ToHashSet();
-
-		var existingEntries = await db.VacationRegistrationEntries
-			.AsNoTracking()
-			.Where(e => e.WindowId == id && studentIds.Contains(e.StudentId))
-			.ToDictionaryAsync(e => e.StudentId, cancellationToken);
-
-		var result = parent.Students
-			.OrderBy(s => s.Name)
-			.Select(s =>
-			{
-				existingEntries.TryGetValue(s.Id, out var entry);
-				return new MyEntryDto(
-					s.Id,
-					s.Name,
-					entry is null || entry.SelectedDates == string.Empty
-						? []
-						: entry.SelectedDates.Split(',', StringSplitOptions.RemoveEmptyEntries),
-					entry?.Note,
-					entry?.SubmittedAt);
-			})
-			.ToList();
-
-		return Ok(result);
+			VacationEntryResult.NotYourChild => Forbid(),
+			VacationEntryResult.NotFound => NotFound(),
+			_ => Ok(entries),
+		};
 	}
 
 	[HttpPut("{id:guid}/entries/{studentId:guid}")]
 	[Authorize(Roles = Roles.Parent)]
-	public async Task<IActionResult> UpsertEntry(Guid id, Guid studentId, [FromBody] UpsertEntryRequest req, CancellationToken cancellationToken)
-	{
-		var subject = User.GetKeycloakSubject();
-
-		var parent = await db.Parents
-			.AsNoTracking()
-			.Include(p => p.Students)
-			.FirstOrDefaultAsync(p => p.KeycloakSubject == subject, cancellationToken);
-
-		if (parent is null)
-		{
-			return Forbid();
-		}
-
-		if (!parent.Students.Any(s => s.Id == studentId))
-		{
-			return Forbid();
-		}
-
-		var today = DateOnly.FromDateTime(DateTime.UtcNow);
-
-		var window = await db.VacationRegistrationWindows
-			.FirstOrDefaultAsync(w => w.Id == id, cancellationToken);
-
-		if (window is null)
-		{
-			return NotFound();
-		}
-
-		if (!window.IsOpen || window.RegistrationDeadline < today)
-		{
-			return Problem(
-				title: "Vinduet er lukket",
-				detail: "Ferietilmeldingen er ikke åben for registreringer.",
-				statusCode: StatusCodes.Status409Conflict);
-		}
-
-		var entry = await db.VacationRegistrationEntries
-			.FirstOrDefaultAsync(e => e.WindowId == id && e.StudentId == studentId, cancellationToken);
-
-		var selectedDates = string.Join(',', req.SelectedDates);
-
-		if (entry is null)
-		{
-			entry = new VacationRegistrationEntry
-			{
-				TenantId = parent.TenantId,
-				WindowId = id,
-				StudentId = studentId,
-				SubmittedByParentId = parent.Id,
-				SelectedDates = selectedDates,
-				Note = req.Note,
-			};
-			db.VacationRegistrationEntries.Add(entry);
-		}
-		else
-		{
-			entry.SelectedDates = selectedDates;
-			entry.Note = req.Note;
-			entry.UpdatedAt = DateTimeOffset.UtcNow;
-		}
-
-		await db.SaveChangesAsync(cancellationToken);
-
-		return NoContent();
-	}
+	public async Task<IActionResult> UpsertEntry(Guid id, Guid studentId, [FromBody] UpsertEntryRequest req, CancellationToken cancellationToken) =>
+		ToResponse(
+			await vacationRegistrations.UpsertEntryAsync(id, studentId, req, User.GetKeycloakSubject(), cancellationToken),
+			closedDetail: "Ferietilmeldingen er ikke åben for registreringer.");
 
 	[HttpDelete("{id:guid}/entries/{studentId:guid}")]
 	[Authorize(Roles = Roles.Parent)]
-	public async Task<IActionResult> DeleteEntry(Guid id, Guid studentId, CancellationToken cancellationToken)
+	public async Task<IActionResult> DeleteEntry(Guid id, Guid studentId, CancellationToken cancellationToken) =>
+		ToResponse(
+			await vacationRegistrations.DeleteEntryAsync(id, studentId, User.GetKeycloakSubject(), cancellationToken),
+			closedDetail: "Ferietilmeldingen er ikke åben for ændringer.");
+
+	private IActionResult ToResponse(VacationEntryResult result, string closedDetail) => result switch
 	{
-		var subject = User.GetKeycloakSubject();
-
-		var parent = await db.Parents
-			.AsNoTracking()
-			.Include(p => p.Students)
-			.FirstOrDefaultAsync(p => p.KeycloakSubject == subject, cancellationToken);
-
-		if (parent is null)
-		{
-			return Forbid();
-		}
-
-		if (!parent.Students.Any(s => s.Id == studentId))
-		{
-			return Forbid();
-		}
-
-		var today = DateOnly.FromDateTime(DateTime.UtcNow);
-
-		var window = await db.VacationRegistrationWindows
-			.AsNoTracking()
-			.FirstOrDefaultAsync(w => w.Id == id, cancellationToken);
-
-		if (window is null)
-		{
-			return NotFound();
-		}
-
-		if (!window.IsOpen || window.RegistrationDeadline < today)
-		{
-			return Problem(
-				title: "Vinduet er lukket",
-				detail: "Ferietilmeldingen er ikke åben for ændringer.",
-				statusCode: StatusCodes.Status409Conflict);
-		}
-
-		var entry = await db.VacationRegistrationEntries
-			.FirstOrDefaultAsync(e => e.WindowId == id && e.StudentId == studentId, cancellationToken);
-
-		if (entry is null)
-		{
-			return NotFound();
-		}
-
-		db.VacationRegistrationEntries.Remove(entry);
-		await db.SaveChangesAsync(cancellationToken);
-
-		return NoContent();
-	}
+		VacationEntryResult.NotYourChild => Forbid(),
+		VacationEntryResult.NotFound => NotFound(),
+		VacationEntryResult.WindowClosed => Problem(
+			title: "Vinduet er lukket",
+			detail: closedDetail,
+			statusCode: StatusCodes.Status409Conflict),
+		_ => NoContent(),
+	};
 }
