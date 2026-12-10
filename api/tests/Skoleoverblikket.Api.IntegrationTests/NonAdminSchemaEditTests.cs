@@ -101,6 +101,29 @@ public sealed class NonAdminSchemaEditTests(ApiFactory factory)
 	}
 
 	/// <summary>
+	/// Staff read every class's schema, even a class locked to someone else (search opens it from Mere).
+	/// </summary>
+	[Test]
+	public async Task NonAdmin_CanReadSchema_WhenClassIsRestrictedToOthers()
+	{
+		const string subject = "teacher-reads-locked";
+		await TestDataBuilder.CreateStaffAsync(_factory.Services, _tenantId, keycloakSubject: subject);
+		var (klass, schema) = await TestDataBuilder.CreateClassWithSchemaAsync(_factory.Services, _tenantId, "3.b");
+		var otherStaff = await TestDataBuilder.CreateStaffAsync(_factory.Services, _tenantId);
+		await _adminClient.PostAsJsonAsync(
+			$"/api/v1/classes/{klass.Id}/permissions",
+			new { staffId = otherStaff.Id });
+
+		using var client = CreateNonAdminClient(subject);
+		var basePath = $"/api/v1/classes/{klass.Id}/schemas";
+		foreach (var path in new[] { basePath, $"{basePath}/{schema.Id}", $"{basePath}/{schema.Id}/slots", $"{basePath}/{schema.Id}/conflicts" })
+		{
+			var response = await client.GetAsync(path);
+			await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK).Because(path);
+		}
+	}
+
+	/// <summary>
 	/// Class A is restricted (other staff has perm), class B is unrestricted.
 	/// Non-admin can edit B but not A — class-level isolation.
 	/// </summary>
