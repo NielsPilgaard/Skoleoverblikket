@@ -110,7 +110,9 @@ function MoreSheet({ id, items, footer, tabs, recent, onClose }: MoreSheetProps)
     ? [...items, ...footer].filter((item) => matchesSearch(item.label, query))
     : null
   const records = useRecordSearch(query)
-  const firstTarget = hits?.[0]?.to ?? (records.hits[0] ? searchHitPath(records.hits[0]) : null)
+  // Enter never opens a hit left over from earlier text.
+  const firstRecord = records.pending ? undefined : records.hits[0]
+  const firstTarget = hits?.[0]?.to ?? (firstRecord ? searchHitPath(firstRecord) : null)
   const closeAfterLink = () => onClose(false)
   const placeholder = records.enabled ? 'Søg efter side, klasse, elev …' : 'Søg efter en side'
 
@@ -164,7 +166,7 @@ function MoreSheet({ id, items, footer, tabs, recent, onClose }: MoreSheetProps)
               )}
               {hits.length === 0 && records.hits.length === 0 && !records.pending && (
                 <p data-testid="more-search-empty" className="px-3 py-6 text-sm text-gray-500">
-                  {records.enabled ? 'Intet matcher' : 'Ingen sider matcher'}
+                  {records.active ? 'Intet matcher' : 'Ingen sider matcher'}
                 </p>
               )}
             </>

@@ -53,8 +53,10 @@ export function useRecordSearch(query: string) {
 
   return {
     enabled,
+    /** True once the text is long enough to search records. */
+    active,
     hits: active ? (data ?? []) : [],
-    /** True while the text typed hasn't been searched yet. */
+    /** True while the text typed hasn't been searched yet; the hits shown may be for earlier text. */
     pending: active && (debounced !== trimmed || isFetching),
   }
 }

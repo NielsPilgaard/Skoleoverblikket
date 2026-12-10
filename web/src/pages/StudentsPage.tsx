@@ -5,6 +5,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   getApiV1StudentsOptions,
   getApiV1StudentsQueryKey,
+  getApiV1StudentsByIdQueryKey,
   postApiV1StudentsMutation,
   putApiV1StudentsByIdMutation,
   deleteApiV1StudentsByIdMutation,
@@ -38,8 +39,9 @@ function StudentModal({ initial, classes, onClose }: StudentModalProps) {
   })
   const updateMutation = useMutation({
     ...putApiV1StudentsByIdMutation(),
-    onSuccess: () => {
+    onSuccess: (_data, { path }) => {
       qc.invalidateQueries({ queryKey: getApiV1StudentsQueryKey() })
+      qc.invalidateQueries({ queryKey: getApiV1StudentsByIdQueryKey({ path }) })
       onClose()
     },
   })
