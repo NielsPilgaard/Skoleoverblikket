@@ -30,7 +30,9 @@ public sealed class SearchService(AppDbContext db, ClassPermissionService classP
 			return [];
 		}
 
+		// Each kind is capped, so names that start with the text are ranked first before the cap.
 		var pattern = $"%{EscapeLike(q)}%";
+		var prefixPattern = $"{EscapeLike(q)}%";
 		var hits = new List<SearchHitDto>();
 
 		// "7a", "7.a" and "7 a" all find 7.A.
@@ -38,10 +40,12 @@ public sealed class SearchService(AppDbContext db, ClassPermissionService classP
 		if (compactQuery.Length > 0)
 		{
 			var compactPattern = $"%{EscapeLike(compactQuery)}%";
+			var compactPrefixPattern = $"{EscapeLike(compactQuery)}%";
 			var classes = await db.Classes
 				.AsNoTracking()
 				.Where(c => EF.Functions.ILike(c.Name.Replace(".", "").Replace(" ", ""), compactPattern, "\\"))
-				.OrderBy(c => c.Name)
+				.OrderByDescending(c => EF.Functions.ILike(c.Name.Replace(".", "").Replace(" ", ""), compactPrefixPattern, "\\"))
+				.ThenBy(c => c.Name)
 				.Select(c => new { c.Id, c.Name })
 				.Take(MaxHits)
 				.ToListAsync(cancellationToken);
@@ -61,6 +65,7 @@ public sealed class SearchService(AppDbContext db, ClassPermissionService classP
 			hits.AddRange(staff
 				.Where(s => s.Name.Contains(q, StringComparison.CurrentCultureIgnoreCase)
 					|| Initials(s.Name).StartsWith(q, StringComparison.CurrentCultureIgnoreCase))
+				.OrderByDescending(s => s.Name.StartsWith(q, StringComparison.CurrentCultureIgnoreCase))
 				.Take(MaxHits)
 				.Select(s => new SearchHitDto(SearchHitKind.Staff, s.Id, s.Name, null, null)));
 		}
@@ -68,7 +73,8 @@ public sealed class SearchService(AppDbContext db, ClassPermissionService classP
 		var rooms = await db.Rooms
 			.AsNoTracking()
 			.Where(r => EF.Functions.ILike(r.Name, pattern, "\\"))
-			.OrderBy(r => r.Name)
+			.OrderByDescending(r => EF.Functions.ILike(r.Name, prefixPattern, "\\"))
+			.ThenBy(r => r.Name)
 			.Select(r => new { r.Id, r.Name })
 			.Take(MaxHits)
 			.ToListAsync(cancellationToken);
@@ -82,7 +88,8 @@ public sealed class SearchService(AppDbContext db, ClassPermissionService classP
 		}
 
 		var students = await studentQuery
-			.OrderBy(s => s.Name)
+			.OrderByDescending(s => EF.Functions.ILike(s.Name, prefixPattern, "\\"))
+			.ThenBy(s => s.Name)
 			.Select(s => new { s.Id, s.Name, ClassName = s.Class.Name })
 			.Take(MaxHits)
 			.ToListAsync(cancellationToken);
