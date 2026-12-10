@@ -21,7 +21,7 @@ status: 'In review'
 
 ## Built so far / Next
 
-**Built 2026-12-10** (branch `feat/81-e2e-critical-flows`): all four phases. Every new spec passed `--repeat-each=5` locally. What's left is the "Done when" list: green PR e2e and Staging, and the prod smoke run after the first deploy.
+**Built 2026-12-10** (branch `feat/81-e2e-critical-flows`): all four phases. Every new spec passed `--repeat-each=5` locally. PR e2e and every other PR check passed on [#193](https://github.com/NielsPilgaard/Skoleoverblikket/pull/193) (2026-12-10). Left: merge, green Staging on `main`, then watch the first prod smoke run after the deploy.
 
 - **Bugs fixed on the way:**
   - The parent ferieindmelding page turned each date into a string with `toISOString()`, so in Danish time every ticked week was saved as the Sunday before (and in day mode every day shifted back one). The admin saw the wrong week number. `vacation-registration.spec.ts` runs in `Europe/Copenhagen` so CI catches it too.
