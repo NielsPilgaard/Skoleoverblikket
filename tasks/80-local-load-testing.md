@@ -86,7 +86,7 @@ Each one has a pass threshold in k6. Starting targets, to adjust once we see rea
 
 - A short `docs/PERFORMANCE.md`: target school, thresholds, the numbers per scenario before and after fixes, and how many large schools one VPS carries. Link it from the AGENTS.md docs table.
 - Fixes that weren't done in this task become their own tasks in [INDEX.md](INDEX.md).
-- Not in CI for now. Re-run by hand before a VPS change ([54](54-move-vps.md)) and before signing a school over ~500 students. A nightly run can come later if the numbers turn out tight.
+- Not in CI for now. Re-run by hand before a VPS change ([54](completed/54-move-vps.md)) and before signing a school over ~500 students. A nightly run can come later if the numbers turn out tight.
 
 ## Decisions (Niels, 2026-11-21)
 

@@ -21,11 +21,11 @@ status: 'Proposed'
   2. A logins step creates the **superadmin** (two-factor required on first login) and the **smoke admin**, with passwords from the password manager.
   3. A seed step creates **Smoketest Friskole** through the public API: school, free access, klasser, one schema with lektioner. Enough for [smoke.spec.ts](../web/tests/smoke/smoke.spec.ts).
 - Done when an empty Keycloak and app database on the local fake prod ([prod-db.ps1](../scripts/prod-db.ps1) `local-up`) reach a passing smoke test with only these scripts, and a second run changes nothing.
-- Size M. Owner: Niels + agent (Niels holds the secrets and runs it against prod). After [54](54-move-vps.md).
+- Size M. Owner: Niels + agent (Niels holds the secrets and runs it against prod). After [54](completed/54-move-vps.md).
 
 ## Why
 
-- [53](53-restore-drill.md)'s full-rebuild drill and a future [bigger VPS](54-move-vps.md#later-bigger-vps) both need this. A restore that brings back the databases is fine; a rebuild without the Keycloak database is not.
+- [53](53-restore-drill.md)'s full-rebuild drill and a future [bigger VPS](completed/54-move-vps.md#later-bigger-vps) both need this. A restore that brings back the databases is fine; a rebuild without the Keycloak database is not.
 - There are no real schools yet, so the cost of getting this wrong is low now and high later.
 - [sync-keycloak-auth.ps1](../scripts/sync-keycloak-auth.ps1) already does this for login flows and policies, and says that SMTP, clients and users are left alone. This task closes that gap instead of adding a second mechanism.
 
@@ -54,7 +54,7 @@ status: 'Proposed'
 
 - Through the public API as the superadmin (or the smoke admin once it exists): create the school if no school with that name exists, give it free access ([SuperAdminFreeAccessController.cs](../api/Skoleoverblikket.Api/Controllers/SuperAdminFreeAccessController.cs)) so no Stripe subscription is needed, link the smoke admin as admin, then a few klasser, rooms and lærere and one schema with lektioner.
 - Idempotent by name: a second run finds the school and skips what exists.
-- Fake data only ([44](44-auto-rollback.md) D3). It may show in the backoffice and get the welcome email.
+- Fake data only ([44](completed/44-auto-rollback.md) D3). It may show in the backoffice and get the welcome email.
 
 ### 4. Prove it on the local fake prod
 

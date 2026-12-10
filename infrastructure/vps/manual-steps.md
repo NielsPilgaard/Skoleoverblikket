@@ -9,7 +9,7 @@ What only a person can do (OVH, Dokploy, GitHub, Grafana). Open items first; del
 
 ## Move the databases into compose (task 54)
 
-[scripts/prod-db.ps1](../../scripts/prod-db.ps1) moves the two Dokploy databases into one Postgres server in `docker-compose.prod.yml`, with the backup agent. These are the steps it can't do; the full checklist is [task 54](../../tasks/54-move-vps.md).
+[scripts/prod-db.ps1](../../scripts/prod-db.ps1) moves the two Dokploy databases into one Postgres server in `docker-compose.prod.yml`, with the backup agent. These are the steps it can't do; the full checklist is [task 54](../../tasks/completed/54-move-vps.md).
 
 **Before:**
 

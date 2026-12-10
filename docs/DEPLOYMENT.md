@@ -149,7 +149,7 @@ Add a step here for each later realm change.
 
 ## Self-hosted Postgres and the backup agent
 
-From the task [54](../tasks/54-move-vps.md) cutover, Postgres and the backup agent run in `docker-compose.prod.yml` behind the `selfhosted-db` profile ([postgres-backup-agent](adr/postgres-backup-agent.md)). Until then these variables are unused. Runbook: [RESTORE.md](RESTORE.md).
+From the task [54](../tasks/completed/54-move-vps.md) cutover, Postgres and the backup agent run in `docker-compose.prod.yml` behind the `selfhosted-db` profile ([postgres-backup-agent](adr/postgres-backup-agent.md)). Until then these variables are unused. Runbook: [RESTORE.md](RESTORE.md).
 
 `docker-compose.prod.yml` is hand-written and may drift from the Aspire AppHost, which is the dev stack only. CI checks it with `docker compose config`. Its volumes are **external**, so create them once per server before the first deploy with the profile. Compose refuses to start without them, so a typo can't start an empty database:
 
@@ -176,7 +176,7 @@ It reads the names from `docker-compose.prod.yml` and only creates the ones that
 
 | Variable (Dokploy env) | Description |
 | --- | --- |
-| `COMPOSE_PROFILES` | `selfhosted-db` starts `postgres` and `backup-agent`. Set before the cutover (the app keeps using the Dokploy DBs until `DATABASE_URL` and `KEYCLOAK_DB_URL` move to host `postgres`), and delete it once the profile is removed from `docker-compose.prod.yml` ([task 54 steps](../tasks/54-move-vps.md#switching-to-the-backup-agent-step-by-step)). |
+| `COMPOSE_PROFILES` | `selfhosted-db` starts `postgres` and `backup-agent`. Set before the cutover (the app keeps using the Dokploy DBs until `DATABASE_URL` and `KEYCLOAK_DB_URL` move to host `postgres`), and delete it once the profile is removed from `docker-compose.prod.yml` ([task 54 steps](../tasks/completed/54-move-vps.md#switching-to-the-backup-agent-step-by-step)). |
 | (no image variables) | The Postgres and agent image tags are pinned in `docker-compose.prod.yml`, not in Dokploy, so a normal deploy never restarts the database and an upgrade is a PR. |
 | `POSTGRES_PASSWORD` | Superuser password. Only used by the init script and by hand. |
 | `APP_DB_PASSWORD`, `KEYCLOAK_DB_PASSWORD` | Passwords of the `skoleoverblikket` and `keycloak` roles, created on first start. `DATABASE_URL` and `KEYCLOAK_DB_PASSWORD` for Keycloak use the same values, host `postgres`. |
@@ -199,9 +199,9 @@ That is every agent variable the compose passes through. The agent's other setti
 
 ## GitHub Actions secrets and variables for CD
 
-After CI passes on `main`, [staging.yml](../.github/workflows/staging.yml) runs e2e and then CD, one run at a time, for the newest commit CI built. It skips both when nothing that ships changed since the commit prod reports in `X-App-Version`. The `paths` list in [deploy-gate.sh](../infrastructure/scripts/deploy-gate.sh) says what ships, and why. When that header can't be read, it deploys. A manual `workflow_dispatch` of cd.yml still deploys any tag ([task 84](../tasks/84-skip-deploy-without-stack-changes.md)).
+After CI passes on `main`, [staging.yml](../.github/workflows/staging.yml) runs e2e and then CD, one run at a time, for the newest commit CI built. It skips both when nothing that ships changed since the commit prod reports in `X-App-Version`. The `paths` list in [deploy-gate.sh](../infrastructure/scripts/deploy-gate.sh) says what ships, and why. When that header can't be read, it deploys. A manual `workflow_dispatch` of cd.yml still deploys any tag ([task 84](../tasks/completed/84-skip-deploy-without-stack-changes.md)).
 
-CD ([cd.yml](../.github/workflows/cd.yml)) watches prod for 15 minutes after each deploy and redeploys the previous tag on failure ([task 44](../tasks/44-auto-rollback.md)). A failed watch leaves the run red, so the alert is GitHub's failed-workflow email. Repository settings → Secrets and variables → Actions. Everything except `DOKPLOY_*` is optional: without it, that check is skipped with a warning.
+CD ([cd.yml](../.github/workflows/cd.yml)) watches prod for 15 minutes after each deploy and redeploys the previous tag on failure ([task 44](../tasks/completed/44-auto-rollback.md)). A failed watch leaves the run red, so the alert is GitHub's failed-workflow email. Repository settings → Secrets and variables → Actions. Everything except `DOKPLOY_*` is optional: without it, that check is skipped with a warning.
 
 | Name | Kind | Used for |
 | --- | --- | --- |

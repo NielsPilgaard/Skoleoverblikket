@@ -29,7 +29,7 @@ Agent steps 1–2 are done. The bumps are one commit on the local branch `chore/
 1. **Agent:** for each action, read the release notes for the major version and check every `with:` input we pass, plus `github-script` code that uses the Octokit API (v9 may move to a newer Octokit). List breaking changes that affect us in a PR comment on #80. Fix the workflows on the #80 branch if needed.
 2. **Agent:** confirm `docker/bake-action` 7 still accepts `source: .` and our `docker-bake.e2e.hcl`, and `build-push-action` 7 still accepts our cache settings (`type=gha`).
 3. **Niels:** merge on a day you can watch the first `main` run through publish, deploy and Staging. Trigger `changelog.yml` and `nightly-improvement.yml` once by hand with `workflow_dispatch` (if they have it) instead of waiting for the schedule.
-4. If deploy breaks: revert the merge commit. The deploy rollback ([44](../44-auto-rollback.md)) covers the app, not the workflow.
+4. If deploy breaks: revert the merge commit. The deploy rollback ([44](44-auto-rollback.md)) covers the app, not the workflow.
 
 ## Done when
 

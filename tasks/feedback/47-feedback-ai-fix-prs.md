@@ -15,7 +15,7 @@ status: 'Proposed'
 
 ## TL;DR
 
-`bug:trivial` from [task 46](46-feedback-ai-triage.md) (or the owner's manual "Send til AI-fix") → **PII guard** → **owner reviews the spec in the backoffice (EU)** → `repository_dispatch: feedback-fix` with the spec → `feedback-fix.yml` runs Claude Code (subscription, same pattern as [nightly-improvement.yml](../../.github/workflows/nightly-improvement.yml)) → branch `feedback/<id>` + PR labelled `ai-fix`, body = spec + `Feedback: #<id>`. CI adds `ai-fix-guard` (allowlist, denylist, size, PII) and e2e on the PR. **Auto-merge exists but `AI_AUTOMERGE_MAX_FILES=0`**, so a human merges. After CD + watch ([task 44](../44-auto-rollback.md)) pass, the trailers mark reports `Fixed` and reporters get "Rettet — tak!". Boundary rules: [ai-data-boundary](../../docs/adr/ai-data-boundary.md).
+`bug:trivial` from [task 46](46-feedback-ai-triage.md) (or the owner's manual "Send til AI-fix") → **PII guard** → **owner reviews the spec in the backoffice (EU)** → `repository_dispatch: feedback-fix` with the spec → `feedback-fix.yml` runs Claude Code (subscription, same pattern as [nightly-improvement.yml](../../.github/workflows/nightly-improvement.yml)) → branch `feedback/<id>` + PR labelled `ai-fix`, body = spec + `Feedback: #<id>`. CI adds `ai-fix-guard` (allowlist, denylist, size, PII) and e2e on the PR. **Auto-merge exists but `AI_AUTOMERGE_MAX_FILES=0`**, so a human merges. After CD + watch ([task 44](../completed/44-auto-rollback.md)) pass, the trailers mark reports `Fixed` and reporters get "Rettet — tak!". Boundary rules: [ai-data-boundary](../../docs/adr/ai-data-boundary.md).
 
 ## Context
 

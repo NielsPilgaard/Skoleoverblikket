@@ -30,7 +30,7 @@ A new page **Min konto** (`/min-konto`, linked from the sidebar footer next to t
 
 - Keycloak 26.2 ([Dockerfile](../infrastructure/keycloak/Dockerfile)), custom Danish login theme with only `login.ftl`, `login-reset-password.ftl` and `login-update-password.ftl`. Every other Keycloak page (OTP setup, OTP prompt, passkeys, recovery codes, delete credential) falls back to the stock theme, so it looks foreign and parts are English.
 - Realm ([Skoleoverblikket-realm.json](../infrastructure/keycloak/realms/Skoleoverblikket-realm.json)): no `passwordPolicy` (the app enforces 8 characters in the invitation pages only), no `requiredActions` listed (defaults apply), no custom flows, `accountTheme` unset, brute-force protection on.
-- **Prod ignores realm JSON changes.** `--import-realm` skips a realm that already exists ([54](54-move-vps.md)). Every realm setting in this task must also be applied to prod some other way, see D5.
+- **Prod ignores realm JSON changes.** `--import-realm` skips a realm that already exists ([54](completed/54-move-vps.md)). Every realm setting in this task must also be applied to prod some other way, see D5.
 - The API already talks to the Keycloak admin API through `IKeycloakAdminApi` / `KeycloakAdminService` (Refit, service account `skoleoverblikket-admin`), and tests replace it with `FakeKeycloak`.
 - A login can belong to several schools and roles ([AUTHORIZATION.md](../docs/AUTHORIZATION.md), `SchoolLoginService`). Anything an admin does to a login affects the person in every school.
 - Tabs logged in from signup or an invitation use seeded password-grant tokens with no Keycloak SSO cookie (`web/src/auth/keycloak.ts`). An AIA from such a tab makes Keycloak ask for the password first. Acceptable, just don't treat it as a bug.

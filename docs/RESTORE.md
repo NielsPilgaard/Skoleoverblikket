@@ -22,7 +22,7 @@ Never delete a `skoleoverblikket-pgdata-*`, `skoleoverblikket-pg-control` or `sk
 
 How it works: [postgres-backup-agent](adr/postgres-backup-agent.md). Environment: [DEPLOYMENT.md](DEPLOYMENT.md).
 
-> Until the task [54](../tasks/54-move-vps.md) cutover, prod Postgres is still a Dokploy Database resource with daily `pg_dump` backups. Restore those with Dokploy's restore button into a **new** database, never over the broken one.
+> Until the task [54](../tasks/completed/54-move-vps.md) cutover, prod Postgres is still a Dokploy Database resource with daily `pg_dump` backups. Restore those with Dokploy's restore button into a **new** database, never over the broken one.
 
 ## 1. Open the console (step 1 of every incident)
 
@@ -136,7 +136,7 @@ docker run -d --name backup-agent -p 127.0.0.1:9090:9090 \
   ghcr.io/nielspilgaard/skoleoverblikket-backup-agent:<tag>
 ```
 
-`agent.env` holds the `PGBACKREST_REPO1_*` values (endpoint, bucket, keys, cipher pass) and the `OpsBucket__*` keys from the password manager. Open the console (§1); it shows Postgres as down, which is right, and treats `pgdata-a` as live, so the wizard restores into `pgdata-b`. Restore, click Go live (it writes `b` to the marker), stop this container, create the volumes that don't exist yet ([DEPLOYMENT.md](DEPLOYMENT.md#self-hosted-postgres-and-the-backup-agent); `docker volume create` leaves existing ones alone), then install Dokploy and deploy the compose app with `COMPOSE_PROFILES=selfhosted-db` ([task 54](../tasks/54-move-vps.md#later-bigger-vps) lists everything else to recreate). Postgres starts on `pgdata-b`. Without the cipher pass the backups are unreadable.
+`agent.env` holds the `PGBACKREST_REPO1_*` values (endpoint, bucket, keys, cipher pass) and the `OpsBucket__*` keys from the password manager. Open the console (§1); it shows Postgres as down, which is right, and treats `pgdata-a` as live, so the wizard restores into `pgdata-b`. Restore, click Go live (it writes `b` to the marker), stop this container, create the volumes that don't exist yet ([DEPLOYMENT.md](DEPLOYMENT.md#self-hosted-postgres-and-the-backup-agent); `docker volume create` leaves existing ones alone), then install Dokploy and deploy the compose app with `COMPOSE_PROFILES=selfhosted-db` ([task 54](../tasks/completed/54-move-vps.md#later-bigger-vps) lists everything else to recreate). Postgres starts on `pgdata-b`. Without the cipher pass the backups are unreadable.
 
 ## 11. A backup is older than 14 days
 

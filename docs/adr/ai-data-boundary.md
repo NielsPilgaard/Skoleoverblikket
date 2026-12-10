@@ -104,6 +104,6 @@ Constraints:
 
 ## References
 
-- **REF-001**: [tasks/44-auto-rollback.md](../../tasks/44-auto-rollback.md) — deploy safety net that must exist before AI code ships
+- **REF-001**: [tasks/44-auto-rollback.md](../../tasks/completed/44-auto-rollback.md) — deploy safety net that must exist before AI code ships
 - **REF-002**: [tasks/45-feedback-capture.md](../../tasks/feedback/45-feedback-capture.md), [46](../../tasks/feedback/46-feedback-ai-triage.md), [47](../../tasks/feedback/47-feedback-ai-fix-prs.md) — the feature this boundary serves
 - **REF-003**: `.github/workflows/nightly-improvement.yml` — the Actions + subscription pattern reused for fix PRs

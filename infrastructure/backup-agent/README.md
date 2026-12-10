@@ -2,7 +2,7 @@
 
 A container that sits next to Postgres and owns everything backup-related: it streams WAL into a pgBackRest repo, takes daily backups, restores a throwaway copy every week to prove the backups work, and serves a small web console for restoring when things go wrong. The console runs on `127.0.0.1:9090` on the server, so you reach it over an SSH tunnel. It needs nothing from the app (no Keycloak, no API, no app database), so it still works when all of those are down.
 
-This README covers what it does, where everything is, and how to move it to another project. The incident runbook is [docs/RESTORE.md](../../docs/RESTORE.md). The design decisions are in [the ADR](../../docs/adr/postgres-backup-agent.md) and [task 60](../../tasks/60-backup-console.md).
+This README covers what it does, where everything is, and how to move it to another project. The incident runbook is [docs/RESTORE.md](../../docs/RESTORE.md). The design decisions are in [the ADR](../../docs/adr/postgres-backup-agent.md) and [task 60](../../tasks/completed/60-backup-console.md).
 
 ## What you get
 
@@ -233,7 +233,7 @@ It's part of the normal dev stack. `aspire run` starts our Postgres image and th
 
 The slot cap is 256 MB and the WAL switch and status run every minute, so lost-slot and RPO cases take minutes to try. To go live with a restore: **Go live** in the console, then restart `postgres` in the dashboard (its entrypoint reads the marker on start). Silo runs over plain HTTP: pgBackRest defaults to HTTPS, but an `http://` scheme on `repo1-s3-endpoint` turns that off (works on 2.59.3, not in its option help). Under `aspire run` the agent has no memory limit.
 
-The agent is infrastructure, so it's proven by breaking it on purpose rather than by unit tests. The list (agent killed past the slot cap, wrong S3 key, container recreated with unpushed WAL, Postgres stopped, reaching the console from another container, a full restore with go-live and switch back) is under Testing in [task 60](../../tasks/60-backup-console.md). Run it again after adapting.
+The agent is infrastructure, so it's proven by breaking it on purpose rather than by unit tests. The list (agent killed past the slot cap, wrong S3 key, container recreated with unpushed WAL, Postgres stopped, reaching the console from another container, a full restore with go-live and switch back) is under Testing in [task 60](../../tasks/completed/60-backup-console.md). Run it again after adapting.
 
 ## Known limits
 

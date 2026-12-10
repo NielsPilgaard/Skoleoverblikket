@@ -8,7 +8,7 @@ description: >-
   roles come from Staff, BoardMember and Parent rows matched on the login, and the
   frontend picks the active role with a switcher and an X-Acting-As header. Keycloak
   keeps login, tenant_id and superadmin.
-status: 'In progress'
+status: 'Done'
 ---
 
 # School roles in the API, one login with several roles
@@ -47,16 +47,16 @@ status: 'In progress'
 
 ## Context
 
-Grilled 2026-10-10 while finishing [58](completed/58-enforce-board-module.md). What happens today when one person has two roles:
+Grilled 2026-10-10 while finishing [58](58-enforce-board-module.md). What happens today when one person has two roles:
 
 | Order | Result |
 |---|---|
-| Staff first, then a board or parent invite | `KeycloakAdminService.CreateUserAsync` gets 409, returns the existing user, and never assigns the role ([KeycloakAdminService.cs](../api/Skoleoverblikket.Api/Auth/KeycloakAdminService.cs)). Board and parent pages fail. The invite email also shows a "midlertidig adgangskode" that was never set. |
-| Board or parent first, then added as staff | The account keeps `board`/`parent`. About 15 `User.IsInRole(Roles.Board/Parent)` branches (Schemas, Staff, StaffAbsence, Substitute, Attendance, ContactThreads, Messages, Notifications, …) treat them as board/parent, and [App.tsx](../web/src/App.tsx) redirects them to the parent/board area. Since 58, they are blocked from everything when that module is off. |
+| Staff first, then a board or parent invite | `KeycloakAdminService.CreateUserAsync` gets 409, returns the existing user, and never assigns the role ([KeycloakAdminService.cs](../../api/Skoleoverblikket.Api/Auth/KeycloakAdminService.cs)). Board and parent pages fail. The invite email also shows a "midlertidig adgangskode" that was never set. |
+| Board or parent first, then added as staff | The account keeps `board`/`parent`. About 15 `User.IsInRole(Roles.Board/Parent)` branches (Schemas, Staff, StaffAbsence, Substitute, Attendance, ContactThreads, Messages, Notifications, …) treat them as board/parent, and [App.tsx](../../web/src/App.tsx) redirects them to the parent/board area. Since 58, they are blocked from everything when that module is off. |
 
 There is also no staff role. "Staff" means "no app role", so code can only ask "is this person not board/parent?".
 
-Other drift: [SchoolSignupService](../api/Skoleoverblikket.Api/Services/SchoolSignupService.cs) creates the admin's `Staff` row without `IsAdmin = true`. Every signup school therefore has a Keycloak admin whose `Staff.IsAdmin` is false. `EditClassAuthorizationHandler` trusts `Staff.IsAdmin`.
+Other drift: [SchoolSignupService](../../api/Skoleoverblikket.Api/Services/SchoolSignupService.cs) creates the admin's `Staff` row without `IsAdmin = true`. Every signup school therefore has a Keycloak admin whose `Staff.IsAdmin` is false. `EditClassAuthorizationHandler` trusts `Staff.IsAdmin`.
 
 Realm roles are global per person, but school roles are per school. A realm role can't say "admin at this school", so Keycloak can't store these roles correctly without Organizations and organization-scoped roles. The database already stores the memberships (`Staff`, `BoardMember`, `Parent` with `KeycloakSubject`) and the invariants (last admin, own admin).
 
@@ -72,7 +72,7 @@ Realm roles are global per person, but school roles are per school. A realm role
   | `parent` | a `Parent` row |
 
   Each match is on `KeycloakSubject == sub` and `TenantId == tenant_id` claim. `superadmin` stays a Keycloak realm role, because it's the operator, not a school role. `admin`, `board` and `parent` from `realm_access` are ignored, so a stale Keycloak role grants nothing. Keycloak only does login, `tenant_id` and superadmin.
-- **D2 — Where the roles are worked out.** Extend `KeycloakRolesClaimsTransformer`, or replace it with a `SchoolRolesClaimsTransformer` (done: [SchoolRolesClaimsTransformer](../api/Skoleoverblikket.Api/Auth/SchoolRolesClaimsTransformer.cs)).
+- **D2 — Where the roles are worked out.** Extend `KeycloakRolesClaimsTransformer`, or replace it with a `SchoolRolesClaimsTransformer` (done: [SchoolRolesClaimsTransformer](../../api/Skoleoverblikket.Api/Auth/SchoolRolesClaimsTransformer.cs)).
   - **The query:** one per request, with all three lookups combined. Cache the result in `HttpContext.Items`, because ASP.NET can call `IClaimsTransformation` more than once per request.
   - **Tenant filter:** `HttpTenantContext` may not see the principal yet at this point. Use `IgnoreQueryFilters()` with an explicit `TenantId == tenant_id claim` filter and a comment, plus a tenant-isolation test: a subject with rows in school A gets no roles when its token says school B.
   - **Export links:** `ExportLinkAuthHandler` sets the `admin` claim itself. Keep it working: its subject is an admin, so the DB lookup gives admin back. Test it.
@@ -86,10 +86,10 @@ Realm roles are global per person, but school roles are per school. A realm role
 - **D5 — Role checks.** Branches that mean "not staff" become `!User.IsInRole(Roles.Staff)`. Examples: `IsParentOrBoard()` in `StaffAbsenceController` and `SubstituteController`, and the Board checks in `StaffController`, `SchemasController` and `ClassesController`. Branches that mean "acting as parent" stay `IsInRole(Roles.Parent)`; D3 makes that unambiguous. Add `Roles.Staff = "staff"`.
 - **D6 — Frontend.**
   - **`GET /api/v1/me`** (`[Authorize]`, ungated by modules) returns `{ roles: [{ role, active }], isAdmin, isSuperAdmin }`. `active` is false when that role's module is off.
-  - **[AuthProvider](../web/src/auth/AuthProvider.tsx)** reads `isAdmin`/`isParent`/`isBoard` from `/me` and the acting role, not from `realm_access`.
+  - **[AuthProvider](../../web/src/auth/AuthProvider.tsx)** reads `isAdmin`/`isParent`/`isBoard` from `/me` and the acting role, not from `realm_access`.
   - **Switcher:** a "Vis som" control in the sidebar, shown only when there are two or more roles. A role whose module is off is shown disabled, with "Skolen har ikke længere Bestyrelsesmodulet". The choice is stored in `localStorage` (per device, try/catch), and the generated client sends it as `X-Acting-As`.
   - **Default view:** parent for a parent and board member.
-  - **Superadmin:** its existing `viewAs` toolbar ([ViewModeToolbar](../web/src/components/ViewModeToolbar.tsx)) stays as it is, frontend only.
+  - **Superadmin:** its existing `viewAs` toolbar ([ViewModeToolbar](../../web/src/components/ViewModeToolbar.tsx)) stays as it is, frontend only.
 - **D7 — Removing a role never deletes a shared login.** Deleting a `BoardMember`, `Parent` or `Staff` deletes its Keycloak user only when no other `Staff`/`BoardMember`/`Parent` row (in any school) uses that `KeycloakSubject`. Today `BoardMembersController.Delete` and the staff/parent deletes always delete the user.
 - **D8 — Invites to an existing account.**
   - **Same school:** link the row to the existing account and assign no realm role. The email says "Log ind med din eksisterende konto" and shows no temporary password.
@@ -105,7 +105,7 @@ Realm roles are global per person, but school roles are per school. A realm role
     - A one-time idempotent startup job lists the members of Keycloak's `admin` role (new Refit method `GET /roles/admin/users`) and sets `IsAdmin = true` on matching `Staff` rows. If Keycloak is down it logs and retries next start.
     - The transformer combines Keycloak `admin` with `Staff.IsAdmin`. Staff/board/parent are already DB-only.
     - Deploy, then check in prod that every school has at least one `IsAdmin` staff member.
-  - **Phase B:** stop reading Keycloak `admin` and remove the backfill job. Niels deletes the `admin`, `board` and `parent` realm roles in prod and in [the dev realm](../infrastructure/keycloak/realms/Skoleoverblikket-realm.json) afterwards; the dev seed admin keeps `superadmin`.
+  - **Phase B:** stop reading Keycloak `admin` and remove the backfill job. Niels deletes the `admin`, `board` and `parent` realm roles in prod and in [the dev realm](../../infrastructure/keycloak/realms/Skoleoverblikket-realm.json) afterwards; the dev seed admin keeps `superadmin`.
 
 ## Header forgery (checked 2026-10-10)
 
