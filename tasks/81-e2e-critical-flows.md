@@ -7,17 +7,28 @@ description: >-
   start have no flow test. Add one spec per flow, ranked by how badly a silent
   break would block Hanne, and widen the read-only prod smoke test to open the
   same pages. Goal: deploying without manually clicking through the app.
-status: 'Ready'
+status: 'In progress'
 ---
 
 # E2E coverage for critical flows
 
 ## TL;DR
 
-- Staging runs the whole Playwright suite before every deploy ([TESTING.md](../docs/TESTING.md#ci)), and [task 44](44-auto-rollback.md) rolls back a deploy whose smoke test fails. Both only catch what the tests exercise.
+- Staging runs the whole Playwright suite before every deploy ([TESTING.md](../docs/TESTING.md#ci)), and [task 44](completed/44-auto-rollback.md) rolls back a deploy whose smoke test fails. Both only catch what the tests exercise.
 - Untested today: **schema builder** (creating a lektion, the conflict warning), **ferieindmelding** end to end, **SFO** week plan, **stå-mål-med**, **class rollover** and **billing** (Stripe checkout start). Each is a flow Hanne can't recover from on her own if it breaks.
 - Add one spec per flow (Phases 1–3), then widen the prod smoke test to open the same pages read-only (Phase 4).
 - Size M. Owner: Agent. Do it before the refactors in [79](79-architecture-deepening-round-1.md), [73](73-shared-ui-components-round-2.md) and [74](74-back-navigation-restores-state.md), which touch these pages.
+
+## Built so far / Next
+
+**Built 2026-12-10** (branch `feat/81-e2e-critical-flows`): Phase 1 and the ferieindmelding spec from Phase 2. Both specs passed `--repeat-each=5` locally.
+
+- **Bug fixed on the way:** the parent ferieindmelding page turned each date into a string with `toISOString()`, so in Danish time every ticked week was saved as the Sunday before (and in day mode every day shifted back one). The admin saw the wrong week number. `vacation-registration.spec.ts` runs in `Europe/Copenhagen` so CI catches it too.
+- **Choices to check:**
+  - The ferieindmelding window is created through the API, not the create dialog: its calendar (react-day-picker) can't be driven by `data-testid`. Opening, registering, the detail page and closing go through the UI.
+  - Phone check on `/mig/skema`: the page and `app-main` don't scroll sideways, but the week table scrolls inside its own box (227 px at 390 px width). Every schedule view does this today (`StaffSchedulePage`, `RoomSchedulePage`, parent `ParentSchemaPage`). The spec accepts it. A day-by-day phone layout would be its own task.
+  - The phone check uses the seeded admin as the lærer, since `/mig/skema` shows the logged-in user. Conflict checks use new lærere only, so runs can't collide.
+- **Next:** Phase 2 `sfo.spec.ts` (week notes are one value per school and week, so parallel runs would overwrite each other: test through a shift the test creates at a random time), `staa-maal-med.spec.ts`, `class-rollover.spec.ts`, then Phases 3 and 4.
 
 ## Why now
 
@@ -33,18 +44,18 @@ Before merging, run each new spec with `--repeat-each=5` locally. A flaky test e
 
 Highest value. Admin flow on `/klasser/:classId/skema/:schemaId` ([SchemaBuilderPage.tsx](../web/src/pages/SchemaBuilderPage.tsx)):
 
-- [ ] Arrange via API: a class, a fag, two lærere, a lokale and a schema.
-- [ ] Add a lektion through the UI (fag, lærer, lokale, time slot). It shows in the builder, and after a reload it is still there.
-- [ ] The same lektion shows in the teacher's schedule (`/medarbejdere/:id/skema`) and the room's schedule (`/lokaler/:roomId/skema`).
-- [ ] Conflict: in a second class, put the same lærer in the same slot. The conflict warning shows and names the lærer. Fixing it (picking the other lærer) clears the warning.
-- [ ] Edit and delete a lektion. Both survive a reload.
-- [ ] Phone width: the teacher's `/mig/skema` shows the lektion at 390 px width without horizontal scrolling (staff views must work on a phone).
+- [x] Arrange via API: a class, a fag, two lærere, a lokale and a schema.
+- [x] Add a lektion through the UI (fag, lærer, lokale, time slot). It shows in the builder, and after a reload it is still there.
+- [x] The same lektion shows in the teacher's schedule (`/medarbejdere/:id/skema`) and the room's schedule (`/lokaler/:roomId/skema`).
+- [x] Conflict: in a second class, put the same lærer in the same slot. The conflict warning shows and names the lærer. Fixing it (picking the other lærer) clears the warning.
+- [x] Edit and delete a lektion. Both survive a reload.
+- [x] Phone width: the teacher's `/mig/skema` shows the lektion at 390 px width without horizontal scrolling (staff views must work on a phone).
 
 ## Phase 2: Seasonal and daily admin flows
 
 These break unnoticed because they're used once a season, and then a whole school notices at once.
 
-- [ ] **`vacation-registration.spec.ts`**: admin creates a window (weeks), opens it, parent registers their child for a week ([parents.ts](../web/tests/e2e/parents.ts) `createParentLogin`), admin sees the answer on the detail page, closes the window, and the parent can no longer submit. Remember the SFO rule: SFO holidays follow ferieindmelding, not the school's Ferie/Lukkedag.
+- [x] **`vacation-registration.spec.ts`**: admin creates a window (weeks), opens it, parent registers their child for a week ([parents.ts](../web/tests/e2e/parents.ts) `createParentLogin`), admin sees the answer on the detail page, closes the window, and the parent can no longer submit. Remember the SFO rule: SFO holidays follow ferieindmelding, not the school's Ferie/Lukkedag.
 - [ ] **`sfo.spec.ts`**: admin fills the SFO week plan, it shows in every view that reads it (check [FEATURES.md](../docs/FEATURES.md) for which roles see it), the print view (`/udskriv/sfo`) renders.
 - [ ] **`staa-maal-med.spec.ts`**: with a schema from the Phase 1 arrange helper, the coverage page shows the fag with hours, and the board view (`/bestyrelse/staa-maal-med`) shows the same.
 - [ ] **`class-rollover.spec.ts`**: roll a test class over to the next school year ([ClassRolloverPage.tsx](../web/src/pages/ClassRolloverPage.tsx)) and check the result the page promises (read the page first; don't guess the rules). Use only classes the test created, never Debugskolen's seeded classes.
@@ -61,7 +72,7 @@ Staging catches code regressions. The smoke test after deploy ([smoke.spec.ts](.
 
 - [ ] Open a schema in the schema builder (no edits) and check that lektioner render.
 - [ ] Open `/mig/skema` or a teacher's schedule, `/sfo`, `/ferieindmelding` and `/abonnement`, and check each renders its main `data-testid` without an error message.
-- [ ] Keep trace, video and screenshot off ([task 44](44-auto-rollback.md) §4: traces would hold the smoke user's JWT in a public repo).
+- [ ] Keep trace, video and screenshot off ([task 44](completed/44-auto-rollback.md) §4: traces would hold the smoke user's JWT in a public repo).
 - [ ] Keep the whole smoke run under 1 minute, so the watch window in task 44 isn't stretched.
 
 ## Done when

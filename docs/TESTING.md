@@ -59,6 +59,8 @@ For user flows that span frontend + backend and where a broken UI is a broken pr
 - Signup, login, password reset and the school setup wizard
 - Staff invitation, board member invitation and "Vis som" role switching
 - Schedule views (each lesson shows once, under the right weekday)
+- Schema builder: adding, editing and deleting a lektion, a double-booked lærer as a conflict and its fix, and the lektion on the lærer's and lokale's schedule and on `/mig/skema` at phone width
+- Ferieindmelding: opening a window, a parent registering a week (in Danish time), the answer on the admin's detail page, and no saving after the window closes
 - Fravær and vikardækning
 - Files, calendar, links, Klassechat, CSV import and the admin dashboard
 - Phone navigation: the bottom bar and Mere for every role, with no sideways scroll on the tab pages

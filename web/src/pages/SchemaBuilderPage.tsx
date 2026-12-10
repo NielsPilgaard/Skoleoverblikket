@@ -299,6 +299,7 @@ function AssignmentPanel({
                 deleteMutation.mutate({ path: { classId, schemaId, timeSlotId, weekday } })
               }
               disabled={deleteMutation.isPending}
+              data-testid="slot-delete"
               className="px-3 py-1.5 text-sm text-red-600 hover:bg-red-50 rounded-lg transition-colors disabled:opacity-50"
             >
               {deleteMutation.isPending ? 'Sletter...' : 'Slet lektion'}
@@ -317,6 +318,7 @@ function AssignmentPanel({
             <button
               type="submit"
               disabled={!(courseId && teacherId) || saveMutation.isPending}
+              data-testid="slot-save"
               className="px-4 py-2 text-sm bg-brand-600 text-white rounded-lg hover:bg-brand-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             >
               {saveMutation.isPending ? 'Gemmer...' : 'Gem'}
@@ -1326,7 +1328,11 @@ function SchemaBuilderPage() {
                                   ? decodeSidebarDragId(activeDragId) !== null
                                   : false
                                 return (
-                                  <div key={weekday} className="h-20 overflow-hidden">
+                                  <div
+                                    key={weekday}
+                                    className="h-20 overflow-hidden"
+                                    data-testid={`schema-cell-${ts.startTime?.slice(0, 5)}-${WEEKDAY_KEYS[weekday - 1]}`}
+                                  >
                                     <DroppableCell
                                       dropId={dropId}
                                       isOver={isOver}
@@ -1419,7 +1425,10 @@ function SchemaBuilderPage() {
 
               {/* Conflicts panel */}
               {!isLoading && hasConflicts && (
-                <div className="mt-6 bg-red-50 border border-red-200 rounded-xl overflow-hidden">
+                <div
+                  className="mt-6 bg-red-50 border border-red-200 rounded-xl overflow-hidden"
+                  data-testid="schema-conflicts"
+                >
                   <div className="px-5 py-3 border-b border-red-200 flex items-center gap-2">
                     <svg
                       width="15"

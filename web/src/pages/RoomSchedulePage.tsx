@@ -126,7 +126,11 @@ export default function RoomSchedulePage() {
                   {WEEKDAYS.map((d) => {
                     const daySlots = slotMap[ts.key]?.[d.num]
                     return (
-                      <td key={d.key} className="px-2 py-2 align-top">
+                      <td
+                        key={d.key}
+                        className="px-2 py-2 align-top"
+                        data-testid={`room-schedule-cell-${ts.key}-${d.key}`}
+                      >
                         {daySlots?.map((slot, i) => (
                           <div
                             key={i}
