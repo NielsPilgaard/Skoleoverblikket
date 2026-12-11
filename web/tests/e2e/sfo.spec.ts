@@ -3,7 +3,7 @@ import { api } from './parents'
 
 // The SFO week plan is admin-only: the plan page and its print view are the two places that read
 // it. Week notes are one value per school and week, so parallel runs would overwrite each other.
-// The test fills its own vagt instead, at a random time so it gets a row of its own.
+// The test fills its own vagt instead, at a free random time so it gets a row of its own.
 
 test('admin staffs an SFO vagt and describes the week, and the print view shows it', async ({ page }) => {
   test.setTimeout(90_000)
@@ -22,9 +22,19 @@ test('admin staffs an SFO vagt and describes the week, and the print view shows 
       role: 'Teacher',
     })
   ).id
-  const minute = String(Math.floor(Math.random() * 60)).padStart(2, '0')
+  // The grid shows one vagt per day and time, so pick a random day and time no vagt uses yet.
+  const taken = new Set(
+    (await api<{ dayOfWeek: number; startTime: string }[]>(page, 'GET', '/sfo/shifts')).map(
+      (s) => `${s.dayOfWeek} ${s.startTime.slice(0, 5)}`
+    )
+  )
+  const free = Array.from({ length: 5 * 60 }, (_, i) => ({
+    dayOfWeek: 1 + Math.floor(i / 60),
+    minute: String(i % 60).padStart(2, '0'),
+  })).filter((c) => !taken.has(`${c.dayOfWeek} 06:${c.minute}`))
+  const { dayOfWeek, minute } = free[Math.floor(Math.random() * free.length)]
   const shift = await api<{ id: string }>(page, 'POST', '/sfo/shifts', {
-    dayOfWeek: 1 + Math.floor(Math.random() * 5),
+    dayOfWeek,
     startTime: `06:${minute}`,
     endTime: `07:${minute}`,
     label: `Morgen ${stamp}`,

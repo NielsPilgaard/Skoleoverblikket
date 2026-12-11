@@ -737,7 +737,7 @@ function Step-Status {
 
     Write-Host ""
     $next = if (-not $s.ProfileOn -or $s.MissingVolumes.Count -or $missingSecrets -or $missingBackup -or -not $s.PostgresHealthy) { "prepare" }
-            elseif (-not $s.CutoverDone -or -not $s.ApiHealthy) { if ($s.CutoverDone) { "cutover (to finish it) or rollback" } else { "rehearse, then cutover" } } else { "none: check the backup console, then the follow-ups in tasks/54-move-vps.md" }
+            elseif (-not $s.CutoverDone -or -not $s.ApiHealthy) { if ($s.CutoverDone) { "cutover (to finish it) or rollback" } else { "rehearse, then cutover" } } else { "none: check the backup console, then the follow-ups in tasks/completed/54-move-vps.md" }
     Write-Host "Next step: $next" -ForegroundColor Cyan
 }
 
