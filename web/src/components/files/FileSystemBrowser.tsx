@@ -956,7 +956,11 @@ export function FileSystemBrowser({
           {
             key: 'date',
             header: 'Dato',
-            sortValue: (e) => (e.kind === 'folder' ? e.folder.createdAt : e.file.uploadedAt) ?? '',
+            // A timestamp, not the ISO text: the table's text sort reads fractional seconds as numbers.
+            sortValue: (e) => {
+              const iso = e.kind === 'folder' ? e.folder.createdAt : e.file.uploadedAt
+              return iso ? Date.parse(iso) : 0
+            },
             cell: (e) => {
               const iso = e.kind === 'folder' ? e.folder.createdAt : e.file.uploadedAt
               return iso ? formatDate(iso) : '—'

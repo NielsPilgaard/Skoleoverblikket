@@ -94,7 +94,7 @@ export default function BackofficeTenantsPage() {
             key: 'created',
             header: 'Oprettet',
             cell: (t) => formatDate(t.createdAt),
-            sortValue: (t) => t.createdAt,
+            sortValue: (t) => Date.parse(t.createdAt),
           },
           {
             key: 'status',
