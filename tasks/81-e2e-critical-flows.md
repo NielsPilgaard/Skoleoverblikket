@@ -32,7 +32,7 @@ status: 'In review'
   - Årsrul renames klasser but leaves their klassetrin, so after the roll a "5.a" is still measured as 4. klasse in stå-mål-med. Product decision whether the roll should bump it.
 - **Choices to check:**
   - The ferieindmelding window is created through the API, not the create dialog: its calendar (react-day-picker) can't be driven by `data-testid`. Opening, registering, the detail page and closing go through the UI.
-  - Phone check on `/mig/skema`: the page and `app-main` don't scroll sideways, but the week table scrolls inside its own box (227 px at 390 px width). Every schedule view does this today (`StaffSchedulePage`, `RoomSchedulePage`, parent `ParentSchemaPage`). The spec accepts it. A day-by-day phone layout would be its own task.
+  - Phone check on `/mig/skema`: the page and `app-main` don't scroll sideways, but the week table scrolls inside its own box (227 px at 390 px width; the spec now runs in the 360 px mobile project, `schema-builder.mobile.spec.ts`). Every schedule view does this today (`StaffSchedulePage`, `RoomSchedulePage`, parent `ParentSchemaPage`). The spec accepts it. A day-by-day phone layout would be its own task.
   - The phone check uses the seeded admin as the lærer, since `/mig/skema` shows the logged-in user. Conflict checks use new lærere only, so runs can't collide.
   - SFO: week notes are one value per school and week, so the spec fills its own vagt (created at a random time, deleted afterwards) instead of the notes.
   - Stå mål med compares the hours on screen with the API's coverage response rather than hard-coding them: the annual hours depend on the school's holidays. The arithmetic is covered by integration tests.
@@ -60,7 +60,7 @@ Highest value. Admin flow on `/klasser/:classId/skema/:schemaId` ([SchemaBuilder
 - [x] The same lektion shows in the teacher's schedule (`/medarbejdere/:id/skema`) and the room's schedule (`/lokaler/:roomId/skema`).
 - [x] Conflict: in a second class, put the same lærer in the same slot. The conflict warning shows and names the lærer. Fixing it (picking the other lærer) clears the warning.
 - [x] Edit and delete a lektion. Both survive a reload.
-- [x] Phone width: the teacher's `/mig/skema` shows the lektion at 390 px width without horizontal scrolling (staff views must work on a phone).
+- [x] Phone width: the teacher's `/mig/skema` shows the lektion at phone width without horizontal scrolling (staff views must work on a phone).
 
 ## Phase 2: Seasonal and daily admin flows
 
