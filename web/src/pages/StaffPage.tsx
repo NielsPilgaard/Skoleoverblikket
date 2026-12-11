@@ -22,21 +22,16 @@ import keycloak from '../auth/keycloak'
 import { MailIcon, PhoneIcon, UserIcon } from '../components/ui/icons'
 import { type Badge, PersonList, type RowAction } from '../components/ui/list'
 import { Select } from '../components/ui/select'
+import { staffRoleLabel } from '../lib/staffRole'
 
-const ROLE_OPTIONS: { value: StaffRole; label: string }[] = [
-  { value: 'Teacher', label: 'Lærer' },
-  { value: 'Aide', label: 'Pædagog' },
-  { value: 'Substitute', label: 'Vikar' },
-]
+const ROLE_OPTIONS: { value: StaffRole; label: string }[] = (
+  ['Teacher', 'Aide', 'Substitute'] as const
+).map((role) => ({ value: role, label: staffRoleLabel(role) }))
 
 const ROLE_PLURAL: Record<StaffRole, string> = {
   Teacher: 'Lærere',
   Aide: 'Pædagoger',
   Substitute: 'Vikarer',
-}
-
-function roleLabel(role: StaffRole): string {
-  return ROLE_OPTIONS.find((r) => r.value === role)?.label ?? role
 }
 
 function byName(a: StaffDto, b: StaffDto) {
@@ -529,8 +524,10 @@ export default function StaffPage() {
             value: 'role',
             label: 'Rolle',
             compare: (a, b) =>
-              roleLabel(a.role ?? 'Teacher').localeCompare(roleLabel(b.role ?? 'Teacher'), 'da') ||
-              byName(a, b),
+              staffRoleLabel(a.role ?? 'Teacher').localeCompare(
+                staffRoleLabel(b.role ?? 'Teacher'),
+                'da'
+              ) || byName(a, b),
           },
           {
             value: 'inactive',
@@ -594,7 +591,7 @@ export default function StaffPage() {
             key: s.id ?? s.name,
             testId: `staff-row-${s.id}`,
             name: s.name,
-            subtitle: [roleLabel(s.role ?? 'Teacher'), s.isAdmin ? 'Administrator' : null]
+            subtitle: [staffRoleLabel(s.role ?? 'Teacher'), s.isAdmin ? 'Administrator' : null]
               .filter(Boolean)
               .join(' · '),
             badge: status.badge,

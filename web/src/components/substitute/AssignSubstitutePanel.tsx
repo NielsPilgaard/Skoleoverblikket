@@ -5,6 +5,7 @@ import {
   getApiV1StaffAvailableOptions,
   putApiV1WeekPlansByWeekPlanIdSlotsBySlotIdSubstituteMutation,
 } from '../../api/generated/@tanstack/react-query.gen'
+import { staffRoleLabel } from '../../lib/staffRole'
 
 interface AssignSubstitutePanelProps {
   weekPlanId: string
@@ -188,7 +189,7 @@ export function AssignSubstitutePanel({
                         >
                           <span className="font-medium">{s.name}</span>
                           <span className="text-xs text-gray-400 group-hover:text-green-600">
-                            {roleLabel(s.role)}
+                            {staffRoleLabel(s.role)}
                           </span>
                         </button>
                       </li>
@@ -233,11 +234,4 @@ export function AssignSubstitutePanel({
       </div>
     </>
   )
-}
-
-function roleLabel(role: string): string {
-  if (role === 'Teacher') return 'Lærer'
-  if (role === 'Aide') return 'Pædagog'
-  if (role === 'Substitute') return 'Vikar'
-  return role
 }
