@@ -1,0 +1,17 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit's review is advisory: the merge gate is CI. It reads AGENTS.md as coding guidelines.
+reviews:
+  profile: chill
+  poem: false
+  # Generated files: review the source they come from instead.
+  path_filters:
+    - "!openapi/**"
+    - "!web/src/api/generated/**"
+    - "!infrastructure/grafana/dashboards/**"
+    - "!api/Skoleoverblikket.Api/Data/Migrations/*.Designer.cs"
+    - "!api/Skoleoverblikket.Api/Data/Migrations/AppDbContextModelSnapshot.cs"
+    - "!api/Skoleoverblikket.Api/Data/Migrations/migration_script.sql"
+    - "!**/package-lock.json"
+chat:
+  # Answers only when a comment tags @coderabbitai, so a reply declining a finding doesn't start a chat.
+  auto_reply: false

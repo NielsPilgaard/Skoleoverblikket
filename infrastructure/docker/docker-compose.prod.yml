@@ -109,6 +109,7 @@ services:
       - traefik.http.routers.keycloak.rule=Host(`auth.skoleoverblikket.dk`)
       - traefik.http.routers.keycloak.entrypoints=websecure
       - traefik.http.routers.keycloak.tls.certresolver=letsencrypt
+      - traefik.http.routers.keycloak.middlewares=deploy-gateway-error
       - traefik.http.services.keycloak.loadbalancer.server.port=8080
       # An allowlist only Traefik's own loopback matches, so every public request gets a 403.
       - traefik.http.routers.keycloak-master.rule=Host(`auth.skoleoverblikket.dk`) && (PathPrefix(`/realms/master`) || PathPrefix(`/admin/master`))
@@ -309,6 +310,7 @@ services:
       - traefik.http.routers.web.priority=2
       - traefik.http.routers.web.entrypoints=websecure
       - traefik.http.routers.web.tls.certresolver=letsencrypt
+      - traefik.http.routers.web.middlewares=deploy-gateway-error
       - traefik.http.services.web.loadbalancer.server.port=80
 
   # Catch-all for the site and Keycloak, below their routers. While a container is replaced or not yet
@@ -331,6 +333,12 @@ services:
       - traefik.http.routers.maintenance.entrypoints=websecure
       - traefik.http.routers.maintenance.tls.certresolver=letsencrypt
       - traefik.http.services.maintenance.loadbalancer.server.port=80
+      # A container being stopped keeps its router for a moment, and Traefik answers a plain-text 502
+      # "Bad Gateway". Serve the maintenance page (with X-Maintenance) instead. Not on the api router:
+      # the API answers 502 itself when Keycloak or Stripe fail, and that must reach the page.
+      - traefik.http.middlewares.deploy-gateway-error.errors.status=502,504
+      - traefik.http.middlewares.deploy-gateway-error.errors.service=maintenance
+      - traefik.http.middlewares.deploy-gateway-error.errors.query=/
       # Every router above listens on websecure only, so plain http:// links (LinkedIn, typed URLs)
       # got Traefik's 404. Redirect them here: this container is never replaced during a deploy.
       # Traefik's ACME challenge router outranks this, so Let's Encrypt renewal still works.
