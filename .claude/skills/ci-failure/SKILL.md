@@ -61,10 +61,10 @@ A test added or changed in that range that fails on first run is usually a wrong
 For e2e, run only the failing spec against the running Aspire stack:
 
 ```bash
-cd web && npx playwright install chromium && SKIP_ASPIRE=1 npx playwright test tests/e2e/<spec>.ts --reporter=line
+cd web && npx playwright install chromium && npx playwright test tests/e2e/<spec>.ts --reporter=line
 ```
 
-Drop `SKIP_ASPIRE=1` if Aspire isn't running; Playwright starts it. For API failures, run `/test` or the single test class with `dotnet test`.
+Playwright reuses a running Aspire stack, or starts one. For API failures, run `/test` or the single test class with `dotnet test`.
 
 ## Step 5: Fix and report
 
