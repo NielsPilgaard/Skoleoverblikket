@@ -11,7 +11,7 @@ import type {
   VacationRegistrationControllerMyEntryDto as MyEntryDto,
   VacationRegistrationGranularity,
 } from '../../api/generated/types.gen'
-import { getISOWeek } from '../../utils/isoWeek'
+import { getISOWeek, toIsoDate } from '../../utils/isoWeek'
 import { capitalizeFirst } from '../../lib/absence'
 
 // ── Date utilities ────────────────────────────────────────────────────────────
@@ -23,13 +23,6 @@ function getMondayOfWeek(date: Date): Date {
   d.setDate(d.getDate() + diff)
   d.setHours(0, 0, 0, 0)
   return d
-}
-
-function toIso(date: Date): string {
-  // Local date, not toISOString: in Danish time local midnight is the day before in UTC.
-  const mm = String(date.getMonth() + 1).padStart(2, '0')
-  const dd = String(date.getDate()).padStart(2, '0')
-  return `${date.getFullYear()}-${mm}-${dd}`
 }
 
 function parseDate(iso: string): Date {
@@ -45,7 +38,7 @@ function weeksInRange(start: string, end: string): string[] {
   const weeks: string[] = []
   const cur = new Date(monday)
   while (cur <= endDate) {
-    weeks.push(toIso(cur))
+    weeks.push(toIsoDate(cur))
     cur.setDate(cur.getDate() + 7)
   }
   return weeks
@@ -60,7 +53,7 @@ function daysInRange(start: string, end: string): string[] {
   while (cur <= endDate) {
     const dow = cur.getDay()
     if (dow >= 1 && dow <= 5) {
-      days.push(toIso(cur))
+      days.push(toIsoDate(cur))
     }
     cur.setDate(cur.getDate() + 1)
   }
@@ -71,7 +64,7 @@ function daysInRange(start: string, end: string): string[] {
 function groupByWeek(days: string[]): Map<string, string[]> {
   const map = new Map<string, string[]>()
   for (const d of days) {
-    const monday = toIso(getMondayOfWeek(parseDate(d)))
+    const monday = toIsoDate(getMondayOfWeek(parseDate(d)))
     if (!map.has(monday)) map.set(monday, [])
     map.get(monday)!.push(d)
   }

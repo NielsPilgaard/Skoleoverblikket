@@ -1,4 +1,5 @@
 import type { AbsenceCategory, LeaveStatus } from '../api/generated/types.gen'
+import { toIsoDate } from '../utils/isoWeek'
 
 export const CATEGORY_LABEL: Record<AbsenceCategory, string> = {
   Illness: 'Sygdom',
@@ -122,9 +123,7 @@ export function onlyWeekendDays(date: string, endDate: string): boolean {
 export function addDaysIso(iso: string, days: number): string {
   const d = new Date(`${iso}T12:00:00`)
   d.setDate(d.getDate() + days)
-  const mm = String(d.getMonth() + 1).padStart(2, '0')
-  const dd = String(d.getDate()).padStart(2, '0')
-  return `${d.getFullYear()}-${mm}-${dd}`
+  return toIsoDate(d)
 }
 
 /** The school year a date falls in, by its start year (1 August boundary): 2025 = 2025/26. */

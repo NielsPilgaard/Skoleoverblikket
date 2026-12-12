@@ -28,6 +28,7 @@ import { usePageTitle } from '../hooks/usePageTitle'
 import { problemDetail } from '../lib/problem'
 import { DatePicker } from '../components/DatePicker'
 import { detectGradeLevel, GRADE_LEVEL_LABELS } from '../utils/gradeLevel'
+import { isoWeekToMonday, toIsoDate } from '../utils/isoWeek'
 import { useAuth } from '../auth/useAuth'
 import { useSubscription } from '../hooks/useSubscription'
 import { Select } from '../components/ui/select'
@@ -257,30 +258,19 @@ interface SchemaModalProps {
 }
 
 function isoWeekMonday(year: number, week: number): string {
-  // Jan 4 is always in week 1 (ISO 8601)
-  const jan4 = new Date(year, 0, 4)
-  const dayOfWeek = jan4.getDay() || 7
-  const week1Monday = new Date(jan4)
-  week1Monday.setDate(jan4.getDate() - (dayOfWeek - 1))
-  const monday = new Date(week1Monday)
-  monday.setDate(week1Monday.getDate() + (week - 1) * 7)
-  const pad = (n: number) => n.toString().padStart(2, '0')
-  return `${monday.getFullYear()}-${pad(monday.getMonth() + 1)}-${pad(monday.getDate())}`
+  return toIsoDate(isoWeekToMonday(year, week))
 }
 
 function isoWeekSunday(year: number, week: number): string {
-  const monday = isoWeekMonday(year, week)
-  const d = new Date(`${monday}T00:00:00`)
-  d.setDate(d.getDate() + 6)
-  const pad = (n: number) => n.toString().padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+  const monday = isoWeekToMonday(year, week)
+  return toIsoDate(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6))
 }
 
 function getSchoolYearPresets(): { label: string; start: string; end: string }[] {
   const today = new Date()
   const year = today.getFullYear()
   // School year starts week 32 — if we're past that, current school year started this year
-  const schoolYearStart = new Date(`${isoWeekMonday(year, 32)}T00:00:00`)
+  const schoolYearStart = isoWeekToMonday(year, 32)
   const baseYear = today >= schoolYearStart ? year : year - 1
   return [
     {
