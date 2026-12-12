@@ -74,7 +74,9 @@ export function useListControls<T>(items: T[], controls: ListControls<T>, stateK
       ? `${total} ${total === 1 ? controls.noun.one : controls.noun.other}`
       : `Viser ${visible.length} af ${total}`
 
-  const hasToolbar = !!searchText || (filters?.length ?? 0) > 1 || (sorts?.length ?? 0) > 1
+  // Sorting one row changes nothing, so its controls would look broken.
+  const canSort = (sorts?.length ?? 0) > 1 && total > 1
+  const hasToolbar = !!searchText || (filters?.length ?? 0) > 1 || canSort
 
   function clear() {
     setSearch('')
@@ -96,8 +98,7 @@ export function useListControls<T>(items: T[], controls: ListControls<T>, stateK
     filter,
     onFilter: setFilter,
     filterLabel: controls.filterLabel ?? 'Filtrer',
-    sorts:
-      sorts && sorts.length > 1 ? sorts.map(({ value, label }) => ({ value, label })) : undefined,
+    sorts: canSort ? sorts?.map(({ value, label }) => ({ value, label })) : undefined,
     sort,
     onSort: (v) => {
       setSort(v)
