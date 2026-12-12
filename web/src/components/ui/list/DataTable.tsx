@@ -10,7 +10,10 @@ export interface Column<T> {
   key: string
   header: string
   cell: (row: T) => React.ReactNode
-  /** Makes the column sortable: header click on laptop, the toolbar's sort select on phone. */
+  /**
+   * Makes the column sortable: header click on laptop, the toolbar's sort select on phone.
+   * Return dates as `Date.parse(iso)`: text sorts numerically, so ISO fractional seconds misorder.
+   */
   sortValue?: (row: T) => string | number
   align?: 'left' | 'right'
 }

@@ -98,7 +98,7 @@ Strategy: [docs/TESTING.md](docs/TESTING.md).
 Both must pass:
 
 1. `/verify`: Biome, TypeScript build, dotnet format (auto-fixes), dotnet build, API integration tests (needs Docker), ryni (Markdown links + `SKILL.md` metadata; install with `scripts/setup.ps1`).
-2. `/test`: Playwright e2e (`cd web && npx playwright test --reporter=line`; starts Aspire, or pass `SKIP_ASPIRE=1` if it's already running).
+2. `/test`: Playwright e2e (`cd web && npx playwright test --reporter=line`; reuses a running Aspire stack, or starts one).
 
 Other skills: `/add-migration`, `/codegen`, `/ci-failure` (diagnose a red CI, PR e2e, Staging or deploy run), `/grafana` (push alert rules and dashboards to Grafana Cloud).
 

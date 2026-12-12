@@ -23,9 +23,11 @@ cd web && npx playwright install chromium && npx playwright test --reporter=line
 
 `playwright install` is a no-op when the browser is current; it's there because a `@playwright/test` bump otherwise fails global setup with "Executable doesn't exist".
 
-Playwright config starts the full Aspire stack automatically via `aspire run --non-interactive` if not already up. Pass `SKIP_ASPIRE=1` only if the stack is already running.
+Playwright reuses the Aspire stack if it's already running, and otherwise starts it via `aspire run --non-interactive` (and stops it when the run ends).
 
 Do NOT pre-start Aspire manually. Do NOT poll for port readiness. Just run the command — Playwright handles it.
+
+While fixing one flow, run only its spec (`npx playwright test <spec-name> --reporter=line`); run the whole suite once before declaring done.
 
 ## What to report
 

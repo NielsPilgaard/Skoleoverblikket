@@ -81,12 +81,12 @@ Specs named `*.mobile.spec.ts` run only in the `mobile` project (360×780, touch
 
 **How to run:**
 
-```bash
-# Stack already running (e.g. you started Aspire manually):
-cd web && npm run test:e2e:skip-aspire
+Playwright reuses a stack that is already running. Without one it starts Aspire, and stops it again when the run ends, so every run pays the stack's start-up. For a fast loop, keep the stack up in its own terminal and run only the spec you're working on:
 
-# Let Playwright start the Aspire stack for you:
-cd web && npm run test:e2e
+```bash
+aspire run                                # once, in its own terminal; leave it running
+cd web && npx playwright test sfo         # one spec (a file-name match), reuses the stack
+cd web && npm run test:e2e                # the whole suite, before you push
 ```
 
 ---
