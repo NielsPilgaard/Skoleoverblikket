@@ -57,6 +57,7 @@ public sealed class WalStreamer(
 	WalState wal,
 	OpsBucket ops,
 	DataVolumes volumes,
+	OffsiteRepo offsite,
 	ILogger<WalStreamer> logger) : BackgroundService
 {
 	private static readonly TimeSpan Tick = TimeSpan.FromSeconds(5);
@@ -73,6 +74,11 @@ public sealed class WalStreamer(
 	{
 		Directory.CreateDirectory(_options.WalSpoolDirectory);
 		Directory.CreateDirectory(_options.WalOutboxDirectory);
+		if (offsite.Configured)
+		{
+			Directory.CreateDirectory(_options.WalOffsiteDirectory);
+		}
+
 		try
 		{
 			while (!stoppingToken.IsCancellationRequested)
@@ -279,11 +285,37 @@ public sealed class WalStreamer(
 			{
 				s.Gaps.Add(new WalGap(DateTimeOffset.UtcNow, reason, lastPushed));
 				s.FullBackupRequested = reason;
+
+				// WAL that never reached OVH never reaches the off-site repo either.
+				if (offsite.Configured)
+				{
+					OffsiteGaps.Record(s, reason, lastPushed);
+				}
 			}
 		});
 		wal.Set(s => s with { PushedEnd = 0, PushedTimeline = 0 });
 		logger.LogWarning("WAL streaming reset: {Reason}", reason);
 		await HistoryAsync(gap ? "wal-gap" : "slot", !gap, gap ? $"WAL gap: {reason}. New slot created; full backup requested." : reason, cancellationToken);
+	}
+
+	/// <summary>
+	/// Moves a segment that is in the OVH repo into the off-site queue. If that fails (the queue's
+	/// directory broke), the OVH side carries on: the segment is recorded as an off-site gap, which
+	/// an off-site full backup closes. False when the caller should delete the file.
+	/// </summary>
+	private bool HandOffToOffsite(string path, string name)
+	{
+		try
+		{
+			File.Move(path, Path.Combine(_options.WalOffsiteDirectory, name), overwrite: true);
+			return true;
+		}
+		catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+		{
+			logger.LogError(ex, "Couldn't move {Name} to the off-site queue", name);
+			state.Update(s => OffsiteGaps.Record(s, "Off-site WAL queue unavailable", name));
+			return false;
+		}
 	}
 
 	private async Task PushAsync(CancellationToken cancellationToken)
@@ -318,7 +350,13 @@ public sealed class WalStreamer(
 				return;
 			}
 
-			File.Delete(path);
+			// In the OVH repo now. With an off-site repo the file moves to its queue (same volume, a
+			// rename), and OffsiteWalPusher pushes it from there; it never holds up this loop.
+			if (!offsite.Configured || !HandOffToOffsite(path, name))
+			{
+				File.Delete(path);
+			}
+
 			if (Wal.SegmentName().IsMatch(name))
 			{
 				var segment = new RepoSegment(name, DateTimeOffset.UtcNow);

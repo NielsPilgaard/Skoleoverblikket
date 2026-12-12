@@ -31,6 +31,9 @@ public sealed record DrillResult(
 
 public sealed record VerifyResult(DateTimeOffset At, bool Ok, string Summary);
 
+/// <summary>A run of the nightly files sync to the off-site bucket. <see cref="StartedAt"/> bounds which files the copy must hold.</summary>
+public sealed record FilesSyncResult(DateTimeOffset StartedAt, DateTimeOffset At, bool Ok, string Summary);
+
 /// <summary>A break in the WAL chain. PITR can't cross it; the next full backup closes it.</summary>
 public sealed record WalGap(DateTimeOffset DetectedAt, string Reason, string? LastPushedSegment, DateTimeOffset? ClosedAt = null, string? ClosedByBackup = null);
 
@@ -94,6 +97,17 @@ public sealed class AgentState
 	public Dictionary<string, DateTimeOffset> Checklist { get; set; } = [];
 
 	public ManualDrill? LastManualDrill { get; set; }
+
+	/// <summary>When the agent first ran with the off-site repo set up (task 53 Phase 2).</summary>
+	public DateTimeOffset? OffsiteSince { get; set; }
+
+	/// <summary>Why an off-site full backup must run as soon as possible (first start, dropped WAL), or null.</summary>
+	public string? OffsiteFullRequested { get; set; }
+
+	/// <summary>Breaks in the off-site WAL chain. The next off-site full backup closes them.</summary>
+	public List<WalGap> OffsiteGaps { get; set; } = [];
+
+	public FilesSyncResult? LastFilesSync { get; set; }
 
 	/// <summary>The quarterly manual drill is due 3 months after the last one, the first one 3 months after the agent's first start.</summary>
 	[JsonIgnore]

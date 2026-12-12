@@ -18,6 +18,7 @@ public static class BackupPages
 		app.MapGet("/drills", Drills);
 		app.MapPost("/actions/backup", StartBackup);
 		app.MapPost("/actions/verify", StartVerify);
+		app.MapPost("/actions/offsite", StartOffsite);
 		app.MapPost("/actions/drill", StartDrill);
 		app.MapPost("/drills/manual", LogManualDrill);
 		app.MapGet("/job/{id:guid}", JobPage);
@@ -27,7 +28,7 @@ public static class BackupPages
 	/// <summary>School hours, when a backup's I/O competes with teachers and parents.</summary>
 	private static bool InSchoolHours(DateTimeOffset now) => Fmt.Local(now).Hour is >= 7 and < 16;
 
-	private static async Task<IResult> Backups(HttpContext context, StatusBuilder statusBuilder, RepoInfoCache repo, StateStore state, JobRunner jobs, CancellationToken cancellationToken)
+	private static async Task<IResult> Backups(HttpContext context, StatusBuilder statusBuilder, RepoInfoCache repo, StateStore state, JobRunner jobs, OffsiteRepo offsite, CancellationToken cancellationToken)
 	{
 		var status = await statusBuilder.BuildAsync(cancellationToken);
 		var snapshot = repo.Current;
@@ -54,6 +55,13 @@ public static class BackupPages
 			<span class="muted small">Reads and decrypts all backups and WAL.</span></div>
 			""");
 
+		var offsiteForm = offsite.Configured
+			? Form(context, "/actions/offsite", $"""
+				<div class="actions"><button type="submit"{(busy ? " disabled" : "")}>Copy off-site now</button>
+				<span class="muted small">Off-site full backup and files sync, as at night.</span></div>
+				""")
+			: "<p class=\"muted small\">Not set up. See RESTORE.md, Off-site copy.</p>";
+
 		var ranges = string.Concat(snapshot.Ranges.OrderByDescending(r => r.To).Select(r =>
 			$"<tr><td>{r.Timeline}</td><td>{E(Fmt.DateTime(r.From))}</td><td>{E(Fmt.DateTime(r.To))}</td><td class=\"mono\">{E(r.FromBackup)}</td></tr>"));
 		var backupRows = string.Concat(snapshot.Backups.OrderByDescending(b => b.StartedAt).Select(b => $"""
@@ -75,6 +83,7 @@ public static class BackupPages
 			<div class="grid">
 			{Card("Manual backup", backupForm)}
 			{Card("Verify", verifyForm)}
+			{Card("Off-site copy", offsiteForm)}
 			</div>
 			<h2>Restorable</h2>
 			<p class="muted">{walRange}</p>
@@ -137,6 +146,25 @@ public static class BackupPages
 		var job = jobs.TryStart(JobKind.Verify, "Manual verify", async (job, ct) =>
 		{
 			var outcome = await backups.VerifyAsync(job, ct);
+			scheduler.RefreshSoon();
+			return outcome;
+		});
+		return job is null
+			? Results.Redirect(Redirect("/backups", error: Busy))
+			: Results.Redirect($"/job/{job.Id}");
+	}
+
+	private static async Task<IResult> StartOffsite(JobRunner jobs, OffsiteRepo offsite, OffsiteService offsiteService, OpsBucket ops, Scheduler scheduler, CancellationToken cancellationToken)
+	{
+		if (!offsite.Configured)
+		{
+			return Results.Redirect(Redirect("/backups", error: "The off-site repo isn't set up."));
+		}
+
+		await Audit(ops, "Console: off-site copy", cancellationToken);
+		var job = jobs.TryStart(JobKind.Offsite, "Manual off-site copy", async (job, ct) =>
+		{
+			var outcome = await offsiteService.RunAsync(job, "Started from the console", withFiles: true, ct);
 			scheduler.RefreshSoon();
 			return outcome;
 		});

@@ -18,8 +18,11 @@ public sealed record RepoBackup(
 	public double DurationSeconds => (StoppedAt - StartedAt).TotalSeconds;
 }
 
-/// <summary>A WAL segment in the repo. <see cref="PushedAt"/> is the object's time, i.e. when the agent pushed it.</summary>
-public sealed record RepoSegment(string Name, DateTimeOffset PushedAt)
+/// <summary>
+/// A WAL segment in the repo. <see cref="PushedAt"/> is the object's time, i.e. when the agent pushed it.
+/// <see cref="Partial"/>: a pushed <c>.partial</c>, which archive-get never fetches, so it doesn't make a range.
+/// </summary>
+public sealed record RepoSegment(string Name, DateTimeOffset PushedAt, bool Partial = false)
 {
 	public int Timeline => int.Parse(Name[..8], NumberStyles.HexNumber, CultureInfo.InvariantCulture);
 
@@ -42,6 +45,9 @@ public sealed record RepoSnapshot(
 	public static readonly RepoSnapshot Empty = new(DateTimeOffset.MinValue, false, "Not read yet", [], [], []);
 
 	public RepoBackup? NewestFull => Backups.Where(b => b.Type == "full").MaxBy(b => b.StoppedAt);
+
+	/// <summary>The newest full backup with all its WAL in the repo. pgBackRest can finish a backup whose WAL never arrives (archive-check=n).</summary>
+	public RepoBackup? NewestRestorableFull => Backups.Where(b => b.Type == "full" && Ranges.Any(r => r.FromBackup == b.Label)).MaxBy(b => b.StoppedAt);
 	public RepoBackup? Oldest => Backups.MinBy(b => b.StartedAt);
 	/// <summary>The segment pushed last. After flipping back to an older volume that's a lower timeline, so order by time first.</summary>
 	public RepoSegment? NewestSegment => Segments.MaxBy(s => (s.PushedAt, s.Timeline, s.Index));
@@ -76,10 +82,69 @@ public static partial class Wal
 /// <summary>
 /// Thin wrapper over the pgbackrest CLI. Repo settings come from PGBACKREST_* env vars. pg1-path is
 /// the live volume, which changes when a restore goes live, so it's passed per call, not in the config.
+/// One instance per repo: <see cref="Primary"/> (OVH, repo1) and <see cref="Offsite"/> (Scaleway,
+/// repo2). Each one's child processes only see their own repo's variables, so one repo failing never
+/// fails a command for the other (task 53 Phase 2).
 /// </summary>
-public sealed class PgBackRest(IOptions<AgentOptions> options, DataVolumes volumes)
+public sealed class PgBackRest
 {
-	private readonly AgentOptions _options = options.Value;
+	public const string OffsiteConfigPath = "/etc/pgbackrest/pgbackrest-offsite.conf";
+	private const string Repo1Prefix = "PGBACKREST_REPO1_";
+	private const string Repo2Prefix = "PGBACKREST_REPO2_";
+
+	private readonly AgentOptions _options;
+	private readonly DataVolumes _volumes;
+
+	private PgBackRest(AgentOptions options, DataVolumes volumes, string name, IReadOnlyDictionary<string, string?> environment)
+	{
+		_options = options;
+		_volumes = volumes;
+		Name = name;
+		Environment = environment;
+	}
+
+	/// <summary>Changes to the inherited environment for this repo's pgbackrest processes, and for a Postgres that replays WAL from it.</summary>
+	public IReadOnlyDictionary<string, string?> Environment { get; }
+
+	/// <summary>"OVH" or "off-site", for logs and the console.</summary>
+	public string Name { get; }
+
+	/// <summary>The OVH repo (repo1, pgbackrest.conf). Never sees repo2's variables.</summary>
+	public static PgBackRest Primary(IOptions<AgentOptions> options, DataVolumes volumes) =>
+		new(options.Value, volumes, "OVH", Without(Repo2Prefix));
+
+	/// <summary>
+	/// The off-site repo (repo2, pgbackrest-offsite.conf). Never sees repo1's variables. Its own come from
+	/// <see cref="OffsiteOptions"/>, so they exist only in this repo's processes.
+	/// </summary>
+	public static PgBackRest Offsite(IOptions<AgentOptions> options, OffsiteOptions offsite, DataVolumes volumes)
+	{
+		var environment = Without(Repo1Prefix);
+		foreach (var name in Without(Repo2Prefix).Keys)
+		{
+			environment[name] = null;
+		}
+
+		environment["PGBACKREST_CONFIG"] = OffsiteConfigPath;
+		environment[Repo2Prefix + "S3_ENDPOINT"] = offsite.S3Endpoint;
+		environment[Repo2Prefix + "S3_REGION"] = offsite.S3Region;
+		environment[Repo2Prefix + "S3_BUCKET"] = offsite.S3Bucket;
+		environment[Repo2Prefix + "S3_KEY"] = offsite.S3Key;
+		environment[Repo2Prefix + "S3_KEY_SECRET"] = offsite.S3KeySecret;
+		environment[Repo2Prefix + "CIPHER_PASS"] = offsite.CipherPass;
+		if (!string.IsNullOrWhiteSpace(offsite.S3Port))
+		{
+			environment[Repo2Prefix + "STORAGE_PORT"] = offsite.S3Port;
+		}
+
+		return new(options.Value, volumes, "off-site", environment);
+	}
+
+	/// <summary>Removes every inherited variable with <paramref name="prefix"/> from the child's environment.</summary>
+	private static Dictionary<string, string?> Without(string prefix) =>
+		System.Environment.GetEnvironmentVariables().Keys.Cast<string>()
+			.Where(name => name.StartsWith(prefix, StringComparison.Ordinal))
+			.ToDictionary(name => name, _ => (string?)null);
 
 	/// <summary>Commands that read the cluster. pgBackRest rejects --pg1-path on the repo-only ones (info, verify, expire).</summary>
 	private static readonly string[] ClusterCommands = ["stanza-create", "check", "backup", "archive-push", "restore"];
@@ -89,10 +154,10 @@ public sealed class PgBackRest(IOptions<AgentOptions> options, DataVolumes volum
 		var list = arguments.ToList();
 		if (list.Any(ClusterCommands.Contains) && !list.Any(a => a.StartsWith("--pg1-path=", StringComparison.Ordinal)))
 		{
-			list.Insert(0, $"--pg1-path={volumes.LiveDirectory}");
+			list.Insert(0, $"--pg1-path={_volumes.LiveDirectory}");
 		}
 
-		return Shell.RunAsync("pgbackrest", [$"--stanza={_options.Stanza}", .. list], log, cancellationToken);
+		return Shell.RunAsync("pgbackrest", [$"--stanza={_options.Stanza}", .. list], log, cancellationToken, Environment);
 	}
 
 	/// <summary>
@@ -193,7 +258,9 @@ public sealed class PgBackRest(IOptions<AgentOptions> options, DataVolumes volum
 				continue;
 			}
 
-			segments.Add(new RepoSegment(file[..24], DateTimeOffset.FromUnixTimeSeconds(entry.Value.GetProperty("time").GetInt64())));
+			// Segments are stored as "<name>-<sha1>.zst", pushed partials as "<name>.partial-<sha1>.zst".
+			var partial = file.AsSpan(24).StartsWith(".partial", StringComparison.Ordinal);
+			segments.Add(new RepoSegment(file[..24], DateTimeOffset.FromUnixTimeSeconds(entry.Value.GetProperty("time").GetInt64()), partial));
 		}
 
 		return segments;
@@ -207,6 +274,7 @@ public sealed class PgBackRest(IOptions<AgentOptions> options, DataVolumes volum
 	public static List<RestorableRange> Ranges(IReadOnlyList<RepoBackup> backups, IReadOnlyList<RepoSegment> segments)
 	{
 		var byTimeline = segments
+			.Where(s => !s.Partial)
 			.GroupBy(s => s.Timeline)
 			.ToDictionary(g => g.Key, g => g.GroupBy(s => s.Index).ToDictionary(x => x.Key, x => x.Max(s => s.PushedAt)));
 
@@ -242,24 +310,34 @@ public sealed class PgBackRest(IOptions<AgentOptions> options, DataVolumes volum
 /// <summary>The last repo snapshot. pgbackrest info and repo-ls list S3, so they run on the status tick and after jobs, not per page view.</summary>
 public sealed class RepoInfoCache(PgBackRest pgBackRest)
 {
+	private readonly SemaphoreSlim _refresh = new(1, 1);
 	private RepoSnapshot _snapshot = RepoSnapshot.Empty;
 
 	public RepoSnapshot Current => Volatile.Read(ref _snapshot);
 
 	/// <summary>
 	/// Reads the repo again. If it can't be read (S3 down), keeps the last good lists with the error,
-	/// so the console still shows what was restorable instead of "no backups".
+	/// so the console still shows what was restorable instead of "no backups". One refresh at a time,
+	/// so a slow periodic read can't publish its older lists over the ones a job just read.
 	/// </summary>
 	public async Task<RepoSnapshot> RefreshAsync(CancellationToken cancellationToken)
 	{
-		var snapshot = await pgBackRest.SnapshotAsync(cancellationToken);
-		var previous = Current;
-		if (snapshot.Error is not null && snapshot.Backups.Count == 0 && previous.Backups.Count > 0)
+		await _refresh.WaitAsync(cancellationToken);
+		try
 		{
-			snapshot = previous with { ReadAt = snapshot.ReadAt, StanzaOk = false, Error = snapshot.Error };
-		}
+			var snapshot = await pgBackRest.SnapshotAsync(cancellationToken);
+			var previous = Current;
+			if (snapshot.Error is not null && snapshot.Backups.Count == 0 && previous.Backups.Count > 0)
+			{
+				snapshot = previous with { ReadAt = snapshot.ReadAt, StanzaOk = false, Error = snapshot.Error };
+			}
 
-		Volatile.Write(ref _snapshot, snapshot);
-		return snapshot;
+			Volatile.Write(ref _snapshot, snapshot);
+			return snapshot;
+		}
+		finally
+		{
+			_refresh.Release();
+		}
 	}
 }

@@ -136,6 +136,22 @@ services:
       PGBACKREST_REPO1_S3_KEY: ${PGBACKREST_REPO1_S3_KEY:-}
       PGBACKREST_REPO1_S3_KEY_SECRET: ${PGBACKREST_REPO1_S3_KEY_SECRET:-}
       PGBACKREST_REPO1_CIPHER_PASS: ${PGBACKREST_REPO1_CIPHER_PASS:-}
+      # Off-site copy at Scaleway (task 53 Phase 2, docs/RESTORE.md §15). Off while the bucket is unset.
+      # Not PGBACKREST_REPO2_*: those would reach every pgbackrest run in the container. The agent
+      # passes them to its own off-site calls only.
+      Offsite__S3Endpoint: ${Offsite_S3Endpoint:-}
+      Offsite__S3Region: ${Offsite_S3Region:-}
+      Offsite__S3Bucket: ${Offsite_S3Bucket:-}
+      Offsite__S3Key: ${Offsite_S3Key:-}
+      Offsite__S3KeySecret: ${Offsite_S3KeySecret:-}
+      Offsite__CipherPass: ${Offsite_CipherPass:-}
+      Offsite__FilesSourceServiceUrl: ${Offsite_FilesSourceServiceUrl:-}
+      Offsite__FilesSourceRegion: ${Offsite_FilesSourceRegion:-}
+      Offsite__FilesSourceBucket: ${Offsite_FilesSourceBucket:-}
+      Offsite__FilesSourceAccessKey: ${Offsite_FilesSourceAccessKey:-}
+      Offsite__FilesSourceSecretKey: ${Offsite_FilesSourceSecretKey:-}
+      Offsite__FilesCryptPassword: ${Offsite_FilesCryptPassword:-}
+      Offsite__FilesCryptSalt: ${Offsite_FilesCryptSalt:-}
       OpsBucket__ServiceUrl: ${OpsBucket_ServiceUrl:-}
       OpsBucket__AccessKey: ${OpsBucket_AccessKey:-}
       OpsBucket__SecretKey: ${OpsBucket_SecretKey:-}
@@ -143,6 +159,7 @@ services:
       Heartbeats__Backup: ${Heartbeats_Backup:-}
       Heartbeats__Drill: ${Heartbeats_Drill:-}
       Heartbeats__Verify: ${Heartbeats_Verify:-}
+      Heartbeats__Offsite: ${Heartbeats_Offsite:-}
       Heartbeats__ElmahIo__ApiKey: ${Heartbeats_ElmahIo_ApiKey:-}
       Heartbeats__ElmahIo__LogId: ${Heartbeats_ElmahIo_LogId:-}
       # Not empty when unset: an empty enum fails binding, and an empty suffix would turn failures into successes.

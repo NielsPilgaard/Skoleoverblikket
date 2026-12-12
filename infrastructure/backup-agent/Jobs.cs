@@ -10,6 +10,7 @@ public enum JobKind
 	Verify,
 	Restore,
 	DeleteOldVolume,
+	Offsite,
 }
 
 public sealed record JobOutcome(bool Ok, string Summary, object? Details = null);

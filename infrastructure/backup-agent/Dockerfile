@@ -24,6 +24,7 @@ RUN apt-get update \
  && chmod 0700 /pgdata/a /pgdata/b /drill
 
 COPY infrastructure/backup-agent/pgbackrest.conf /etc/pgbackrest/pgbackrest.conf
+COPY infrastructure/backup-agent/pgbackrest-offsite.conf /etc/pgbackrest/pgbackrest-offsite.conf
 COPY --from=build /app /app
 
 # Runs as the Postgres uid (999), so it can read the live data volume (0700) and own what it restores.

@@ -235,7 +235,7 @@ public sealed class RestoreService(
 		}
 
 		job.Log("Starting a temporary Postgres on the spare, replaying WAL…");
-		await using var temp = await TempPostgres.StartAsync(spare, "restore", 5433, job.Log, cancellationToken);
+		await using var temp = await TempPostgres.StartAsync(spare, "restore", 5433, pgBackRest, job.Log, cancellationToken);
 		var report = await checks.RunAsync(temp, target.Target, job.Log, cancellationToken);
 		var reached = report.ReachedAt ?? target.Target ?? DateTimeOffset.UtcNow;
 

@@ -181,7 +181,12 @@ public sealed class TempPostgres : IAsyncDisposable
 		_log = log;
 	}
 
-	public static async Task<TempPostgres> StartAsync(string dataDirectory, string name, int port, Action<string> log, CancellationToken cancellationToken)
+	/// <summary>
+	/// Starts Postgres on a restored data directory. <paramref name="repo"/> is the repo it was restored
+	/// from: recovery runs pgBackRest's archive-get as restore_command, and that child has to see the
+	/// same repo settings as the restore, or it would read the other repo (or fail on its variables).
+	/// </summary>
+	public static async Task<TempPostgres> StartAsync(string dataDirectory, string name, int port, PgBackRest repo, Action<string> log, CancellationToken cancellationToken)
 	{
 		var socketDirectory = Path.Combine(Path.GetTempPath(), $"{name}-sock");
 		Directory.CreateDirectory(socketDirectory);
@@ -202,7 +207,7 @@ public sealed class TempPostgres : IAsyncDisposable
 			"-c max_slot_wal_keep_size=-1",
 			"-c track_commit_timestamp=on");
 
-		var result = await Shell.RunAsync("pg_ctl", ["-D", dataDirectory, "-l", logFile, "-o", settings, "-w", "-t", "600", "start"], log, cancellationToken);
+		var result = await Shell.RunAsync("pg_ctl", ["-D", dataDirectory, "-l", logFile, "-o", settings, "-w", "-t", "600", "start"], log, cancellationToken, repo.Environment);
 		server._running = result.Ok;
 		if (!result.Ok || !await server.WaitUntilPromotedAsync(cancellationToken))
 		{
