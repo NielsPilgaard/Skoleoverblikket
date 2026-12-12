@@ -136,14 +136,15 @@ services:
       PGBACKREST_REPO1_S3_KEY: ${PGBACKREST_REPO1_S3_KEY:-}
       PGBACKREST_REPO1_S3_KEY_SECRET: ${PGBACKREST_REPO1_S3_KEY_SECRET:-}
       PGBACKREST_REPO1_CIPHER_PASS: ${PGBACKREST_REPO1_CIPHER_PASS:-}
-      # Off-site copy at Scaleway (task 53 Phase 2, docs/RESTORE.md §15). Off while the bucket is unset;
-      # the agent keeps these away from the OVH repo's pgbackrest calls, so empty values are fine.
-      PGBACKREST_REPO2_S3_ENDPOINT: ${PGBACKREST_REPO2_S3_ENDPOINT:-}
-      PGBACKREST_REPO2_S3_REGION: ${PGBACKREST_REPO2_S3_REGION:-}
-      PGBACKREST_REPO2_S3_BUCKET: ${PGBACKREST_REPO2_S3_BUCKET:-}
-      PGBACKREST_REPO2_S3_KEY: ${PGBACKREST_REPO2_S3_KEY:-}
-      PGBACKREST_REPO2_S3_KEY_SECRET: ${PGBACKREST_REPO2_S3_KEY_SECRET:-}
-      PGBACKREST_REPO2_CIPHER_PASS: ${PGBACKREST_REPO2_CIPHER_PASS:-}
+      # Off-site copy at Scaleway (task 53 Phase 2, docs/RESTORE.md §15). Off while the bucket is unset.
+      # Not PGBACKREST_REPO2_*: those would reach every pgbackrest run in the container. The agent
+      # passes them to its own off-site calls only.
+      Offsite__S3Endpoint: ${Offsite_S3Endpoint:-}
+      Offsite__S3Region: ${Offsite_S3Region:-}
+      Offsite__S3Bucket: ${Offsite_S3Bucket:-}
+      Offsite__S3Key: ${Offsite_S3Key:-}
+      Offsite__S3KeySecret: ${Offsite_S3KeySecret:-}
+      Offsite__CipherPass: ${Offsite_CipherPass:-}
       Offsite__FilesSourceServiceUrl: ${Offsite_FilesSourceServiceUrl:-}
       Offsite__FilesSourceRegion: ${Offsite_FilesSourceRegion:-}
       Offsite__FilesSourceBucket: ${Offsite_FilesSourceBucket:-}

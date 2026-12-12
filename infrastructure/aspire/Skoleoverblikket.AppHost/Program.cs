@@ -143,14 +143,14 @@ backupAgent.WithUrlForEndpoint("console", url =>
            .WithEnvironment("PGBACKREST_REPO1_S3_KEY_SECRET", "minioadmin")
            .WithEnvironment("PGBACKREST_REPO1_CIPHER_PASS", "dev-cipher-pass")
            // The off-site copy (task 53 Phase 2): Silo again, standing in for Scaleway.
-           .WithEnvironment("PGBACKREST_REPO2_S3_ENDPOINT",
+           .WithEnvironment("Offsite__S3Endpoint",
                             ReferenceExpression.Create($"http://{siloS3.Property(EndpointProperty.Host)}"))
-           .WithEnvironment("PGBACKREST_REPO2_STORAGE_PORT", siloS3.Property(EndpointProperty.Port))
-           .WithEnvironment("PGBACKREST_REPO2_S3_REGION", "us-east-1")
-           .WithEnvironment("PGBACKREST_REPO2_S3_BUCKET", "offsite")
-           .WithEnvironment("PGBACKREST_REPO2_S3_KEY", "minioadmin")
-           .WithEnvironment("PGBACKREST_REPO2_S3_KEY_SECRET", "minioadmin")
-           .WithEnvironment("PGBACKREST_REPO2_CIPHER_PASS", "dev-offsite-cipher-pass")
+           .WithEnvironment("Offsite__S3Port", siloS3.Property(EndpointProperty.Port))
+           .WithEnvironment("Offsite__S3Region", "us-east-1")
+           .WithEnvironment("Offsite__S3Bucket", "offsite")
+           .WithEnvironment("Offsite__S3Key", "minioadmin")
+           .WithEnvironment("Offsite__S3KeySecret", "minioadmin")
+           .WithEnvironment("Offsite__CipherPass", "dev-offsite-cipher-pass")
            .WithEnvironment("Offsite__FilesSourceServiceUrl", siloS3)
            .WithEnvironment("Offsite__FilesSourceRegion", "us-east-1")
            .WithEnvironment("Offsite__FilesSourceBucket", "skoleoverblikket")

@@ -20,16 +20,23 @@ public static class Shell
 		Action<string>? onLine = null,
 		CancellationToken cancellationToken = default,
 		IReadOnlyDictionary<string, string?>? environment = null,
-		string? input = null)
+		string? input = null,
+		Action<string>? onStdout = null)
 	{
 		using var process = Start(fileName, arguments, environment, redirectInput: input is not null);
 		var output = new List<string>();
 
-		void Collect(string? line)
+		// Only the last lines are kept; onStdout sees every stdout line, for output longer than that.
+		void Collect(string? line, bool stdout)
 		{
 			if (line is null)
 			{
 				return;
+			}
+
+			if (stdout)
+			{
+				onStdout?.Invoke(line);
 			}
 
 			lock (output)
@@ -44,8 +51,8 @@ public static class Shell
 			onLine?.Invoke(line);
 		}
 
-		process.OutputDataReceived += (_, e) => Collect(e.Data);
-		process.ErrorDataReceived += (_, e) => Collect(e.Data);
+		process.OutputDataReceived += (_, e) => Collect(e.Data, stdout: true);
+		process.ErrorDataReceived += (_, e) => Collect(e.Data, stdout: false);
 		process.BeginOutputReadLine();
 		process.BeginErrorReadLine();
 		if (input is not null)

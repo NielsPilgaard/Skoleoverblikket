@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using Microsoft.Extensions.Options;
 
 namespace Skoleoverblikket.BackupAgent;
@@ -45,15 +44,66 @@ public sealed class OffsiteWalState
 /// <summary>The off-site pgBackRest repo and its last snapshot. <see cref="Configured"/> is fixed for the agent's lifetime.</summary>
 public sealed class OffsiteRepo
 {
-	public OffsiteRepo(IOptions<AgentOptions> options, DataVolumes volumes)
+	public OffsiteRepo(IOptions<AgentOptions> options, IOptions<OffsiteOptions> offsite, DataVolumes volumes)
 	{
-		Cli = PgBackRest.Offsite(options, volumes);
+		Configured = offsite.Value.Configured;
+		Cli = PgBackRest.Offsite(options, offsite.Value, volumes);
 		Info = new RepoInfoCache(Cli);
 	}
 
-	public bool Configured { get; } = PgBackRest.OffsiteConfigured;
+	public bool Configured { get; }
 	public PgBackRest Cli { get; }
 	public RepoInfoCache Info { get; }
+}
+
+/// <summary>Breaks in the off-site WAL chain, kept in <see cref="AgentState.OffsiteGaps"/>.</summary>
+public static class OffsiteGaps
+{
+	/// <summary>
+	/// Records that WAL up to <paramref name="segment"/> is missing off-site and asks for an off-site full
+	/// backup. Repeats of the same reason extend the open gap instead of adding one per segment. True
+	/// when a new gap was added.
+	/// </summary>
+	public static bool Record(AgentState state, string reason, string? segment)
+	{
+		state.OffsiteFullRequested = reason;
+		var open = state.OffsiteGaps.FindLastIndex(g => g.ClosedAt is null && g.Reason == reason);
+		if (open >= 0)
+		{
+			state.OffsiteGaps[open] = state.OffsiteGaps[open] with { LastPushedSegment = segment ?? state.OffsiteGaps[open].LastPushedSegment };
+			return false;
+		}
+
+		state.OffsiteGaps.Add(new WalGap(DateTimeOffset.UtcNow, reason, segment));
+		return true;
+	}
+
+	/// <summary>
+	/// Closes the open gaps a backup made irrelevant: those whose missing WAL ends before the backup's
+	/// first segment. A gap from later on stays open, with its request. True when none is left open.
+	/// </summary>
+	public static bool CloseBefore(AgentState state, RepoBackup backup)
+	{
+		for (var i = 0; i < state.OffsiteGaps.Count; i++)
+		{
+			var gap = state.OffsiteGaps[i];
+			var superseded = gap.LastPushedSegment is { Length: >= 24 } segment
+				? string.CompareOrdinal(segment[..24], backup.WalStart) < 0
+				: gap.DetectedAt < backup.StartedAt;
+			if (gap.ClosedAt is null && superseded)
+			{
+				state.OffsiteGaps[i] = gap with { ClosedAt = DateTimeOffset.UtcNow, ClosedByBackup = backup.Label };
+			}
+		}
+
+		var allClosed = state.OffsiteGaps.All(g => g.ClosedAt is not null);
+		if (allClosed)
+		{
+			state.OffsiteFullRequested = null;
+		}
+
+		return allClosed;
+	}
 }
 
 /// <summary>
@@ -131,6 +181,8 @@ public sealed class OffsiteWalPusher(
 
 	private async Task TickAsync(CancellationToken cancellationToken)
 	{
+		// First, so a stanza-create retrying against a dead endpoint can't hold up the cap.
+		await TrimAsync(cancellationToken);
 		if (!_stanzaReady && DateTimeOffset.UtcNow >= _stanzaRetryAt)
 		{
 			var result = await repo.Cli.StanzaCreateAsync(null, cancellationToken);
@@ -143,8 +195,6 @@ public sealed class OffsiteWalPusher(
 		{
 			await PushAsync(cancellationToken);
 		}
-
-		await TrimAsync(cancellationToken);
 	}
 
 	private List<(string Path, string Name)> Queue() =>
@@ -154,10 +204,26 @@ public sealed class OffsiteWalPusher(
 			.OrderBy(f => Wal.HistoryName().IsMatch(f.Name) ? 0 : 1)
 			.ThenBy(f => f.Name, StringComparer.Ordinal)];
 
+	/// <summary>
+	/// Pushes the queue in order. A slow Scaleway can make one pass take long while WAL keeps arriving,
+	/// so the cap is checked between pushes too; a segment the trim dropped is skipped.
+	/// </summary>
 	private async Task PushAsync(CancellationToken cancellationToken)
 	{
+		var nextTrim = DateTimeOffset.UtcNow + Tick;
 		foreach (var (path, name) in Queue())
 		{
+			if (DateTimeOffset.UtcNow >= nextTrim)
+			{
+				await TrimAsync(cancellationToken);
+				nextTrim = DateTimeOffset.UtcNow + Tick;
+			}
+
+			if (!File.Exists(path))
+			{
+				continue;
+			}
+
 			var result = await repo.Cli.ArchivePushAsync(path, cancellationToken);
 			if (!result.Ok && Wal.PartialName().IsMatch(name))
 			{
@@ -196,6 +262,7 @@ public sealed class OffsiteWalPusher(
 		var bytes = files.Sum(f => f.Bytes);
 		var cap = offsiteOptions.Value.WalQueueMaxBytes;
 		string? lastDropped = null;
+		Exception? failed = null;
 		if (bytes > cap)
 		{
 			foreach (var (path, name, size) in files.Where(f => !Wal.HistoryName().IsMatch(f.Name)))
@@ -205,7 +272,17 @@ public sealed class OffsiteWalPusher(
 					break;
 				}
 
-				File.Delete(path);
+				try
+				{
+					File.Delete(path);
+				}
+				catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+				{
+					// Record what was dropped so far; the rest is retried next tick.
+					failed = ex;
+					break;
+				}
+
 				bytes -= size;
 				lastDropped = name;
 			}
@@ -213,19 +290,22 @@ public sealed class OffsiteWalPusher(
 
 		var left = Directory.EnumerateFiles(_directory).Count();
 		wal.Set(s => s with { QueueBytes = bytes, QueueFiles = left });
-		if (lastDropped is null)
+		if (lastDropped is not null)
 		{
-			return;
+			var reason = $"Off-site WAL queue over {Fmt.Bytes(cap)}: oldest segments dropped";
+			var added = false;
+			state.Update(s => added = OffsiteGaps.Record(s, reason, lastDropped));
+			logger.LogWarning("{Reason}, up to {Segment}", reason, lastDropped);
+			if (added)
+			{
+				await ops.AppendHistoryAsync(new HistoryEntry(DateTimeOffset.UtcNow, "offsite-gap", false, $"{reason}. Off-site full backup requested."), cancellationToken);
+			}
 		}
 
-		var reason = $"Off-site WAL queue over {Fmt.Bytes(cap)}: dropped segments up to {lastDropped}";
-		state.Update(s =>
+		if (failed is not null)
 		{
-			s.OffsiteGaps.Add(new WalGap(DateTimeOffset.UtcNow, reason, lastDropped));
-			s.OffsiteFullRequested = reason;
-		});
-		logger.LogWarning("{Reason}", reason);
-		await ops.AppendHistoryAsync(new HistoryEntry(DateTimeOffset.UtcNow, "offsite-gap", false, $"{reason}. Off-site full backup requested."), cancellationToken);
+			throw new IOException("Off-site WAL queue: couldn't drop a segment", failed);
+		}
 	}
 }
 
@@ -250,15 +330,38 @@ public sealed class OffsiteService(
 	public async Task<JobOutcome> RunAsync(Job job, string reason, bool withFiles, CancellationToken cancellationToken)
 	{
 		var started = DateTimeOffset.UtcNow;
-		var database = await BackupAsync(job, reason, cancellationToken);
-		var files = withFiles && FilesConfigured ? await SyncFilesAsync(job, cancellationToken) : null;
+		var database = await PhaseAsync("Off-site backup", () => BackupAsync(job, reason, cancellationToken), job, cancellationToken);
+		var files = withFiles && FilesConfigured ? await PhaseAsync("Files sync", () => SyncFilesAsync(job, cancellationToken), job, cancellationToken) : null;
 
 		var ok = database.Ok && files?.Ok != false;
 		var filesNote = files?.Summary ?? (FilesConfigured ? "" : "Files copy not set up.");
 		var summary = $"{database.Summary} {filesNote}".Trim();
-		var health = !ok ? Health.Unhealthy : FilesConfigured ? Health.Healthy : Health.Degraded;
+
+		// A database-only run (a repair) must not report an earlier failed files sync as healthy.
+		var lastFiles = state.Read(s => s.LastFilesSync);
+		var filesFailing = files is null && FilesConfigured && lastFiles is { Ok: false };
+		if (filesFailing)
+		{
+			summary += $" Last files sync failed: {lastFiles!.Summary}";
+		}
+
+		var health = !ok || filesFailing ? Health.Unhealthy : FilesConfigured ? Health.Healthy : Health.Degraded;
 		await heartbeats.SendAsync(Heartbeats.Kind.Offsite, health, summary, DateTimeOffset.UtcNow - started, cancellationToken);
 		return new JobOutcome(ok, summary, new { database = database.Details, files = files?.Summary, reason });
+	}
+
+	/// <summary>The database and the files are independent: one failing, even with an exception, doesn't skip the other.</summary>
+	private static async Task<JobOutcome> PhaseAsync(string name, Func<Task<JobOutcome>> phase, Job job, CancellationToken cancellationToken)
+	{
+		try
+		{
+			return await phase();
+		}
+		catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+		{
+			job.Log($"{name} failed: {ex.Message}");
+			return new JobOutcome(false, $"{name} failed: {ex.GetType().Name}");
+		}
 	}
 
 	private async Task<JobOutcome> BackupAsync(Job job, string reason, CancellationToken cancellationToken)
@@ -280,27 +383,18 @@ public sealed class OffsiteService(
 
 		// archive-check=n, as on the OVH repo: the agent checks itself that the backup's WAL reached
 		// the off-site repo. It goes OVH first, then the off-site queue.
-		job.Log($"Waiting for WAL segment {backup.WalStop} to reach the off-site repo…");
+		// expire-auto=n in pgbackrest-offsite.conf: nothing old is expired before this backup is restorable.
+		job.Log($"Waiting for WAL {backup.WalStart}…{backup.WalStop} to reach the off-site repo…");
 		await live.MarkAsync(cancellationToken);
-		if (!await WaitForSegmentAsync(backup.WalStop, cancellationToken))
+		if (!await WaitForBackupWalAsync(backup, cancellationToken))
 		{
-			return new JobOutcome(false, $"Off-site backup {backup.Label}: WAL segment {backup.WalStop} didn't reach the off-site repo within {WalWait.TotalMinutes:0} min");
+			return new JobOutcome(false, $"Off-site backup {backup.Label}: WAL {backup.WalStart}…{backup.WalStop} not all in the off-site repo within {WalWait.TotalMinutes:0} min");
 		}
 
+		state.Update(s => OffsiteGaps.CloseBefore(s, backup));
 		job.Log("WAL in the off-site repo. Expiring old off-site backups…");
 		var expire = await repo.Cli.ExpireAsync(job.Log, cancellationToken);
 		snapshot = await repo.Info.RefreshAsync(cancellationToken);
-		state.Update(s =>
-		{
-			s.OffsiteFullRequested = null;
-			for (var i = 0; i < s.OffsiteGaps.Count; i++)
-			{
-				if (s.OffsiteGaps[i].ClosedAt is null)
-				{
-					s.OffsiteGaps[i] = s.OffsiteGaps[i] with { ClosedAt = DateTimeOffset.UtcNow, ClosedByBackup = backup.Label };
-				}
-			}
-		});
 
 		var retention = BackupService.RetentionCheck(snapshot, agentOptions.Value.RetentionDays);
 		var summary = $"Off-site backup {backup.Label}: {Fmt.Bytes(backup.DatabaseBytes)} ({Fmt.Bytes(backup.RepoBytes)} in repo) in {Fmt.Duration(backup.DurationSeconds)}, {snapshot.Backups.Count} off-site backups.";
@@ -314,24 +408,25 @@ public sealed class OffsiteService(
 			: new JobOutcome(true, summary, new { backup.Label, backup.DatabaseBytes, backup.RepoBytes, backup.DurationSeconds });
 	}
 
-	private async Task<bool> WaitForSegmentAsync(string segmentName, CancellationToken cancellationToken)
+	/// <summary>
+	/// Waits until the repo holds every full WAL segment from the backup's start to its stop, i.e. until
+	/// the repo listing gives the backup a restorable range. Partials don't count: archive-get never
+	/// fetches them. The WAL loop's progress only decides when to look.
+	/// </summary>
+	private async Task<bool> WaitForBackupWalAsync(RepoBackup backup, CancellationToken cancellationToken)
 	{
-		var segment = new RepoSegment(segmentName, default);
-		var end = Wal.SegmentEnd(segmentName);
+		var stop = new RepoSegment(backup.WalStop, default);
+		var end = Wal.SegmentEnd(backup.WalStop);
 		var deadline = DateTimeOffset.UtcNow + WalWait;
 		var nextRepoCheck = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(30);
 		while (DateTimeOffset.UtcNow < deadline)
 		{
 			var current = wal.Current;
-			if (current.PushedTimeline == segment.Timeline && current.PushedEnd >= end)
-			{
-				return true;
-			}
-
-			if (DateTimeOffset.UtcNow >= nextRepoCheck)
+			var pushed = current.PushedTimeline == stop.Timeline && current.PushedEnd >= end;
+			if (pushed || DateTimeOffset.UtcNow >= nextRepoCheck)
 			{
 				var snapshot = await repo.Info.RefreshAsync(cancellationToken);
-				if (snapshot.Segments.Any(s => s.Timeline == segment.Timeline && s.Index >= segment.Index))
+				if (snapshot.Ranges.Any(r => r.FromBackup == backup.Label))
 				{
 					return true;
 				}
@@ -339,15 +434,16 @@ public sealed class OffsiteService(
 				nextRepoCheck = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(30);
 			}
 
-			await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken);
+			await Task.Delay(TimeSpan.FromSeconds(pushed ? 10 : 2), cancellationToken);
 		}
 
 		return false;
 	}
 
 	/// <summary>
-	/// rclone sync of the files bucket into the encrypted off-site copy. Logs at NOTICE only: object
-	/// keys are ids, but a stray name in a key must not end up in the job log.
+	/// rclone sync of the files bucket into the encrypted off-site copy. Object keys are ids, but a
+	/// stray name in a key must not end up in the job log, the status or a heartbeat, so rclone's
+	/// lines go through <see cref="Rclone.Redact"/> and the summary is built from counts.
 	/// </summary>
 	private async Task<JobOutcome> SyncFilesAsync(Job job, CancellationToken cancellationToken)
 	{
@@ -359,12 +455,13 @@ public sealed class OffsiteService(
 			"sync", rclone.Source, Rclone.Destination,
 			"--fast-list", "--transfers=4", "--checkers=8",
 			"--log-level=NOTICE", "--stats=1m", "--stats-one-line", "--stats-log-level=NOTICE",
-		], job.Log, cancellationToken);
+		], line => job.Log(Rclone.Redact(line)), cancellationToken);
 		// The last one-line stats: "12.3 MiB / 12.3 MiB, 100%, …". No file names in it.
 		var stats = result.Output.LastOrDefault(l => l.Contains("NOTICE:", StringComparison.Ordinal) && l.Contains('%'));
+		var errors = result.Output.Count(l => l.Contains("ERROR :", StringComparison.Ordinal));
 		var summary = result.Ok
 			? $"Files synced in {Fmt.Duration((DateTimeOffset.UtcNow - started).TotalSeconds)}{(stats is null ? "." : $" ({Shorten(stats)}).")}"
-			: $"Files sync failed: {result.Tail(2)}";
+			: $"Files sync failed (rclone exit {result.ExitCode}, {errors} errors; job log for details).";
 		state.Update(s => s.LastFilesSync = new FilesSyncResult(started, DateTimeOffset.UtcNow, result.Ok, summary));
 		return new JobOutcome(result.Ok, summary);
 	}
@@ -397,20 +494,41 @@ public sealed class OffsiteService(
 		// Only files the last sync must have copied (older than its start); newer uploads go off-site tonight.
 		var minAge = (long)Math.Ceiling((DateTimeOffset.UtcNow - lastSync.StartedAt).TotalSeconds);
 		var rclone = await Rclone.CreateAsync(options.Value, cancellationToken);
-		var list = await rclone.RunAsync(["lsf", rclone.Source, "--recursive", "--files-only", "--fast-list", $"--min-age={minAge}s"], null, cancellationToken);
-		if (!list.Ok)
+
+		// Reservoir sampling over stdout as it streams: every file has the same chance, however many
+		// there are, and rclone's own messages (stderr) never become a path.
+		var size = options.Value.FilesDrillSample;
+		var sample = new List<string>(size);
+		long seen = 0;
+		void Offer(string line)
 		{
-			return new CheckResult("Off-site files", false, $"Can't list the files bucket: {list.Tail(1)}");
+			if (line.Length == 0)
+			{
+				return;
+			}
+
+			seen++;
+			if (sample.Count < size)
+			{
+				sample.Add(line);
+			}
+			else if (Random.Shared.NextInt64(seen) is var slot && slot < size)
+			{
+				sample[(int)slot] = line;
+			}
 		}
 
-		var candidates = list.Output.Where(line => line.Length > 0).ToArray();
-		if (candidates.Length == 0)
+		var list = await rclone.RunAsync(["lsf", rclone.Source, "--recursive", "--files-only", "--fast-list", $"--min-age={minAge}s"], null, cancellationToken, Offer);
+		if (!list.Ok)
+		{
+			return new CheckResult("Off-site files", false, $"Can't list the files bucket (rclone exit {list.ExitCode})");
+		}
+
+		if (sample.Count == 0)
 		{
 			return new CheckResult("Off-site files", null, "No files to compare yet");
 		}
 
-		RandomNumberGenerator.Shuffle(candidates.AsSpan());
-		var sample = candidates.Take(options.Value.FilesDrillSample).ToList();
 		var listFile = Path.Combine(Path.GetTempPath(), $"offsite-sample-{Guid.NewGuid():N}.txt");
 		try
 		{
@@ -449,8 +567,6 @@ public sealed class Rclone
 
 	public static async Task<Rclone> CreateAsync(OffsiteOptions options, CancellationToken cancellationToken)
 	{
-		static string Env(string name) => Environment.GetEnvironmentVariable(name) ?? "";
-		var bucket = Env("PGBACKREST_REPO2_S3_BUCKET");
 		var environment = new Dictionary<string, string?>
 		{
 			// No config file: everything is below.
@@ -467,10 +583,10 @@ public sealed class Rclone
 
 			["RCLONE_CONFIG_OFFSITE_TYPE"] = "s3",
 			["RCLONE_CONFIG_OFFSITE_PROVIDER"] = "Other",
-			["RCLONE_CONFIG_OFFSITE_ENDPOINT"] = Endpoint(Env("PGBACKREST_REPO2_S3_ENDPOINT"), Env("PGBACKREST_REPO2_STORAGE_PORT")),
-			["RCLONE_CONFIG_OFFSITE_REGION"] = Env("PGBACKREST_REPO2_S3_REGION"),
-			["RCLONE_CONFIG_OFFSITE_ACCESS_KEY_ID"] = Env("PGBACKREST_REPO2_S3_KEY"),
-			["RCLONE_CONFIG_OFFSITE_SECRET_ACCESS_KEY"] = Env("PGBACKREST_REPO2_S3_KEY_SECRET"),
+			["RCLONE_CONFIG_OFFSITE_ENDPOINT"] = Endpoint(options.S3Endpoint, options.S3Port),
+			["RCLONE_CONFIG_OFFSITE_REGION"] = options.S3Region,
+			["RCLONE_CONFIG_OFFSITE_ACCESS_KEY_ID"] = options.S3Key,
+			["RCLONE_CONFIG_OFFSITE_SECRET_ACCESS_KEY"] = options.S3KeySecret,
 			["RCLONE_CONFIG_OFFSITE_FORCE_PATH_STYLE"] = "true",
 			["RCLONE_CONFIG_OFFSITE_NO_CHECK_BUCKET"] = "true",
 			// Scaleway allows 1000 parts per multipart upload.
@@ -480,7 +596,7 @@ public sealed class Rclone
 			["RCLONE_CONFIG_OFFSITE_UPLOAD_CUTOFF"] = "0",
 
 			["RCLONE_CONFIG_OFFSITECRYPT_TYPE"] = "crypt",
-			["RCLONE_CONFIG_OFFSITECRYPT_REMOTE"] = $"offsite:{bucket}/{options.FilesPrefix.Trim('/')}",
+			["RCLONE_CONFIG_OFFSITECRYPT_REMOTE"] = $"offsite:{options.S3Bucket}/{options.FilesPrefix.Trim('/')}",
 			["RCLONE_CONFIG_OFFSITECRYPT_PASSWORD"] = await ObscureAsync(options.FilesCryptPassword, cancellationToken),
 			["RCLONE_CONFIG_OFFSITECRYPT_PASSWORD2"] = await ObscureAsync(options.FilesCryptSalt, cancellationToken),
 		};
@@ -488,8 +604,25 @@ public sealed class Rclone
 		return new Rclone(environment, $"source:{options.FilesSourceBucket}");
 	}
 
-	public Task<ShellResult> RunAsync(IEnumerable<string> arguments, Action<string>? log, CancellationToken cancellationToken) =>
-		Shell.RunAsync("rclone", arguments, log, cancellationToken, _environment);
+	public Task<ShellResult> RunAsync(IEnumerable<string> arguments, Action<string>? log, CancellationToken cancellationToken, Action<string>? onStdout = null) =>
+		Shell.RunAsync("rclone", arguments, log, cancellationToken, _environment, onStdout: onStdout);
+
+	/// <summary>
+	/// rclone logs "LEVEL : object key: message". Keeps the level and message, drops the key, so a
+	/// file's name never reaches the job log.
+	/// </summary>
+	public static string Redact(string line)
+	{
+		var level = line.IndexOf(": ", StringComparison.Ordinal);
+		if (level < 0)
+		{
+			return line;
+		}
+
+		var rest = line[(level + 2)..];
+		var key = rest.IndexOf(": ", StringComparison.Ordinal);
+		return key < 0 ? line : $"{line[..(level + 2)]}<file>: {rest[(key + 2)..]}";
+	}
 
 	/// <summary>pgBackRest takes a bare host plus a port setting; rclone wants a URL.</summary>
 	public static string Endpoint(string endpoint, string port)

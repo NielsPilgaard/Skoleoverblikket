@@ -171,7 +171,7 @@ GRANT SELECT ON "SchoolDeletionRecords", "__EFMigrationsHistory" TO backup_agent
 | Live and spare database | Docker volumes `skoleoverblikket-pgdata-a` / `-b`; `/pg-control/active` (volume `skoleoverblikket-pg-control`) says which one Postgres starts on |
 | WAL not yet in the repo | Docker volume `skoleoverblikket-wal-receive` |
 | Backups (encrypted) | pgBackRest repo bucket at OVH (`PGBACKREST_REPO1_S3_BUCKET`) |
-| Off-site copy (encrypted): backups, WAL, uploaded files | Scaleway bucket `skoleoverblikket-offsite` (`PGBACKREST_REPO2_S3_BUCKET`): `pgbackrest/` and `files/` (§15) |
+| Off-site copy (encrypted): backups, WAL, uploaded files | Scaleway bucket `skoleoverblikket-offsite` (`Offsite_S3Bucket`): `pgbackrest/` and `files/` (§15) |
 | Status, history, deleted-schools ledger | Ops bucket `skoleoverblikket-ops` (`status.json`, `history/`, `ledger.json`, `migrations.json`) |
 | Console access key, agent state | Docker volume `skoleoverblikket-backup-agent-state` |
 | Secrets (S3 keys, cipher passes, files crypt password and salt, role passwords) | Dokploy env and the password manager. Print the three off-site secrets and the OVH cipher pass too: without them the copies are unreadable |
@@ -183,8 +183,8 @@ A second copy at Scaleway (Paris), so a fire at OVH or a lost OVH account doesn'
 
 | What | How it gets there | How fresh |
 |---|---|---|
-| Database (app and Keycloak) | pgBackRest repo2 under `pgbackrest/`: every WAL segment after it reaches OVH, plus a full backup at 03:00 | Seconds behind OVH. Point-in-time restore over the last 14 days |
-| Uploaded files | rclone sync of the files bucket into `files/` at 03:00, names and contents encrypted (rclone `crypt`). A file deleted at OVH stays as an old version for 13 days | Last night |
+| Database (app and Keycloak) | pgBackRest repo2 under `pgbackrest/`: every WAL segment after it reaches OVH, plus a full backup at 03:00 | Seconds behind OVH. Point-in-time restore over the last 12 days |
+| Uploaded files | rclone sync of the files bucket into `files/` at 03:00, names and contents encrypted (rclone `crypt`). A file deleted at OVH stays as an old version for 12 days | Last night |
 
 The weekly drill restores from the off-site repo and compares 20 random files, so a lost key or a broken copy shows within a week. The console's overview has an "Off-site copy" card, and **Backups → Copy off-site now** runs the nightly job by hand.
 
@@ -194,7 +194,7 @@ The checklist version, with what follows the merge, is in [manual-steps.md](../i
 
 1. **Bucket.** Scaleway console, region `fr-par`: create `skoleoverblikket-offsite` with **Object Lock** on. That's only possible when the bucket is created, and it turns on versioning.
 2. **Object Lock default retention:** Compliance, 13 days. Nobody, us included, can delete an object version for 13 days after it was written. Someone who takes over the VPS can't wipe the copy.
-3. **Lifecycle rules**, so deleted data really goes within the DPA's 14 days: prefix `pgbackrest/`: delete noncurrent versions after 1 day. Prefix `files/`: delete noncurrent versions after 13 days. Both: abort incomplete multipart uploads after 1 day. pgBackRest itself keeps 14 days of backups; what it expires becomes a noncurrent version and is gone a day later. If the console doesn't offer noncurrent-version expiry, stop: the DPA promise depends on it.
+3. **Lifecycle rules**, so deleted data really goes within the DPA's 14 days: prefix `pgbackrest/`: delete noncurrent versions after 1 day. Prefix `files/`: delete noncurrent versions after 12 days. Both: abort incomplete multipart uploads after 1 day. The off-site repo keeps 12 days (`repo2-retention-full=12`), so a backup is 12–13 days old when pgBackRest removes it, and its noncurrent version goes a day later: at most 14 days. A file deleted at OVH leaves the copy at the next sync (within a day) and is gone 12 days after that. If the console doesn't offer noncurrent-version expiry, stop: the DPA promise depends on it.
 4. **Key.** An IAM application for the agent with an API key that can read and write objects in this bucket only (bucket policy). Deny it changes to the bucket policy, lifecycle and Object Lock settings.
 5. **Read-only key for the files bucket** at OVH (Object Storage → Users), allowed to read the files bucket only.
 6. **Secrets:** `openssl rand -base64 48` three times: the off-site cipher pass, the files crypt password and the files crypt salt. Not the same as the OVH cipher pass. Password manager, and on paper with the OVH cipher pass.
@@ -202,12 +202,12 @@ The checklist version, with what follows the merge, is in [manual-steps.md](../i
 8. **Dokploy env** ([DEPLOYMENT.md](DEPLOYMENT.md#self-hosted-postgres-and-the-backup-agent)), then redeploy:
 
    ```text
-   PGBACKREST_REPO2_S3_ENDPOINT=s3.fr-par.scw.cloud
-   PGBACKREST_REPO2_S3_REGION=fr-par
-   PGBACKREST_REPO2_S3_BUCKET=skoleoverblikket-offsite
-   PGBACKREST_REPO2_S3_KEY=<step 4>
-   PGBACKREST_REPO2_S3_KEY_SECRET=<step 4>
-   PGBACKREST_REPO2_CIPHER_PASS=<step 6>
+   Offsite_S3Endpoint=s3.fr-par.scw.cloud
+   Offsite_S3Region=fr-par
+   Offsite_S3Bucket=skoleoverblikket-offsite
+   Offsite_S3Key=<step 4>
+   Offsite_S3KeySecret=<step 4>
+   Offsite_CipherPass=<step 6>
    Offsite_FilesSourceServiceUrl=https://s3.rbx.io.cloud.ovh.net
    Offsite_FilesSourceRegion=rbx
    Offsite_FilesSourceBucket=skoleoverblikket
@@ -222,32 +222,37 @@ The checklist version, with what follows the merge, is in [manual-steps.md](../i
 
 ### Restore the database from it
 
-The restore wizard reads the main repo. When OVH is gone, make the off-site repo the main repo: in the agent's env (Dokploy, or `agent.env` in §10) put the off-site values under the `PGBACKREST_REPO1_*` names, with the **off-site** cipher pass, and empty every `PGBACKREST_REPO2_*`. Both repos use the path `/pgbackrest` and stanza `main`, so the agent can't tell the difference. Then §3–§5 as usual. The ops bucket is at OVH too: without it the deleted-schools list is empty, so check deletions by hand (§5). New backups and WAL now go to Scaleway; put the OVH values back once OVH works again, and take a full backup.
+The restore wizard reads the main repo. When OVH is gone, make the off-site repo the main repo: in the agent's env (Dokploy, or `agent.env` in §10) put the off-site values under the `PGBACKREST_REPO1_*` names, with the **off-site** cipher pass, and empty `Offsite_S3Bucket` (that switches the off-site copy off; leave the other `Offsite_*` values, the files restore below reads them). Both repos use the path `/pgbackrest` and stanza `main`, so the agent can't tell the difference. Then §3–§5 as usual. The ops bucket is at OVH too: without it the deleted-schools list is empty, so check deletions by hand (§5). New backups and WAL now go to Scaleway; put the OVH values back once OVH works again, and take a full backup.
 
 To look at the off-site repo without changing anything:
 
 ```bash
 docker exec $(docker ps -qf label=com.docker.compose.service=backup-agent) sh -c \
-  'unset $(env | grep -o "^PGBACKREST_REPO1_[A-Z0-9_]*"); PGBACKREST_CONFIG=/etc/pgbackrest/pgbackrest-offsite.conf pgbackrest --stanza=main info'
+  'unset $(env | grep -o "^PGBACKREST_REPO1_[A-Z0-9_]*"); PGBACKREST_CONFIG=/etc/pgbackrest/pgbackrest-offsite.conf \
+   PGBACKREST_REPO2_S3_ENDPOINT="$Offsite__S3Endpoint" PGBACKREST_REPO2_S3_REGION="$Offsite__S3Region" \
+   PGBACKREST_REPO2_S3_BUCKET="$Offsite__S3Bucket" PGBACKREST_REPO2_S3_KEY="$Offsite__S3Key" \
+   PGBACKREST_REPO2_S3_KEY_SECRET="$Offsite__S3KeySecret" PGBACKREST_REPO2_CIPHER_PASS="$Offsite__CipherPass" \
+   pgbackrest --stanza=main info'
 ```
 
 ### Restore uploaded files from it
 
-Inside the agent container (`docker exec -it <agent> bash`), define the remotes from the agent's own env:
+Inside the agent container (`docker exec -it <agent> bash`), define the remotes from the agent's own env. After the database failover above, `Offsite__S3Bucket` is empty and the bucket name is in `PGBACKREST_REPO1_S3_BUCKET`; the first line picks whichever is set:
 
 ```bash
+bucket="${Offsite__S3Bucket:-$PGBACKREST_REPO1_S3_BUCKET}"
 export RCLONE_CONFIG=/dev/null \
   RCLONE_CONFIG_OFFSITE_TYPE=s3 RCLONE_CONFIG_OFFSITE_PROVIDER=Other RCLONE_CONFIG_OFFSITE_FORCE_PATH_STYLE=true \
-  RCLONE_CONFIG_OFFSITE_ENDPOINT="https://$PGBACKREST_REPO2_S3_ENDPOINT" RCLONE_CONFIG_OFFSITE_REGION="$PGBACKREST_REPO2_S3_REGION" \
-  RCLONE_CONFIG_OFFSITE_ACCESS_KEY_ID="$PGBACKREST_REPO2_S3_KEY" RCLONE_CONFIG_OFFSITE_SECRET_ACCESS_KEY="$PGBACKREST_REPO2_S3_KEY_SECRET" \
-  RCLONE_CONFIG_OFFSITECRYPT_TYPE=crypt RCLONE_CONFIG_OFFSITECRYPT_REMOTE="offsite:$PGBACKREST_REPO2_S3_BUCKET/files"
+  RCLONE_CONFIG_OFFSITE_ENDPOINT="https://$Offsite__S3Endpoint" RCLONE_CONFIG_OFFSITE_REGION="$Offsite__S3Region" \
+  RCLONE_CONFIG_OFFSITE_ACCESS_KEY_ID="$Offsite__S3Key" RCLONE_CONFIG_OFFSITE_SECRET_ACCESS_KEY="$Offsite__S3KeySecret" \
+  RCLONE_CONFIG_OFFSITECRYPT_TYPE=crypt RCLONE_CONFIG_OFFSITECRYPT_REMOTE="offsite:$bucket/files"
 export RCLONE_CONFIG_OFFSITECRYPT_PASSWORD="$(printf %s "$Offsite__FilesCryptPassword" | rclone obscure -)" \
   RCLONE_CONFIG_OFFSITECRYPT_PASSWORD2="$(printf %s "$Offsite__FilesCryptSalt" | rclone obscure -)"
 rclone lsf offsitecrypt:files/<school id>/      # decrypted listing, same keys as the files bucket
 ```
 
 - **Everything back** (a new files bucket, or the old one emptied): define a `TARGET` remote the same way with a key that can write the files bucket, then `rclone copy offsitecrypt: target:<files bucket> --s3-upload-cutoff=0`. Never `sync` in that direction.
-- **One file deleted before last night's sync:** it's an old version in `files/` for 13 days. `rclone cryptdecode --reverse offsitecrypt: files/<school id>/<file id>.<ext>` gives its encrypted name; restore that version in the Scaleway console, then copy it back as above.
+- **One file deleted before last night's sync:** it's an old version in `files/` for 12 days. `rclone cryptdecode --reverse offsitecrypt: files/<school id>/<file id>.<ext>` gives its encrypted name; restore that version in the Scaleway console, then copy it back as above.
 - Uploads since the last sync aren't in the copy.
 
 ### After setting it up

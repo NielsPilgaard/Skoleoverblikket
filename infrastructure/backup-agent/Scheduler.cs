@@ -69,7 +69,7 @@ public sealed class Scheduler(
 				if (offsite.Configured && DateTimeOffset.UtcNow >= _nextOffsiteInfo && _offsiteRefresh is not { IsCompleted: false })
 				{
 					_nextOffsiteInfo = DateTimeOffset.UtcNow + OffsiteInfoInterval;
-					_offsiteRefresh = Task.Run(() => offsite.Info.RefreshAsync(stoppingToken), stoppingToken);
+					_offsiteRefresh = Task.Run(() => RefreshOffsiteAsync(stoppingToken), stoppingToken);
 				}
 
 				StartDueJob();
@@ -80,6 +80,22 @@ public sealed class Scheduler(
 			}
 
 			await Task.Delay(Tick, stoppingToken).ContinueWith(_ => { }, CancellationToken.None);
+		}
+	}
+
+	/// <summary>A failed read already shows as the snapshot's error; anything thrown is logged here, not lost in the task.</summary>
+	private async Task RefreshOffsiteAsync(CancellationToken cancellationToken)
+	{
+		try
+		{
+			await offsite.Info.RefreshAsync(cancellationToken);
+		}
+		catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+		{
+		}
+		catch (Exception ex)
+		{
+			logger.LogError(ex, "Off-site repo refresh failed");
 		}
 	}
 
@@ -178,9 +194,13 @@ public sealed class Scheduler(
 		else if (offsite.Configured && offsiteWal.Current.StanzaReady && state.Read(s => s.OffsiteFullRequested) is { } offsiteRequested
 			&& Attempt("requested-offsite", now, TimeSpan.FromMinutes(30)))
 		{
-			// The database only, unless files have never been copied (first start).
-			var withFiles = state.Read(s => s.LastFilesSync) is null;
-			Run("offsite", JobKind.Offsite, "Off-site copy", (job, ct) => offsiteService.RunAsync(job, offsiteRequested, withFiles, ct), "requested-offsite");
+			// The database only, unless files have never been copied (first start) or tonight's copy is
+			// still due: then this run is tonight's. A database-only run never counts as the nightly one.
+			var nightlyDue = Fmt.Local(now).Hour >= offsiteOptions.Value.Hour
+				&& state.Read(s => s.LastScheduled.GetValueOrDefault("offsite")) != DateOnly.FromDateTime(Fmt.Local(now).DateTime);
+			var withFiles = state.Read(s => s.LastFilesSync) is null || nightlyDue;
+			Run(withFiles ? "offsite" : "requested-offsite", JobKind.Offsite, "Off-site copy",
+				(job, ct) => offsiteService.RunAsync(job, offsiteRequested, withFiles, ct), "requested-offsite");
 		}
 		else if (offsite.Configured && Due("offsite", offsiteOptions.Value.Hour, null, now))
 		{

@@ -337,10 +337,11 @@ public sealed class StatusBuilder(
 			issue(Health.Degraded, $"Off-site pgbackrest info failing: {snapshot.Error}");
 		}
 
-		var newestFull = snapshot.NewestFull;
+		// Only a full whose WAL reached the repo counts: one without its WAL can't be restored.
+		var newestFull = snapshot.NewestRestorableFull;
 		if (repoRead && (newestFull is null ? settledIn : now - newestFull.StoppedAt > TimeSpan.FromHours(26)))
 		{
-			issue(Health.Unhealthy, newestFull is null ? "No off-site full backup" : $"Newest off-site full backup is from {Fmt.DateTime(newestFull.StoppedAt)} (over 26 h)");
+			issue(Health.Unhealthy, newestFull is null ? "No restorable off-site full backup" : $"Newest restorable off-site full backup is from {Fmt.DateTime(newestFull.StoppedAt)} (over 26 h)");
 		}
 
 		var retention = BackupService.RetentionCheck(snapshot, _options.RetentionDays);

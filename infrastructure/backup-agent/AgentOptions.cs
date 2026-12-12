@@ -97,13 +97,31 @@ public sealed class AgentOptions
 
 /// <summary>
 /// The off-site copy at Scaleway (task 53 Phase 2): pgBackRest repo2 for the database and an
-/// rclone-encrypted copy of the uploaded files, in the same bucket. The repo itself is set up with
-/// <c>PGBACKREST_REPO2_*</c> env vars (see pgbackrest-offsite.conf); everything is off until
-/// <c>PGBACKREST_REPO2_S3_BUCKET</c> is set. Bound from the "Offsite" section.
+/// rclone-encrypted copy of the uploaded files, in the same bucket. Everything is off until
+/// <see cref="S3Bucket"/> is set. Bound from the "Offsite" section.
 /// </summary>
 public sealed class OffsiteOptions
 {
 	public const string SectionName = "Offsite";
+
+	/// <summary>
+	/// The Scaleway bucket and its key. Not <c>PGBACKREST_REPO2_*</c> in the container's env: those would
+	/// reach every <c>pgbackrest</c> run in it, including the runbook's <c>docker exec</c> calls, which
+	/// fail on repo2 options without its config. The agent sets them for its off-site calls only.
+	/// </summary>
+	public string S3Endpoint { get; init; } = "";
+
+	/// <summary>Only for an endpoint on another port than 443 (local dev).</summary>
+	public string S3Port { get; init; } = "";
+	public string S3Region { get; init; } = "";
+	public string S3Bucket { get; init; } = "";
+	public string S3Key { get; init; } = "";
+	public string S3KeySecret { get; init; } = "";
+
+	/// <summary>pgBackRest's cipher pass for the off-site repo. Not the OVH one.</summary>
+	public string CipherPass { get; init; } = "";
+
+	public bool Configured => !string.IsNullOrWhiteSpace(S3Bucket);
 
 	/// <summary>Nightly off-site full backup and files sync, after the 02:00 OVH full backup.</summary>
 	public int Hour { get; init; } = 3;
@@ -132,7 +150,7 @@ public sealed class OffsiteOptions
 	public int FilesDrillSample { get; init; } = 20;
 
 	public bool FilesConfigured =>
-		new[] { FilesSourceServiceUrl, FilesSourceBucket, FilesSourceAccessKey, FilesSourceSecretKey, FilesCryptPassword, FilesCryptSalt }
+		Configured && new[] { FilesSourceServiceUrl, FilesSourceBucket, FilesSourceAccessKey, FilesSourceSecretKey, FilesCryptPassword, FilesCryptSalt }
 			.All(v => !string.IsNullOrWhiteSpace(v));
 }
 

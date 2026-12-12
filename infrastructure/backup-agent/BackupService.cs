@@ -148,6 +148,30 @@ public sealed class BackupService(
 		var primary = await repo.RefreshAsync(cancellationToken);
 		var offsiteSnapshot = offsite.Configured ? await offsite.Info.RefreshAsync(cancellationToken) : null;
 		var fromOffsite = offsiteSnapshot is { Backups.Count: > 0 };
+
+		// Point-in-time 30 minutes back (53 Phase 4). Too early for that (a fresh repo): just before the
+		// newest heartbeat commit that is known to be in the repo, so the drill still replays WAL.
+		// A time target needs a commit after it in the archive, which that heartbeat is. The fallback
+		// only knows what reached OVH, so it isn't used for the off-site repo.
+		DateTimeOffset? target = DateTimeOffset.UtcNow.AddMinutes(-30);
+		CheckResult? offsitePoint = null;
+		if (fromOffsite && offsiteSnapshot!.RangeFor(target.Value) is null)
+		{
+			if (offsiteSnapshot.Backups.Min(b => b.StoppedAt) > target)
+			{
+				// Set up less than 30 minutes ago: restore its newest backup, without a point in time.
+				offsitePoint = new CheckResult("Off-site point in time", null, "Off-site repo is younger than 30 minutes: restored its newest backup without a point in time");
+			}
+			else
+			{
+				// A gap, or WAL lagging: the off-site repo can't reach the target. Say so, and still prove
+				// point-in-time restore from OVH.
+				offsitePoint = new CheckResult("Off-site point in time", false,
+					$"No unbroken off-site WAL reaches {Fmt.DateTime(target)}, so the drill restored from the OVH repo. Off-site restorable up to {Fmt.DateTime(offsiteSnapshot.NewestRestorable)}");
+				fromOffsite = false;
+			}
+		}
+
 		var source = fromOffsite ? offsite.Cli : pgBackRest;
 		var snapshot = fromOffsite ? offsiteSnapshot! : primary;
 		var newest = snapshot.Backups.MaxBy(b => b.StoppedAt);
@@ -156,11 +180,6 @@ public sealed class BackupService(
 			return await DrillFailedAsync("No backups to restore", total.Elapsed, cancellationToken);
 		}
 
-		// Point-in-time 30 minutes back (53 Phase 4). Too early for that (a fresh repo): just before the
-		// newest heartbeat commit that is known to be in the repo, so the drill still replays WAL.
-		// A time target needs a commit after it in the archive, which that heartbeat is. The fallback
-		// only knows what reached OVH, so it isn't used for the off-site repo.
-		DateTimeOffset? target = DateTimeOffset.UtcNow.AddMinutes(-30);
 		var range = snapshot.RangeFor(target.Value);
 		if (range is null && !fromOffsite && wal.Current.DataSecuredAt is { } secured)
 		{
@@ -215,6 +234,11 @@ public sealed class BackupService(
 				var recoverySeconds = recoveryWatch.Elapsed.TotalSeconds;
 				report = await checks.RunAsync(temp, target, job.Log, cancellationToken);
 				await temp.StopAsync();
+				if (offsitePoint is not null)
+				{
+					report.Checks.Add(offsitePoint);
+				}
+
 				report.Checks.AddRange(await RepoChecksAsync(primary, offsiteSnapshot, opts.RetentionDays, job.Log, cancellationToken));
 
 				var ok = report.Checks.All(c => c.Ok != false);
@@ -261,9 +285,9 @@ public sealed class BackupService(
 			RetentionCheck(primary, retentionDays) with { Name = "Retention (OVH)" },
 			RetentionCheck(offsiteSnapshot, retentionDays) with { Name = "Retention (off-site)" },
 		};
-		var newestOffsite = offsiteSnapshot.NewestFull;
+		var newestOffsite = offsiteSnapshot.NewestRestorableFull;
 		checks.Add(newestOffsite is null
-			? new CheckResult("Off-site backup", false, offsiteSnapshot.Error ?? "No off-site full backup")
+			? new CheckResult("Off-site backup", false, offsiteSnapshot.Error ?? "No restorable off-site full backup")
 			: new CheckResult("Off-site backup", DateTimeOffset.UtcNow - newestOffsite.StoppedAt <= TimeSpan.FromHours(26),
 				$"Newest off-site full {Fmt.DateTime(newestOffsite.StoppedAt)}, newest OVH full {Fmt.DateTime(primary.NewestFull?.StoppedAt)}"));
 		if (await offsiteService.CheckFilesAsync(log, cancellationToken) is { } files)

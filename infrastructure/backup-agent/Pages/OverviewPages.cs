@@ -107,7 +107,7 @@ public static class OverviewPages
 	{
 		if (!offsite.Configured)
 		{
-			return """<p><span class="pill warn">not set up</span></p><p class="small muted">Everything is at OVH only. Set the <code>PGBACKREST_REPO2_*</code> and <code>Offsite_*</code> variables (RESTORE.md, Off-site copy).</p>""";
+			return """<p><span class="pill warn">not set up</span></p><p class="small muted">Everything is at OVH only. Set the <code>Offsite_*</code> variables (RESTORE.md, Off-site copy).</p>""";
 		}
 
 		var files = !offsite.FilesConfigured
@@ -147,11 +147,20 @@ public static class OverviewPages
 			: "<span class=\"muted\">not sent yet</span>";
 	}
 
-	private static async Task<IResult> Ledger(HttpContext context, StatusBuilder statusBuilder, OpsBucket ops, RepoInfoCache repo, IOptions<AgentOptions> options, CancellationToken cancellationToken)
+	private static async Task<IResult> Ledger(HttpContext context, StatusBuilder statusBuilder, OpsBucket ops, RepoInfoCache repo, OffsiteRepo offsite, IOptions<AgentOptions> options, CancellationToken cancellationToken)
 	{
 		var status = await statusBuilder.BuildAsync(cancellationToken);
 		var ledger = await ops.ReadAsync<List<LedgerEntry>>(OpsBucket.LedgerKey, preferRemote: false, cancellationToken) ?? [];
+
+		// The oldest restore point in either repo; they expire on their own. Unknown (null) counts as
+		// "still in backups".
 		var oldest = repo.Current.OldestRestorable;
+		if (offsite.Configured)
+		{
+			var offsiteOldest = offsite.Info.Current.OldestRestorable;
+			oldest = oldest is null || offsiteOldest is null ? null : oldest < offsiteOldest ? oldest : offsiteOldest;
+		}
+
 		var retention = options.Value.RetentionDays;
 		var rows = string.Concat(ledger.OrderByDescending(e => e.DeletedAt).Select(e =>
 		{
