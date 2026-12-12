@@ -25,8 +25,13 @@ export async function api<T>(page: Page, method: string, path: string, body?: un
   return result.json as T
 }
 
-/** The token from the newest parent invitation emailed to `email` after `since`. */
-export async function parentInvitationToken(page: Page, email: string, since: number): Promise<string> {
+/** The token from the newest invitation of this kind emailed to `email` after `since`. */
+export async function invitationToken(
+  page: Page,
+  email: string,
+  since: number,
+  kind: 'parent-invitation' | 'board-invitation' = 'parent-invitation'
+): Promise<string> {
   for (let i = 0; i < 20; i++) {
     const list = (await (await page.request.get(`${MAILPIT_API}/messages`)).json()) as {
       messages?: { ID: string; Created: string; To: { Address: string }[] }[]
@@ -40,17 +45,18 @@ export async function parentInvitationToken(page: Page, email: string, since: nu
         HTML?: string
         Text?: string
       }
-      const match = `${detail.Text ?? ''}\n${detail.HTML ?? ''}`.match(/\/parent-invitation\/([^"'\s<>]+)/)
+      const match = `${detail.Text ?? ''}\n${detail.HTML ?? ''}`.match(new RegExp(`/${kind}/([^"'\\s<>]+)`))
       if (match) return match[1]
     }
     await page.waitForTimeout(500)
   }
-  throw new Error(`No parent invitation email to ${email}`)
+  throw new Error(`No ${kind} email to ${email}`)
 }
 
 export type ParentLogin = {
   parentId: string
   classId: string
+  studentId: string
   parentName: string
   studentName: string
   context: BrowserContext
@@ -102,7 +108,7 @@ export async function createParentLogin(
   }
   const page = await context.newPage()
   try {
-    const token = await parentInvitationToken(adminPage, email, invitedAt)
+    const token = await invitationToken(adminPage, email, invitedAt)
     await page.goto(`/parent-invitation/${token}`)
     await page.getByTestId('invitation-password').fill('ForaelderPass123!', { timeout: 30_000 })
     await page.getByTestId('invitation-password-submit').click()
@@ -122,6 +128,7 @@ export async function createParentLogin(
   return {
     parentId: parent.id,
     classId,
+    studentId: student.id,
     parentName,
     studentName,
     context,

@@ -177,7 +177,11 @@ export default function SfoPrintPage() {
                     <td key={day} className="print-td">
                       <div className="print-td-inner">
                         {dayShifts?.map((shift) => (
-                          <div key={shift.id ?? shift.sfoShiftId} className="print-cell">
+                          <div
+                            key={shift.id ?? shift.sfoShiftId}
+                            className="print-cell"
+                            data-testid={`sfo-print-cell-${shift.sfoShiftId}`}
+                          >
                             {shift.label && <span className="print-course">{shift.label}</span>}
                             {shift.description && (
                               <div className="print-description">

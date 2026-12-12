@@ -6,7 +6,7 @@ description: >-
   the name button or the "Vis" menu. Image previews of jpg files also don't
   show on production, because file links were plain bucket URLs the private
   bucket won't serve; they are now short-lived signed links.
-status: 'In progress'
+status: 'Done'
 ---
 
 # Preview a file by clicking its row, and fix jpg preview
@@ -22,10 +22,10 @@ status: 'In progress'
 
 ## What we know
 
-- **Bug 1**: [FileSystemBrowser.tsx](../web/src/components/files/FileSystemBrowser.tsx) passes `isRowClickable={(e) => e.kind === 'folder' && ...}` and `onRowClick` handles folders only. File rows need the same, calling `openPreview(e.file)`. The name is already a `<button>`; check that DataTable doesn't nest a second button around it (see the comment at the folder cell).
+- **Bug 1**: [FileSystemBrowser.tsx](../../web/src/components/files/FileSystemBrowser.tsx) passes `isRowClickable={(e) => e.kind === 'folder' && ...}` and `onRowClick` handles folders only. File rows need the same, calling `openPreview(e.file)`. The name is already a `<button>`; check that DataTable doesn't nest a second button around it (see the comment at the folder cell).
 - **Bug 2**, ruled out by reading the code:
-  - `FileUploadService.ResolveContentType` maps `.jpg` and `.jpeg` to `image/jpeg` ([FileExtensions.cs](../api/Skoleoverblikket.Api/Storage/FileExtensions.cs)), so `FilePreviewModal` takes the `isImage` branch and renders `<img src={url}>`.
-  - [nginx.conf](../web/nginx.conf) sets no `img-src` or `default-src`, so CSP doesn't block it.
+  - `FileUploadService.ResolveContentType` maps `.jpg` and `.jpeg` to `image/jpeg` ([FileExtensions.cs](../../api/Skoleoverblikket.Api/Storage/FileExtensions.cs)), so `FilePreviewModal` takes the `isImage` branch and renders `<img src={url}>`.
+  - [nginx.conf](../../web/nginx.conf) sets no `img-src` or `default-src`, so CSP doesn't block it.
 - **Bug 2**, still to check on prod with DevTools open:
   - The `<img>` request for the file's public URL (`S3ObjectStorage.BuildPublicUrl`): status code, response `Content-Type`, and whether the object is publicly readable. A 403 from the bucket would explain it.
   - The stored `ContentType` of the failing file. Files uploaded before the extension map existed, or with an upper-case or unusual extension (`.JPG`, `.jfif`), may be `application/octet-stream`, which falls through to the "no preview" branch.

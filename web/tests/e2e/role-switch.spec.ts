@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { api, parentInvitationToken } from './parents'
+import { api, invitationToken } from './parents'
 
 // One login, several roles (task 61): the seeded admin is also invited as a parent. The API links the
 // invitation to the existing login, so "Vis som" appears, and switching shows the parent schedule.
@@ -63,7 +63,7 @@ test('a teacher who accepts a parent invitation lands in the parent view', async
   })
 
   try {
-    const token = await parentInvitationToken(page, ADMIN_EMAIL, invitedAt)
+    const token = await invitationToken(page, ADMIN_EMAIL, invitedAt)
     // ?accept=1 is where Keycloak returns after login; the admin is already logged in.
     await page.goto(`/parent-invitation/${token}?accept=1`)
 

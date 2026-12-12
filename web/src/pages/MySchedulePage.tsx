@@ -85,7 +85,10 @@ export default function MySchedulePage() {
       )}
 
       {!isLoading && !isError && slots.length === 0 && (
-        <div className="bg-white rounded-xl border border-gray-200 p-10 text-center text-gray-400 text-sm">
+        <div
+          className="bg-white rounded-xl border border-gray-200 p-10 text-center text-gray-400 text-sm"
+          data-testid="my-schedule-empty"
+        >
           Ingen aktive lektioner denne uge
         </div>
       )}

@@ -19,7 +19,7 @@ status: 'Done'
 - The backup agent sends four heartbeats ([DEPLOYMENT.md](../../docs/DEPLOYMENT.md#self-hosted-postgres-and-the-backup-agent)): WAL with the agent's overall health every 5 minutes, backup daily, drill and verify weekly. Our elmah.io plan allows one.
 - The agent already supports `Heartbeats_Provider=Ping`: a GET to a URL is a heartbeat, the URL plus `/fail` a failure. That is Healthchecks.io's format, so no agent code changes.
 - New `scripts/healthchecks-heartbeats.ps1`, a dry run unless `-Apply`: creates the four checks through the Healthchecks.io API (idempotent by name), connects them to the project's alert channels, and writes `Heartbeats_Provider=Ping` and the four ping URLs into `~/.skoleoverblikket/prod/backup.env`, next to the bucket keys from [ovh-backup-buckets.ps1](../../scripts/ovh-backup-buckets.ps1).
-- Size S. Owner: Niels + agent (Niels makes the account and the API key). Not urgent: no customers yet. It blocks [54](../54-move-vps.md)'s `prepare`, which won't deploy without the heartbeat settings.
+- Size S. Owner: Niels + agent (Niels makes the account and the API key). Not urgent: no customers yet. It blocks [54](54-move-vps.md)'s `prepare`, which won't deploy without the heartbeat settings.
 
 ## Why Healthchecks.io
 

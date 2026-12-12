@@ -155,7 +155,7 @@ export default function BillingPage() {
   const moduleIsYearly = (data?.isActive ? data.interval : selectedInterval) === 'Yearly'
 
   return (
-    <div className="p-6 pb-12 lg:p-8 max-w-2xl mx-auto space-y-8">
+    <div className="p-6 pb-12 lg:p-8 max-w-2xl mx-auto space-y-8" data-testid="billing-page">
       {/* Page header */}
       <div>
         <h1 className="font-display text-2xl font-semibold text-gray-900">Abonnement</h1>
@@ -178,16 +178,18 @@ export default function BillingPage() {
           </button>
         </div>
       ) : data ? (
-        <StatusCard
-          data={data}
-          selectedInterval={selectedInterval}
-          activeModules={activeModules}
-          onCheckout={() => checkoutMutation.mutate({ body: { interval: selectedInterval } })}
-          onPortal={() => portalMutation.mutate({})}
-          onSwitchInterval={(interval) => switchIntervalMutation.mutate({ body: { interval } })}
-          isRedirecting={isRedirecting}
-          isSwitchingInterval={switchIntervalMutation.isPending}
-        />
+        <div data-testid="billing-status">
+          <StatusCard
+            data={data}
+            selectedInterval={selectedInterval}
+            activeModules={activeModules}
+            onCheckout={() => checkoutMutation.mutate({ body: { interval: selectedInterval } })}
+            onPortal={() => portalMutation.mutate({})}
+            onSwitchInterval={(interval) => switchIntervalMutation.mutate({ body: { interval } })}
+            isRedirecting={isRedirecting}
+            isSwitchingInterval={switchIntervalMutation.isPending}
+          />
+        </div>
       ) : null}
 
       {/* Pricing info card */}
@@ -215,6 +217,7 @@ export default function BillingPage() {
           yearlyKr={PARENT_MODULE_YEARLY_KR}
           isYearly={moduleIsYearly}
           isActive={activeModules.includes('ParentModule')}
+          testId="module-card-ParentModule"
           canToggle={data?.isActive ?? false}
           isPending={addModuleMutation.isPending || removeModuleMutation.isPending}
           onActivate={() => addModuleMutation.mutate({ body: { module: 'ParentModule' } })}
@@ -229,6 +232,7 @@ export default function BillingPage() {
             yearlyKr={BOARD_MODULE_YEARLY_KR}
             isYearly={moduleIsYearly}
             isActive={activeModules.includes('BoardModule')}
+            testId="module-card-BoardModule"
             canToggle={data?.isActive ?? false}
             isPending={addModuleMutation.isPending || removeModuleMutation.isPending}
             onActivate={() => addModuleMutation.mutate({ body: { module: 'BoardModule' } })}
@@ -379,7 +383,10 @@ function StatusCard({
     const trialCadenceLabel =
       selectedInterval === 'Yearly' ? `${YEARLY_PRICE_KR} kr/år` : `${MONTHLY_PRICE_KR} kr/md`
     return (
-      <div className="bg-brand-50 border border-brand-200 rounded-xl p-6">
+      <div
+        data-testid="trial-status-card"
+        className="bg-brand-50 border border-brand-200 rounded-xl p-6"
+      >
         <div className="flex items-start gap-3">
           <div className="mt-0.5 shrink-0 w-8 h-8 rounded-full bg-brand-100 flex items-center justify-center">
             <svg
@@ -693,6 +700,7 @@ function ModuleCard({
   onActivate,
   onDeactivate,
   blockedReason,
+  testId,
 }: {
   name: string
   description: string
@@ -705,6 +713,7 @@ function ModuleCard({
   onActivate: () => void
   onDeactivate: () => void
   blockedReason?: string
+  testId: string
 }) {
   const [showConfirm, setShowConfirm] = useState(false)
   const priceLabel = isYearly ? `${yearlyKr} kr/år` : `${monthlyKr} kr/md`
@@ -730,6 +739,7 @@ function ModuleCard({
         />
       )}
       <div
+        data-testid={testId}
         className={`bg-white rounded-xl border ${isActive ? 'border-brand-300 ring-1 ring-brand-200' : 'border-gray-200'}`}
       >
         <div className="px-6 py-5 flex items-start justify-between gap-4">
@@ -737,7 +747,10 @@ function ModuleCard({
             <div className="flex items-center gap-2">
               <h3 className="text-sm font-semibold text-gray-700">{name}</h3>
               {isActive && (
-                <span className="px-2 py-0.5 text-xs font-medium rounded-full bg-green-100 text-green-700">
+                <span
+                  data-testid="module-active"
+                  className="px-2 py-0.5 text-xs font-medium rounded-full bg-green-100 text-green-700"
+                >
                   Aktiv
                 </span>
               )}
@@ -904,6 +917,7 @@ function PricingCard({
           <button
             onClick={onCheckout}
             disabled={isRedirecting}
+            data-testid="billing-checkout"
             className="w-full px-4 py-2.5 text-sm font-medium bg-brand-600 text-white rounded-lg hover:bg-brand-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
           >
             {isRedirecting

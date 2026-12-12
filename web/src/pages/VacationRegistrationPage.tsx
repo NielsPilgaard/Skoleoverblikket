@@ -163,7 +163,9 @@ export default function VacationRegistrationPage() {
       )}
 
       {!isLoading && !isError && windows.length === 0 && (
-        <p className="text-sm text-gray-500 py-8">Ingen ferietilmeldinger oprettet endnu.</p>
+        <p className="text-sm text-gray-500 py-8" data-testid="vacation-windows-empty">
+          Ingen ferietilmeldinger oprettet endnu.
+        </p>
       )}
 
       {(updateMutation.isError || deleteMutation.isError) && (
@@ -176,7 +178,11 @@ export default function VacationRegistrationPage() {
 
       <div className="space-y-3">
         {windows.map((w) => (
-          <div key={w.id} className="bg-white border border-gray-200 rounded-xl p-4">
+          <div
+            key={w.id}
+            className="bg-white border border-gray-200 rounded-xl p-4"
+            data-testid={`vacation-window-${w.id}`}
+          >
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
@@ -195,12 +201,14 @@ export default function VacationRegistrationPage() {
                 <button
                   onClick={() => toggleOpen(w)}
                   disabled={updateMutation.isPending}
+                  data-testid="vacation-window-toggle"
                   className="text-xs text-gray-500 hover:text-gray-900 border border-gray-200 rounded-md px-2 py-1 transition-colors"
                 >
                   {w.isOpen ? 'Luk' : 'Åbn'}
                 </button>
                 <button
                   onClick={() => navigate(`/ferieindmelding/${w.id}`)}
+                  data-testid="vacation-window-answers"
                   className="text-xs text-brand-600 hover:text-brand-800 border border-brand-200 rounded-md px-2 py-1 transition-colors"
                 >
                   Se svar

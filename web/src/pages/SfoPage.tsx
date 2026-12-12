@@ -293,7 +293,7 @@ export default function SfoPage() {
   }
 
   return (
-    <div>
+    <div data-testid="sfo-page">
       {/* Top bar */}
       <div className="sticky top-0 z-10 bg-white border-b border-gray-200 px-3 sm:px-4 lg:px-8 py-2 flex flex-wrap items-center justify-between gap-2">
         <h1 className="font-display text-sm sm:text-base font-semibold text-gray-900 shrink-0 truncate">
@@ -310,6 +310,7 @@ export default function SfoPage() {
           <Link
             to={`/udskriv/sfo?isoYear=${isoYear}&isoWeek=${isoWeek}`}
             target="_blank"
+            data-testid="sfo-print-link"
             className="flex items-center min-h-11 min-w-11 justify-center sm:min-h-0 sm:min-w-0 gap-2 p-2 sm:px-3 sm:py-2 text-sm border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition-colors"
             title="Udskriv"
           >
@@ -423,6 +424,7 @@ export default function SfoPage() {
                       <button
                         key={`cell-${shift.id}`}
                         type="button"
+                        data-testid={`sfo-cell-${shift.id}`}
                         className="text-left border-b border-r border-gray-200 bg-white min-h-[90px] sm:min-h-[160px] p-1.5 sm:p-3 flex flex-col gap-1 sm:gap-2 overflow-hidden cursor-pointer hover:bg-brand-50/30 transition-colors"
                         onClick={() => setSelectedCell({ shift, weekShift })}
                       >
@@ -476,7 +478,9 @@ export default function SfoPage() {
       {/* Cell modal */}
       {selectedCell && (
         <CellModal
-          shift={selectedCell.shift}
+          // The shift list refetches after a medarbejder is added or removed; show that, not the
+          // shift as it was when the cell was opened.
+          shift={(shifts ?? []).find((s) => s.id === selectedCell.shift.id) ?? selectedCell.shift}
           weekShift={selectedCell.weekShift}
           isoYear={isoYear}
           isoWeek={isoWeek}
@@ -729,6 +733,7 @@ function CellModal({
               {(shift.staff ?? []).map((s) => (
                 <button
                   key={s.id}
+                  data-testid={`sfo-staff-chip-${s.id}`}
                   onClick={() => onRemoveStaff(s.id!)}
                   className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-sm bg-brand-600 text-white hover:bg-brand-700 transition-colors"
                 >
@@ -772,6 +777,7 @@ function CellModal({
                   }}
                   onFocus={() => setStaffOpen(true)}
                   placeholder="Tilføj medarbejder…"
+                  data-testid="sfo-staff-input"
                   className="flex-1 text-sm outline-hidden placeholder-gray-400 bg-transparent"
                 />
               </div>
@@ -780,6 +786,7 @@ function CellModal({
                   {filteredUnassigned.map((s) => (
                     <button
                       key={s.id}
+                      data-testid={`sfo-staff-option-${s.id}`}
                       onPointerDown={(e) => {
                         e.preventDefault()
                         onAssignStaff(s.id!)
@@ -816,6 +823,7 @@ function CellModal({
             rows={4}
             maxLength={8000}
             aria-label="Aktivitet denne uge"
+            data-testid="sfo-description-input"
             className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-hidden focus:ring-2 focus:ring-brand-500"
           />
           <p className="text-xs text-gray-400 mt-1">Ctrl+S for at gemme</p>
@@ -866,6 +874,7 @@ function CellModal({
         <button
           onClick={() => onSaveDescription(text || null)}
           disabled={isSavingDescription}
+          data-testid="sfo-description-save"
           className="px-4 py-1.5 text-sm bg-brand-600 text-white rounded-lg hover:bg-brand-700 disabled:opacity-50 transition-colors"
         >
           {isSavingDescription ? 'Gemmer...' : 'Gem'}

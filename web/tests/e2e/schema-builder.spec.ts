@@ -1,0 +1,81 @@
+import { test, expect, type Page } from '@playwright/test'
+import { api } from './parents'
+import { createClassWithSchema, createTeacher, END, START } from './schemas'
+
+// The schema builder is what schools buy the product for: Hanne adds lektioner, sees conflicts
+// across klasser and fixes them. Every lærer, klasse and lokale here is new, so the conflicts the
+// test checks can't involve data from other tests or earlier runs.
+
+/** Opens the cell, fills the panel and saves. Leaves the lokale alone when `roomId` is undefined. */
+async function saveLesson(page: Page, weekday: string, lesson: { courseId?: string; teacherId?: string; roomId?: string }) {
+  await page.getByTestId(`schema-cell-${START}-${weekday}`).click()
+  if (lesson.courseId) await page.getByTestId('slot-course-input').selectOption(lesson.courseId)
+  if (lesson.teacherId) await page.getByTestId('slot-teacher-input').selectOption(lesson.teacherId)
+  if (lesson.roomId !== undefined) await page.getByTestId('slot-room-input').selectOption(lesson.roomId)
+  await page.getByTestId('slot-save').click()
+  await expect(page.getByTestId('slot-save')).toBeHidden()
+}
+
+test('admin adds, edits and deletes lektioner, and a double-booked lærer shows as a conflict', async ({ page }) => {
+  test.setTimeout(120_000)
+  await page.goto('/dashboard')
+
+  const stamp = `${Date.now()}-${Math.floor(Math.random() * 1000)}`
+  const course = `Natur ${stamp}`
+  const courseId = (await api<{ id: string }>(page, 'POST', '/courses', { name: course })).id
+  const teacherA = `Lærer A ${stamp}`
+  const teacherAId = await createTeacher(page, teacherA)
+  const teacherB = `Lærer B ${stamp}`
+  const teacherBId = await createTeacher(page, teacherB)
+  const room = `Lokale ${stamp}`
+  const roomId = (await api<{ id: string }>(page, 'POST', '/rooms', { name: room })).id
+  const roomB = `Lokale B ${stamp}`
+  const roomBId = (await api<{ id: string }>(page, 'POST', '/rooms', { name: roomB })).id
+  const first = await createClassWithSchema(page, `E2E skema A ${stamp}`)
+  const second = await createClassWithSchema(page, `E2E skema B ${stamp}`)
+
+  // Add a lektion through the panel. It shows in the builder and is still there after a reload.
+  await page.goto(first.url)
+  await saveLesson(page, 'Monday', { courseId, teacherId: teacherAId, roomId })
+  const monday = page.getByTestId(`schema-cell-${START}-Monday`)
+  await expect(monday).toContainText(course)
+  await expect(monday).toContainText(teacherA)
+  await page.reload()
+  await expect(monday).toContainText(course, { timeout: 15_000 })
+  await expect(monday).toContainText(room)
+
+  // The same lektion shows on the lærer's and the lokale's schedule.
+  await page.goto(`/medarbejdere/${teacherAId}/skema`)
+  await expect(page.getByTestId(`staff-schedule-cell-${START}-${END}-Monday`)).toContainText(course, {
+    timeout: 15_000,
+  })
+  await page.goto(`/lokaler/${roomId}/skema`)
+  await expect(page.getByTestId(`room-schedule-cell-${START}-${END}-Monday`)).toContainText(course, {
+    timeout: 15_000,
+  })
+
+  // Lærer A in the same slot in another klasse is a conflict that names the lærer. Picking lærer B
+  // fixes it. The lokale stays empty, so only the lærer can clash.
+  await page.goto(second.url)
+  await saveLesson(page, 'Monday', { courseId, teacherId: teacherAId })
+  const conflicts = page.getByTestId('schema-conflicts')
+  await expect(conflicts).toContainText(teacherA)
+  await saveLesson(page, 'Monday', { teacherId: teacherBId })
+  await expect(conflicts).toBeHidden()
+  await expect(page.getByTestId(`schema-cell-${START}-Monday`)).toContainText(teacherB)
+
+  // Edit: move the lektion to lokale B. Delete the one in the first klasse. Both survive a reload.
+  await saveLesson(page, 'Monday', { roomId: roomBId })
+  await page.reload()
+  await expect(page.getByTestId(`schema-cell-${START}-Monday`)).toContainText(roomB, { timeout: 15_000 })
+  await expect(conflicts).toBeHidden()
+
+  await page.goto(first.url)
+  await monday.click()
+  await page.getByTestId('slot-delete').click()
+  await expect(page.getByTestId('slot-delete')).toBeHidden()
+  await expect(monday).not.toContainText(course)
+  await page.reload()
+  await expect(page.getByTestId(`schema-cell-${START}-Tuesday`)).toBeVisible({ timeout: 15_000 })
+  await expect(monday).not.toContainText(course)
+})

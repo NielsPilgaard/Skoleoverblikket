@@ -103,6 +103,9 @@ services:
       Stripe__ModulePriceIds__BoardModule__Monthly: price_stub_board_monthly
       Stripe__ModulePriceIds__BoardModule__Yearly: price_stub_board_yearly
       Stripe__WebhookSecret: whsec_stub
+      # Stripe calls go to stripe-mock, so "Abonner" returns a checkout.stripe.com URL without
+      # reaching Stripe.
+      Stripe__ApiBase: http://stripe-mock:12111
     ports:
       - "5000:8080"
     depends_on:
@@ -114,6 +117,8 @@ services:
         condition: service_started
       silo:
         condition: service_healthy
+      stripe-mock:
+        condition: service_started
     healthcheck:
       test:
         [
@@ -143,6 +148,10 @@ services:
       retries: 12
       start_period: 10s
       start_interval: 1s
+
+  # Same version as the API integration tests (ApiFactory).
+  stripe-mock:
+    image: stripe/stripe-mock:v0.196.0
 
   mailpit:
     image: axllent/mailpit:latest

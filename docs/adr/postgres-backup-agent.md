@@ -18,7 +18,7 @@ description: >-
 
 ## TL;DR
 
-Postgres runs as one compose service holding both databases (task [54](../../tasks/54-move-vps.md)). It has no `archive_command` and no pgBackRest. A `backup-agent` container ([task 60](../../tasks/60-backup-console.md)) shares its socket and both data volumes, streams WAL with `pg_receivewal` into a persistent `wal-receive` volume, pushes it with `pgbackrest archive-push`, and runs backups, the weekly drill and restores. A restore goes into the spare volume (`pgdata-a`/`pgdata-b`) and goes live when a human clicks Go live in the console and redeploys. A broken backup setup becomes a WAL gap and an alert, never an outage.
+Postgres runs as one compose service holding both databases (task [54](../../tasks/completed/54-move-vps.md)). It has no `archive_command` and no pgBackRest. A `backup-agent` container ([task 60](../../tasks/completed/60-backup-console.md)) shares its socket and both data volumes, streams WAL with `pg_receivewal` into a persistent `wal-receive` volume, pushes it with `pgbackrest archive-push`, and runs backups, the weekly drill and restores. A restore goes into the spare volume (`pgdata-a`/`pgdata-b`) and goes live when a human clicks Go live in the console and redeploys. A broken backup setup becomes a WAL gap and an alert, never an outage.
 
 ## Status
 

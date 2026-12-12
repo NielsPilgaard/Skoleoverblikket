@@ -89,12 +89,25 @@ async function prepare(
   return [request, init]
 }
 
+/**
+ * True when the request never got an answer from the API. The maintenance container marks its
+ * answers. While a container stops, Traefik itself can answer a plain 502/504; the API's own 502s
+ * are ProblemDetails. Only reads are resent then: a 504 may come after the API ran the request.
+ */
+function apiDown(res: Response, method: string): boolean {
+  if (res.headers.has(MAINTENANCE_HEADER)) return true
+  if (res.status !== 502 && res.status !== 504) return false
+  if (res.headers.get('Content-Type')?.includes('application/problem+json')) return false
+  return method === 'GET' || method === 'HEAD'
+}
+
 /** fetch for the API that resends whatever the maintenance container answered, until the API is back. */
 export function apiFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const signal = init?.signal ?? (input instanceof Request ? input.signal : undefined)
+  const method = (init?.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase()
   return retryWhileDown(async (retry) => {
     const res = await fetch(...(await prepare(input, init, retry)))
-    return res.headers.has(MAINTENANCE_HEADER) ? undefined : res
+    return apiDown(res, method) ? undefined : res
   }, signal ?? undefined)
 }
 

@@ -64,8 +64,42 @@ test("admin logs in, opens a klasse's ugeplan, and logs out", async ({ page }) =
       .catch(() => false)
     if (hasSchema) break
   }
+  // The ugeplan button's test id carries the klasse's and the schema's id.
+  const ugeplanTestId = (await ugeplanButton.getAttribute('data-testid'))!
+  const ids = ugeplanTestId.slice('class-ugeplan-'.length)
+  const classId = ids.slice(0, 36)
+  const schemaId = ids.slice(37)
   await ugeplanButton.click()
   await expect(page.getByTestId('weekplan-grid')).toBeVisible({ timeout: 20_000 })
+
+  // The pages schools depend on most, opened without changing anything. Each must load its
+  // content, and no API call may fail while it does.
+  const apiErrors: string[] = []
+  page.on('response', (r) => {
+    if (r.status() >= 400 && new URL(r.url()).pathname.startsWith('/api/')) {
+      apiErrors.push(`HTTP ${r.status()} ${where(r.url())} on ${where(page.url())}`)
+    }
+  })
+  // A page may also wait for an API call its test id doesn't depend on (the SFO week plan).
+  const pages: [string, ReturnType<typeof page.getByTestId>, string?][] = [
+    [`/klasser/${classId}/skema/${schemaId}`, page.getByTestId('schema-lesson').first()],
+    ['/mig/skema', page.getByTestId('my-schedule-grid').or(page.getByTestId('my-schedule-empty'))],
+    ['/sfo', page.getByTestId('sfo-page'), '/api/v1/sfo/week-plan'],
+    [
+      '/ferieindmelding',
+      page.getByTestId('vacation-windows-empty').or(page.locator('[data-testid^="vacation-window-"]').first()),
+    ],
+    ['/abonnement', page.getByTestId('billing-status')],
+  ]
+  for (const [path, loaded, apiPath] of pages) {
+    const response = apiPath
+      ? page.waitForResponse((r) => new URL(r.url()).pathname === apiPath, { timeout: 20_000 })
+      : undefined
+    await page.goto(path)
+    await expect(loaded, `${path} did not load`).toBeVisible({ timeout: 20_000 })
+    if (response) expect((await response).ok(), `${apiPath} failed on ${path}`).toBe(true)
+  }
+  expect(apiErrors).toEqual([])
 
   await page.getByTestId('logout-button').click()
   await page.waitForURL((url) => url.pathname === '/', { timeout: 30_000 })

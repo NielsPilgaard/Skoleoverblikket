@@ -183,6 +183,7 @@ export default function ClassRolloverPage() {
         </button>
         <button
           onClick={() => setActiveTab('archived')}
+          data-testid="year-roll-archived-tab"
           className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
             activeTab === 'archived'
               ? 'border-brand-600 text-brand-700'
@@ -203,7 +204,10 @@ export default function ClassRolloverPage() {
       {activeTab === 'roll' && (
         <>
           {success && (
-            <div className="rounded-lg bg-green-50 border border-green-200 px-4 py-3">
+            <div
+              className="rounded-lg bg-green-50 border border-green-200 px-4 py-3"
+              data-testid="year-roll-success"
+            >
               <p className="text-sm text-green-800 font-medium">
                 Årsrul gennemført. Klasserne er omdøbt.
               </p>
@@ -218,6 +222,7 @@ export default function ClassRolloverPage() {
               </p>
               <button
                 onClick={() => initRows(classes ?? [])}
+                data-testid="year-roll-start"
                 className="px-5 py-2.5 text-sm bg-brand-600 text-white rounded-lg hover:bg-brand-700 transition-colors"
               >
                 Start årsrul
@@ -281,6 +286,7 @@ export default function ClassRolloverPage() {
                         value={nc.name}
                         onChange={(e) => updateNewClass(nc.id, e.target.value)}
                         placeholder="f.eks. 0.a"
+                        data-testid="year-roll-new-class-input"
                         className={`w-full px-2.5 py-1.5 border rounded-lg text-sm focus:outline-hidden focus:ring-2 focus:ring-brand-500 focus:border-transparent ${
                           isConflict ? 'border-red-400 bg-red-50' : 'border-gray-300'
                         }`}
@@ -314,6 +320,7 @@ export default function ClassRolloverPage() {
               <div className="px-4 py-3">
                 <button
                   onClick={addNewClass}
+                  data-testid="year-roll-add-class"
                   className="flex items-center gap-1.5 text-sm text-brand-600 hover:text-brand-700"
                 >
                   <svg
@@ -365,7 +372,7 @@ export default function ClassRolloverPage() {
         title="Bekræft årsrul"
       >
         <div className="px-6 py-5 space-y-4">
-          <p className="text-sm text-gray-600">
+          <p className="text-sm text-gray-600" data-testid="year-roll-summary">
             Dette omdøber{' '}
             <span className="font-semibold">
               {renameCount} {renameCount === 1 ? 'klasse' : 'klasser'}
@@ -433,7 +440,11 @@ function ArchivedClassesTab({ classes }: { classes: ClassDto[] }) {
         </p>
       </div>
       {classes.map((c) => (
-        <div key={c.id} className="px-4 py-3 flex items-center gap-3">
+        <div
+          key={c.id}
+          className="px-4 py-3 flex items-center gap-3"
+          data-testid={`archived-class-${c.id}`}
+        >
           <span className="text-sm text-gray-500">{c.name}</span>
           {c.description && <span className="text-xs text-gray-400">{c.description}</span>}
         </div>

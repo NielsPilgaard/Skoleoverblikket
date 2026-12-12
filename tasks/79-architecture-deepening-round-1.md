@@ -83,7 +83,7 @@ Web:
 - [ ] Replace the `variant` branches with one adapter object per variant (list, upload, rename, move, delete, create folder), chosen once at the top. `FilesPage` and `BoardFilesPage` pass the adapter or a variant that picks it.
 - [ ] Drop the unused `showHeader` prop.
 - [ ] Make FilePicker use the same browser and upload instead of its own. Keep the round 1 "one list with upload status" behaviour from [67](67-shared-ui-components-round-1.md).
-- [ ] Replace the `keycloak.hasRealmRole` admin check with whatever [61](61-school-roles-in-api.md) settles on, if 61 has landed.
+- [ ] Replace the `keycloak.hasRealmRole` admin check with whatever [61](completed/61-school-roles-in-api.md) settles on, if 61 has landed.
 
 Done when: there's one upload path in the API and one in the web, and no `variant ===` checks below the top of the browser.
 

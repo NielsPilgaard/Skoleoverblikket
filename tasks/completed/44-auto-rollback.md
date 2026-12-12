@@ -9,7 +9,7 @@ description: >-
   no revert PR. Adds a branch ruleset on main, a public readiness endpoint,
   elmah.io deployment tracking and Pingpuffin monitoring. Phase 1 of the feedback
   system; ships before any AI code.
-status: 'In progress'
+status: 'Done'
 ---
 
 # Auto-rollback and deploy safety net
@@ -20,12 +20,12 @@ status: 'In progress'
 
 - **Simplified rollback (2026-10-26, Niels)**: the first build had a `production-verified` record, a `deploy-freeze` issue, a revert PR with dispatched CI and migration gate, a prod `__EFMigrationsHistory` check and SMTP alerts. All dropped. `deploy.mjs` reads the tag running before it deploys; a failed watch redeploys that tag. Unfixed code on `main` gets redeployed by the next merge, fails its watch and is rolled back again, so no freeze is needed.
 - **Smoke school billing**: give it free access with no end date (backoffice) instead of billing code that skips it.
-- **Smoke flow**: login → admin dashboard → `/klasser` → open klasser until one shows a schema → its ugeplan → log out. Not `/mig/skema`: that is empty unless the smoke admin teaches a lektion. The config is a separate [playwright.smoke.config.ts](../web/playwright.smoke.config.ts), outside `tests/e2e`, not a project in the e2e config, so it skips the e2e global setup and Aspire.
+- **Smoke flow**: login → admin dashboard → `/klasser` → open klasser until one shows a schema → its ugeplan → log out. Not `/mig/skema`: that is empty unless the smoke admin teaches a lektion. The config is a separate [playwright.smoke.config.ts](../../web/playwright.smoke.config.ts), outside `tests/e2e`, not a project in the e2e config, so it skips the e2e global setup and Aspire.
 - **Rollback only on a watch verdict**: the rollback step runs only when `watch.mjs` reported a reason. npm or Playwright install failures turn the run red without rolling back.
 - **Alert = the red run.** GitHub emails the owner about failed runs. Check during the drill that this email arrives for a CD run started by Staging; if not, the Pingpuffin monitors are the backstop.
 - **Task 47**: its D5 ("no dispatch while deploys are frozen") referred to the dropped freeze issue. Replace it with "no dispatch while the latest CD run failed" when 47 is built.
 
-**Left for Niels** (secrets and variables: [DEPLOYMENT.md](../docs/DEPLOYMENT.md#github-actions-secrets-and-variables-for-cd)):
+**Left for Niels** (secrets and variables: [DEPLOYMENT.md](../../docs/DEPLOYMENT.md#github-actions-secrets-and-variables-for-cd)):
 
 1. Repo settings: the Actions secrets and variables, including `SMOKE_USER` / `SMOKE_PASSWORD`.
 2. After this ships: switch the Pingpuffin monitor to `/api/health` (§8).
@@ -42,16 +42,16 @@ After `deploy.mjs` deploys, the same CD job watches prod for 15 minutes. `deploy
 
 ## Context
 
-Current pipeline ([ci.yml](../.github/workflows/ci.yml) → [staging.yml](../.github/workflows/staging.yml) → [cd.yml](../.github/workflows/cd.yml)):
+Current pipeline ([ci.yml](../../.github/workflows/ci.yml) → [staging.yml](../../.github/workflows/staging.yml) → [cd.yml](../../.github/workflows/cd.yml)):
 
 - Push to `main` → CI builds, tests, **applies migrations to prod via `psql` before deploy**, publishes `sha-xxx` images to GHCR.
 - Staging runs Playwright e2e against the images; on success its `deploy` job calls CD (reusable workflow) with CI's image tag.
-- CD calls [infrastructure/scripts/deploy.mjs](../infrastructure/scripts/deploy.mjs) (Dokploy `compose.saveEnvironment` + `compose.redeploy`) and stops once Dokploy says "done". Nobody checks that the site actually works afterwards.
+- CD calls [infrastructure/scripts/deploy.mjs](../../infrastructure/scripts/deploy.mjs) (Dokploy `compose.saveEnvironment` + `compose.redeploy`) and stops once Dokploy says "done". Nobody checks that the site actually works afterwards.
 - Rollback is possible by hand: `CD` workflow_dispatch with an older `image_tag`.
 - `/alive` only checks the process is up (not DB/Keycloak). `/health` and `/alive` are not routed publicly — Traefik only forwards `PathPrefix(/api)` to the API.
 - `main` has **no branch protection**.
 
-Because migrations run before deploy and are forward-only, rolling back the image after a migration means old code against a new schema — possibly worse than the bug. AI fix PRs can never contain migrations ([ai-data-boundary](../docs/adr/ai-data-boundary.md)), so they are always safe to roll back.
+Because migrations run before deploy and are forward-only, rolling back the image after a migration means old code against a new schema — possibly worse than the bug. AI fix PRs can never contain migrations ([ai-data-boundary](../../docs/adr/ai-data-boundary.md)), so they are always safe to roll back.
 
 ## Decisions (confirmed)
 
@@ -81,14 +81,14 @@ Because migrations run before deploy and are forward-only, rolling back the imag
 
 ### 2. Workflow tokens (no GitHub App)
 
-Everything in this task uses `GITHUB_TOKEN` with `contents: read`, `packages: read`. The GitHub App moved to [task 47](feedback/47-feedback-ai-fix-prs.md), where the API needs a non-expiring credential and AI PRs need a bot author.
+Everything in this task uses `GITHUB_TOKEN` with `contents: read`, `packages: read`. The GitHub App moved to [task 47](../feedback/47-feedback-ai-fix-prs.md), where the API needs a non-expiring credential and AI PRs need a bot author.
 
 ### 3. Branch ruleset on `main`
 
 Set up for phone fixes via Claude cloud sessions (see "Cloud sessions" in AGENTS.md). This task only adds `ai-fix-guard` once task 47 lands.
 
 - Require a pull request (0 approvals; solo owner can't approve own PRs). Done; the owner is the one bypass actor.
-- Required checks: only `CI result` and `Migration review`. `CI result` is the last job of [ci.yml](../.github/workflows/ci.yml) and fails if any other job failed or was cancelled, so jobs can be renamed or added without touching the ruleset. `Migration review` stays separate: it reruns on label changes, which CI must not. GitHub's "require workflows to pass" rule would avoid check names entirely, but it is only for organization rulesets.
+- Required checks: only `CI result` and `Migration review`. `CI result` is the last job of [ci.yml](../../.github/workflows/ci.yml) and fails if any other job failed or was cancelled, so jobs can be renamed or added without touching the ruleset. `Migration review` stays separate: it reruns on label changes, which CI must not. GitHub's "require workflows to pass" rule would avoid check names entirely, but it is only for organization rulesets.
 - Add the checks once `CI result` has run on `main` (a required check that never runs blocks every PR).
 
 ### 4. Smoke tenant
