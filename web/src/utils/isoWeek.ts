@@ -1,3 +1,17 @@
+/** A local date as yyyy-mm-dd. Not toISOString: local midnight in Denmark is the day before in UTC. */
+export function toIsoDate(date: Date): string {
+  const mm = String(date.getMonth() + 1).padStart(2, '0')
+  const dd = String(date.getDate()).padStart(2, '0')
+  return `${date.getFullYear()}-${mm}-${dd}`
+}
+
+/** The Monday of an ISO week, as a local date. */
+export function isoWeekToMonday(isoYear: number, isoWeek: number): Date {
+  const jan4 = new Date(isoYear, 0, 4)
+  const dayOfWeek = jan4.getDay() || 7
+  return new Date(isoYear, 0, 4 - (dayOfWeek - 1) + (isoWeek - 1) * 7)
+}
+
 export function getISOWeek(date: Date): number {
   const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()))
   const dayNum = d.getUTCDay() || 7

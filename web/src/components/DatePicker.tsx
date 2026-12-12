@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useId } from 'react'
 import { DayPicker } from 'react-day-picker'
 import { da } from 'react-day-picker/locale'
+import { toIsoDate } from '../utils/isoWeek'
 
 interface DatePickerProps {
   value: string // ISO yyyy-MM-dd
@@ -15,11 +16,6 @@ interface DatePickerProps {
 
 function isoToDate(iso: string): Date {
   return new Date(`${iso}T00:00:00`)
-}
-
-function dateToIso(d: Date): string {
-  const pad = (n: number) => n.toString().padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }
 
 function formatDDMMYYYY(iso: string): string {
@@ -56,7 +52,7 @@ export function DatePicker({
 
   function handleSelect(day: Date | undefined) {
     if (day) {
-      onChange(dateToIso(day))
+      onChange(toIsoDate(day))
       setOpen(false)
     }
   }

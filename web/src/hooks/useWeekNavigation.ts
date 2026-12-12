@@ -1,13 +1,12 @@
 import { useState } from 'react'
 import type { StepperJump } from '../components/ui/select'
-import { getISOWeek, getISOWeekYear, getISOWeeksInYear, getPlanningDate } from '../utils/isoWeek'
-
-/** The Monday of an ISO week, as a local date. */
-export function isoWeekToMonday(isoYear: number, isoWeek: number): Date {
-  const jan4 = new Date(isoYear, 0, 4)
-  const dayOfWeek = jan4.getDay() || 7
-  return new Date(isoYear, 0, 4 - (dayOfWeek - 1) + (isoWeek - 1) * 7)
-}
+import {
+  getISOWeek,
+  getISOWeekYear,
+  getISOWeeksInYear,
+  getPlanningDate,
+  isoWeekToMonday,
+} from '../utils/isoWeek'
 
 function monthShort(date: Date): string {
   return date.toLocaleDateString('da-DK', { month: 'short' }).replace('.', '')
