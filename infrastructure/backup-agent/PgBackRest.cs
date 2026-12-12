@@ -76,10 +76,53 @@ public static partial class Wal
 /// <summary>
 /// Thin wrapper over the pgbackrest CLI. Repo settings come from PGBACKREST_* env vars. pg1-path is
 /// the live volume, which changes when a restore goes live, so it's passed per call, not in the config.
+/// One instance per repo: <see cref="Primary"/> (OVH, repo1) and <see cref="Offsite"/> (Scaleway,
+/// repo2). Each one's child processes only see their own repo's variables, so one repo failing never
+/// fails a command for the other (task 53 Phase 2).
 /// </summary>
-public sealed class PgBackRest(IOptions<AgentOptions> options, DataVolumes volumes)
+public sealed class PgBackRest
 {
-	private readonly AgentOptions _options = options.Value;
+	public const string OffsiteConfigPath = "/etc/pgbackrest/pgbackrest-offsite.conf";
+	private const string Repo1Prefix = "PGBACKREST_REPO1_";
+	private const string Repo2Prefix = "PGBACKREST_REPO2_";
+
+	private readonly AgentOptions _options;
+	private readonly DataVolumes _volumes;
+
+	private PgBackRest(AgentOptions options, DataVolumes volumes, string name, IReadOnlyDictionary<string, string?> environment)
+	{
+		_options = options;
+		_volumes = volumes;
+		Name = name;
+		Environment = environment;
+	}
+
+	/// <summary>Changes to the inherited environment for this repo's pgbackrest processes, and for a Postgres that replays WAL from it.</summary>
+	public IReadOnlyDictionary<string, string?> Environment { get; }
+
+	/// <summary>"OVH" or "off-site", for logs and the console.</summary>
+	public string Name { get; }
+
+	/// <summary>The OVH repo (repo1, pgbackrest.conf). Never sees repo2's variables.</summary>
+	public static PgBackRest Primary(IOptions<AgentOptions> options, DataVolumes volumes) =>
+		new(options.Value, volumes, "OVH", Without(Repo2Prefix));
+
+	/// <summary>The off-site repo (repo2, pgbackrest-offsite.conf). Never sees repo1's variables.</summary>
+	public static PgBackRest Offsite(IOptions<AgentOptions> options, DataVolumes volumes)
+	{
+		var environment = Without(Repo1Prefix);
+		environment["PGBACKREST_CONFIG"] = OffsiteConfigPath;
+		return new(options.Value, volumes, "off-site", environment);
+	}
+
+	/// <summary>The off-site repo is set up when its bucket is. Compose passes the variable empty when it isn't.</summary>
+	public static bool OffsiteConfigured => !string.IsNullOrWhiteSpace(System.Environment.GetEnvironmentVariable(Repo2Prefix + "S3_BUCKET"));
+
+	/// <summary>Removes every inherited variable with <paramref name="prefix"/> from the child's environment.</summary>
+	private static Dictionary<string, string?> Without(string prefix) =>
+		System.Environment.GetEnvironmentVariables().Keys.Cast<string>()
+			.Where(name => name.StartsWith(prefix, StringComparison.Ordinal))
+			.ToDictionary(name => name, _ => (string?)null);
 
 	/// <summary>Commands that read the cluster. pgBackRest rejects --pg1-path on the repo-only ones (info, verify, expire).</summary>
 	private static readonly string[] ClusterCommands = ["stanza-create", "check", "backup", "archive-push", "restore"];
@@ -89,10 +132,10 @@ public sealed class PgBackRest(IOptions<AgentOptions> options, DataVolumes volum
 		var list = arguments.ToList();
 		if (list.Any(ClusterCommands.Contains) && !list.Any(a => a.StartsWith("--pg1-path=", StringComparison.Ordinal)))
 		{
-			list.Insert(0, $"--pg1-path={volumes.LiveDirectory}");
+			list.Insert(0, $"--pg1-path={_volumes.LiveDirectory}");
 		}
 
-		return Shell.RunAsync("pgbackrest", [$"--stanza={_options.Stanza}", .. list], log, cancellationToken);
+		return Shell.RunAsync("pgbackrest", [$"--stanza={_options.Stanza}", .. list], log, cancellationToken, Environment);
 	}
 
 	/// <summary>

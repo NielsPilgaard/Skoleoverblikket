@@ -13,6 +13,7 @@ This README covers what it does, where everything is, and how to move it to anot
 - **Weekly drill.** Every Sunday the agent restores the newest backup into a scratch volume, checks it against live, and throws it away. Restore time (RTO) is tracked per drill.
 - **Alerts through heartbeats** (elmah.io, or any ping-URL service such as Healthchecks.io): WAL (carries overall health every 5 minutes), backup, verify, drill. A quarterly manual drill that is overdue also raises an alert.
 - **History** of every run, action and checklist tick, in the console and in an S3 ops bucket. No row content is ever stored, only names and counts.
+- **An off-site copy** at a second provider (Scaleway): a second pgBackRest repo for the database, fed with the same WAL, and an encrypted rclone copy of the uploaded files. The weekly drill restores from it. Off-site trouble never holds up the main repo ([Off-site copy](#off-site-copy)).
 
 ## Pinned versions
 
@@ -34,6 +35,8 @@ flowchart LR
   agent --- vols
   agent -- "WAL + backups (encrypted)" --> repo[("S3: pgBackRest repo")]
   agent -- "status, history, ledger" --> ops[("S3: ops bucket")]
+  agent -- "WAL + backups, files (encrypted)" --> offsite[("Scaleway S3: off-site copy")]
+  files[("S3: uploaded files")] -- "rclone, nightly" --> agent
   agent -- "heartbeats" --> elmah["elmah.io or ping URLs"]
   you["you"] -- "ssh -L 9090" --> agent
 ```
@@ -61,6 +64,7 @@ flowchart LR
 |---|---|
 | [Dockerfile](Dockerfile) | `postgres:18` + pgBackRest + the .NET agent, runs as uid 999 |
 | [pgbackrest.conf](pgbackrest.conf) | S3 repo, AES-256 encryption, `repo1-retention-full=13` with daily fulls, `archive-check=n`. Secrets come from `PGBACKREST_*` env vars |
+| [pgbackrest-offsite.conf](pgbackrest-offsite.conf) | The off-site repo (repo2), same settings plus its own lock path. Used only for off-site calls |
 | [Program.cs](Program.cs) | Wiring, security headers (CSP, antiforgery) |
 | [AgentOptions.cs](AgentOptions.cs) | Every setting, bound from `Agent__*`, `OpsBucket__*` and `Heartbeats__*` env vars |
 | [WalStreamer.cs](WalStreamer.cs) | Runs `pg_receivewal` into the `wal-receive` volume, pushes finished segments with `archive-push`, handles lost slots, new timelines and go-live detection |
@@ -74,6 +78,7 @@ flowchart LR
 | [Status.cs](Status.cs) | Health and issues. This is what the heartbeat and `status.json` carry |
 | [OpsBucket.cs](OpsBucket.cs) | `status.json`, `history/`, `ledger.json`, `migrations.json` in S3 |
 | [Heartbeats.cs](Heartbeats.cs) | Heartbeats, one sender per vendor: elmah.io or ping URLs |
+| [Offsite.cs](Offsite.cs) | The off-site copy: WAL queue and pusher, nightly off-site backup and files sync, the drill's files check, rclone setup |
 | [Pages/](Pages/) | The console: server-rendered HTML, no JavaScript framework |
 
 **Elsewhere:**
@@ -116,10 +121,13 @@ Every setting the agent reads. Bound in [Program.cs](Program.cs) from the `Agent
 | `PGBACKREST_REPO1_S3_ENDPOINT`, `_S3_REGION`, `_S3_BUCKET` | – | same name | The repo bucket. Its own bucket, not shared with app files or the ops bucket |
 | `PGBACKREST_REPO1_S3_KEY`, `_S3_KEY_SECRET` | – | same name | Read-write key for the repo bucket only |
 | `PGBACKREST_REPO1_CIPHER_PASS` | – | same name | Encrypts everything in the repo. Keep it in a password manager: without it the backups are unreadable |
+| `PGBACKREST_REPO2_S3_ENDPOINT`, `_S3_REGION`, `_S3_BUCKET`, `_S3_KEY`, `_S3_KEY_SECRET`, `_CIPHER_PASS` | – | same name | The off-site repo. Everything off-site is off while `_S3_BUCKET` is empty. Its own cipher pass. The files copy uses the same bucket and key |
+| `Offsite__FilesSourceServiceUrl`, `__FilesSourceRegion`, `__FilesSourceBucket`, `__FilesSourceAccessKey`, `__FilesSourceSecretKey` | – | `Offsite_*` | The uploaded-files bucket, with a read-only key. Unset: only the database goes off-site |
+| `Offsite__FilesCryptPassword`, `__FilesCryptSalt` | – | `Offsite_*` | rclone crypt password and salt for the files copy. Keep both in a password manager |
 | `OpsBucket__ServiceUrl`, `__AccessKey`, `__SecretKey` | – | `OpsBucket_*` | The ops bucket (status, history, ledger), read-write. Give anything that only reads status a separate read-only key. Unset: nothing is written to S3 |
 | `OpsBucket__BucketName` | `skoleoverblikket-ops` | no | |
 | `Heartbeats__Provider` | `ElmahIo` | `Heartbeats_Provider` | `ElmahIo` or `Ping` |
-| `Heartbeats__Wal`, `__Backup`, `__Verify`, `__Drill` | – | `Heartbeats_*` | Each heartbeat's target: the elmah.io heartbeat id, or the ping URL. A heartbeat without one is skipped |
+| `Heartbeats__Wal`, `__Backup`, `__Verify`, `__Drill`, `__Offsite` | – | `Heartbeats_*` | Each heartbeat's target: the elmah.io heartbeat id, or the ping URL. A heartbeat without one is skipped |
 | `Heartbeats__ElmahIo__ApiKey`, `__ElmahIo__LogId` | – | `Heartbeats_ElmahIo_*` | elmah.io. Use a key with only *Heartbeats - Write* |
 | `Heartbeats__ElmahIo__BaseUrl` | `https://api.elmah.io` | no | Only for pointing a local stack at a mock |
 | `Heartbeats__Ping__FailSuffix` | `/fail` | `Heartbeats_Ping_FailSuffix` | Appended to the ping URL to report Unhealthy. `/fail` suits Healthchecks.io and Better Stack; Cronitor wants `?state=fail`. Degraded pings as a success |
@@ -152,8 +160,23 @@ Every setting the agent reads. Bound in [Program.cs](Program.cs) from the `Agent
 | `Agent__WalSwitchInterval` | `00:05:00` | Heartbeat row plus WAL switch, so the RPO holds on quiet nights |
 | `Agent__StatusInterval` | `00:05:00` | How often status and the WAL heartbeat are sent |
 | `Agent__MaxDataLoss` | `00:15:00` | The RPO. Data secured longer ago than this makes the agent unhealthy |
+| `Offsite__Hour` | `3` | Nightly off-site full backup and files sync |
+| `Offsite__WalQueueMaxBytes` | `2147483648` (2 GiB) | WAL waiting for the off-site repo. Over it the oldest segments are dropped: an off-site gap until the next off-site full backup |
+| `Offsite__FilesPrefix` | `files` | Prefix in the off-site bucket for the files copy |
+| `Offsite__FilesDrillSample` | `20` | Files the weekly drill downloads from both sides and compares |
 
 The image sets `ASPNETCORE_URLS=http://+:9090` and `DOTNET_ENVIRONMENT=Production` ([Dockerfile](Dockerfile)). Compose also sizes the container with `BACKUP_AGENT_MEMORY` ([DEPLOYMENT.md](../../docs/DEPLOYMENT.md#self-hosted-postgres-and-the-backup-agent)).
+
+## Off-site copy
+
+A second copy at another provider, so losing the first one (a fire, a locked account) doesn't lose the data. Set up and restore: [RESTORE.md §15](../../docs/RESTORE.md#15-off-site-copy-scaleway).
+
+- **Database: pgBackRest repo2.** The agent runs pgBackRest twice, once per repo, and each run sees only its own repo's variables (`PgBackRest.Primary` and `PgBackRest.Offsite`). With both repos in one config, `archive-push` fails whenever either repo fails, and the agent keeps WAL until a push succeeds, so an outage at the second provider would end in a lost slot on the first. Instead, the WAL loop pushes to repo1 and then moves the segment to `/wal-receive/offsite`, and `OffsiteWalPusher` pushes it to repo2. That queue has its own cap and drops its oldest segments when full. The main spool and the slot never wait for repo2.
+- **Off-site full backup** every night at `Offsite__Hour`, and right away when one is requested (first start, a dropped off-site segment, a WAL gap). Same retention as repo1.
+- **Files: rclone sync** of the files bucket into the same off-site bucket under `files/`, with rclone `crypt` (names and contents encrypted). Every upload is multipart, because Object Lock rejects an upload without Content-MD5 and rclone sends it only on multipart parts. rclone runs at NOTICE level, so no object key reaches the job log.
+- **Drill.** With an off-site repo, the weekly drill restores from it instead of repo1, checks retention on both repos and that the newest off-site full is under 26 h old, and downloads a random sample of files from both buckets and compares them.
+- **Health.** Off-site problems are Degraded (queue filling, push failing over an hour, a gap) unless the off-site copy is over 26 h stale or past retention, which is Unhealthy. "Not set up" is Degraded, so a forgotten setup shows on the console and in the WAL heartbeat's reason, but doesn't page.
+- **Pinned behaviour.** The temporary Postgres for a drill or restore gets the same environment as the repo it restores from, because its `restore_command` is pgBackRest's `archive-get`.
 
 ## Adapting it to another project
 
@@ -238,7 +261,7 @@ The agent is infrastructure, so it's proven by breaking it on purpose rather tha
 ## Known limits
 
 - One Postgres major at a time (18), as above.
-- One S3 repo. There's no second off-site copy yet (task 53 Phase 2).
-- Uploaded files aren't covered, only the database.
+- The restore wizard restores from the main repo only. To restore from the off-site copy, point the main repo's variables at it ([RESTORE.md §15](../../docs/RESTORE.md#15-off-site-copy-scaleway)).
+- Uploaded files are only copied off-site nightly and restored by hand with rclone. Files uploaded since the last sync exist only in the files bucket.
 - The console has no login. Shell access to the server is the identity: the access link is only readable with `docker exec`.
 - Restore time grows with cluster size, and the weekly drill shows by how much. Watch its RTO trend.

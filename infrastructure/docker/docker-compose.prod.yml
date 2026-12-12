@@ -136,6 +136,21 @@ services:
       PGBACKREST_REPO1_S3_KEY: ${PGBACKREST_REPO1_S3_KEY:-}
       PGBACKREST_REPO1_S3_KEY_SECRET: ${PGBACKREST_REPO1_S3_KEY_SECRET:-}
       PGBACKREST_REPO1_CIPHER_PASS: ${PGBACKREST_REPO1_CIPHER_PASS:-}
+      # Off-site copy at Scaleway (task 53 Phase 2, docs/RESTORE.md §15). Off while the bucket is unset;
+      # the agent keeps these away from the OVH repo's pgbackrest calls, so empty values are fine.
+      PGBACKREST_REPO2_S3_ENDPOINT: ${PGBACKREST_REPO2_S3_ENDPOINT:-}
+      PGBACKREST_REPO2_S3_REGION: ${PGBACKREST_REPO2_S3_REGION:-}
+      PGBACKREST_REPO2_S3_BUCKET: ${PGBACKREST_REPO2_S3_BUCKET:-}
+      PGBACKREST_REPO2_S3_KEY: ${PGBACKREST_REPO2_S3_KEY:-}
+      PGBACKREST_REPO2_S3_KEY_SECRET: ${PGBACKREST_REPO2_S3_KEY_SECRET:-}
+      PGBACKREST_REPO2_CIPHER_PASS: ${PGBACKREST_REPO2_CIPHER_PASS:-}
+      Offsite__FilesSourceServiceUrl: ${Offsite_FilesSourceServiceUrl:-}
+      Offsite__FilesSourceRegion: ${Offsite_FilesSourceRegion:-}
+      Offsite__FilesSourceBucket: ${Offsite_FilesSourceBucket:-}
+      Offsite__FilesSourceAccessKey: ${Offsite_FilesSourceAccessKey:-}
+      Offsite__FilesSourceSecretKey: ${Offsite_FilesSourceSecretKey:-}
+      Offsite__FilesCryptPassword: ${Offsite_FilesCryptPassword:-}
+      Offsite__FilesCryptSalt: ${Offsite_FilesCryptSalt:-}
       OpsBucket__ServiceUrl: ${OpsBucket_ServiceUrl:-}
       OpsBucket__AccessKey: ${OpsBucket_AccessKey:-}
       OpsBucket__SecretKey: ${OpsBucket_SecretKey:-}
@@ -143,6 +158,7 @@ services:
       Heartbeats__Backup: ${Heartbeats_Backup:-}
       Heartbeats__Drill: ${Heartbeats_Drill:-}
       Heartbeats__Verify: ${Heartbeats_Verify:-}
+      Heartbeats__Offsite: ${Heartbeats_Offsite:-}
       Heartbeats__ElmahIo__ApiKey: ${Heartbeats_ElmahIo_ApiKey:-}
       Heartbeats__ElmahIo__LogId: ${Heartbeats_ElmahIo_LogId:-}
       # Not empty when unset: an empty enum fails binding, and an empty suffix would turn failures into successes.

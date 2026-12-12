@@ -18,9 +18,11 @@ public static class Shell
 		string fileName,
 		IEnumerable<string> arguments,
 		Action<string>? onLine = null,
-		CancellationToken cancellationToken = default)
+		CancellationToken cancellationToken = default,
+		IReadOnlyDictionary<string, string?>? environment = null,
+		string? input = null)
 	{
-		using var process = Start(fileName, arguments);
+		using var process = Start(fileName, arguments, environment, redirectInput: input is not null);
 		var output = new List<string>();
 
 		void Collect(string? line)
@@ -46,6 +48,12 @@ public static class Shell
 		process.ErrorDataReceived += (_, e) => Collect(e.Data);
 		process.BeginOutputReadLine();
 		process.BeginErrorReadLine();
+		if (input is not null)
+		{
+			// Secrets (rclone obscure) go in on stdin, never as arguments, which other processes can read.
+			await process.StandardInput.WriteAsync(input);
+			process.StandardInput.Close();
+		}
 
 		try
 		{
@@ -65,18 +73,34 @@ public static class Shell
 		}
 	}
 
-	/// <summary>Starts a long-running process (pg_receivewal). The caller owns and disposes it.</summary>
-	public static Process Start(string fileName, IEnumerable<string> arguments)
+	/// <summary>
+	/// Starts a long-running process (pg_receivewal). The caller owns and disposes it.
+	/// <paramref name="environment"/> changes the inherited environment: a null value removes the variable.
+	/// </summary>
+	public static Process Start(string fileName, IEnumerable<string> arguments, IReadOnlyDictionary<string, string?>? environment = null, bool redirectInput = false)
 	{
 		var info = new ProcessStartInfo(fileName)
 		{
 			RedirectStandardOutput = true,
 			RedirectStandardError = true,
+			RedirectStandardInput = redirectInput,
 			UseShellExecute = false,
 		};
 		foreach (var argument in arguments)
 		{
 			info.ArgumentList.Add(argument);
+		}
+
+		foreach (var (name, value) in environment ?? new Dictionary<string, string?>())
+		{
+			if (value is null)
+			{
+				info.Environment.Remove(name);
+			}
+			else
+			{
+				info.Environment[name] = value;
+			}
 		}
 
 		return Process.Start(info) ?? throw new InvalidOperationException($"Could not start {fileName}");

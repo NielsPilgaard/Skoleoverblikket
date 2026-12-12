@@ -88,6 +88,7 @@ public static class OverviewPages
 			<p class="small">{string.Join("<br>", Enum.GetValues<Heartbeats.Kind>().Select(k => $"{k}: {HeartbeatLine(context, k, now)}"))}</p>
 			<p class="small muted">Ops bucket: {(ops.IsConfigured ? ops.LastError is null ? $"written {E(Fmt.Ago(ops.LastWriteOkAt, now))}" : $"<span class=\"pill bad\">error</span> {E(ops.LastError)}" : "not set up")}</p>
 			"""));
+		body.Append(Card("Off-site copy (Scaleway)", OffsiteCard(status.Offsite, now)));
 		body.Append(Card("Volumes", $"""
 			<p class="small">Live: <b>{E(status.Volumes.Live)}</b> (timeline {status.Postgres.Timeline?.ToString() ?? "?"}, Postgres {(status.Postgres.Reachable ? "up" : "<span class=\"pill bad\">down</span>")})<br>
 			Spare: <b>{E(status.Volumes.Spare)}</b> – {E(status.Volumes.SpareContents)}{(status.Volumes.GoLivePending ? " <span class=\"pill warn\">live on redeploy</span>" : "")}{(status.Volumes.OldVolumeSince is { } since ? $"<br>Old database kept {(now - since).TotalDays:0.#} days" : "")}</p>
@@ -100,6 +101,27 @@ public static class OverviewPages
 		}
 
 		return Page(context, "Overview", body.ToString(), status);
+	}
+
+	private static string OffsiteCard(OffsiteStatus offsite, DateTimeOffset now)
+	{
+		if (!offsite.Configured)
+		{
+			return """<p><span class="pill warn">not set up</span></p><p class="small muted">Everything is at OVH only. Set the <code>PGBACKREST_REPO2_*</code> and <code>Offsite_*</code> variables (RESTORE.md, Off-site copy).</p>""";
+		}
+
+		var files = !offsite.FilesConfigured
+			? "<span class=\"pill warn\">not set up</span>"
+			: offsite.LastFilesSyncAt is null
+				? "<span class=\"muted\">not copied yet</span>"
+				: $"{Ok(offsite.LastFilesSyncOk)} {E(Fmt.Ago(offsite.LastFilesSyncAt, now))}";
+		return $"""
+			<p>Database: {(offsite.LastFullAt is null ? "<span class=\"pill warn\">no backup yet</span>" : $"full backup {E(Fmt.Ago(offsite.LastFullAt, now))}")}</p>
+			<p class="small muted">{offsite.Count} backups · restorable {E(Fmt.DateTime(offsite.OldestRestorableAt))} to {E(Fmt.DateTime(offsite.NewestRestorableAt))}<br>
+			WAL: last push {E(Fmt.Ago(offsite.LastWalPushAt, now))}, {E(Fmt.Bytes(offsite.WalQueueBytes))} waiting{(offsite.OpenGaps > 0 ? " · <span class=\"pill warn\">gap</span>" : "")}</p>
+			<p>Files: {files}</p>
+			<p class="small muted">Next run: {E(Fmt.DateTime(offsite.NextRun))}</p>
+			""";
 	}
 
 	private static string SlotLabel(string status) => status switch
@@ -168,6 +190,8 @@ public static class OverviewPages
 		["action"] = "Action",
 		["checklist"] = "Checklist",
 		["manual-drill"] = "Manual drill",
+		["offsite"] = "Off-site copy",
+		["offsite-gap"] = "Off-site WAL gap",
 	};
 
 	private static async Task<IResult> History(HttpContext context, StatusBuilder statusBuilder, OpsBucket ops, CancellationToken cancellationToken)

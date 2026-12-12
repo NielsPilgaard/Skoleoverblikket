@@ -87,6 +87,53 @@ public sealed class AgentOptions
 
 	/// <summary>Finished segments set aside when streaming restarts from a new slot. pg_receivewal ignores subdirectories.</summary>
 	public string WalOutboxDirectory => Path.Combine(WalReceiveDirectory, "outbox");
+
+	/// <summary>
+	/// WAL already in the OVH repo, waiting for the off-site repo (task 53 Phase 2). Not counted in the
+	/// spool cap, so a Scaleway outage never pauses streaming; it has its own cap in <see cref="OffsiteOptions"/>.
+	/// </summary>
+	public string WalOffsiteDirectory => Path.Combine(WalReceiveDirectory, "offsite");
+}
+
+/// <summary>
+/// The off-site copy at Scaleway (task 53 Phase 2): pgBackRest repo2 for the database and an
+/// rclone-encrypted copy of the uploaded files, in the same bucket. The repo itself is set up with
+/// <c>PGBACKREST_REPO2_*</c> env vars (see pgbackrest-offsite.conf); everything is off until
+/// <c>PGBACKREST_REPO2_S3_BUCKET</c> is set. Bound from the "Offsite" section.
+/// </summary>
+public sealed class OffsiteOptions
+{
+	public const string SectionName = "Offsite";
+
+	/// <summary>Nightly off-site full backup and files sync, after the 02:00 OVH full backup.</summary>
+	public int Hour { get; init; } = 3;
+
+	/// <summary>
+	/// WAL waiting for the off-site repo. Over this the oldest segments are dropped: off-site point-in-time
+	/// restore gets a gap until the next off-site full backup, and the OVH repo is unaffected.
+	/// </summary>
+	public long WalQueueMaxBytes { get; init; } = 2L * 1024 * 1024 * 1024;
+
+	/// <summary>The uploaded-files bucket (OVH), read with a read-only key.</summary>
+	public string FilesSourceServiceUrl { get; init; } = "";
+	public string FilesSourceRegion { get; init; } = "";
+	public string FilesSourceBucket { get; init; } = "";
+	public string FilesSourceAccessKey { get; init; } = "";
+	public string FilesSourceSecretKey { get; init; } = "";
+
+	/// <summary>rclone crypt password and salt. Keep both in the password manager: without them the file copy is unreadable.</summary>
+	public string FilesCryptPassword { get; init; } = "";
+	public string FilesCryptSalt { get; init; } = "";
+
+	/// <summary>Prefix in the off-site bucket for the files copy. The database repo is under /pgbackrest.</summary>
+	public string FilesPrefix { get; init; } = "files";
+
+	/// <summary>Files the weekly drill downloads from both sides and compares.</summary>
+	public int FilesDrillSample { get; init; } = 20;
+
+	public bool FilesConfigured =>
+		new[] { FilesSourceServiceUrl, FilesSourceBucket, FilesSourceAccessKey, FilesSourceSecretKey, FilesCryptPassword, FilesCryptSalt }
+			.All(v => !string.IsNullOrWhiteSpace(v));
 }
 
 /// <summary>The S3 ops bucket (task 60 D3). Not the backup repo and not the files bucket.</summary>
@@ -110,8 +157,8 @@ public enum HeartbeatProvider
 }
 
 /// <summary>
-/// Heartbeats (task 53 D3). <see cref="Wal"/>, <see cref="Backup"/>, <see cref="Drill"/> and
-/// <see cref="Verify"/> are each heartbeat's target: the heartbeat id for elmah.io, the ping URL for
+/// Heartbeats (task 53 D3). <see cref="Wal"/>, <see cref="Backup"/>, <see cref="Drill"/>,
+/// <see cref="Verify"/> and <see cref="Offsite"/> are each heartbeat's target: the heartbeat id for elmah.io, the ping URL for
 /// <see cref="HeartbeatProvider.Ping"/>. A heartbeat without a target is skipped.
 /// </summary>
 public sealed class HeartbeatOptions
@@ -124,6 +171,9 @@ public sealed class HeartbeatOptions
 	public string Backup { get; init; } = "";
 	public string Drill { get; init; } = "";
 	public string Verify { get; init; } = "";
+
+	/// <summary>The nightly off-site copy (task 53 Phase 2): database and files.</summary>
+	public string Offsite { get; init; } = "";
 
 	public ElmahIoHeartbeatOptions ElmahIo { get; init; } = new();
 	public PingHeartbeatOptions Ping { get; init; } = new();
