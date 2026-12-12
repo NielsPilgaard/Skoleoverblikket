@@ -135,18 +135,27 @@ Also in the runbook: where every secret lives (password manager entry names), ho
 
 ### Phase 2 — Survive losing OVH
 
-- [ ] Scaleway Object Storage bucket (fr-par), **versioning + Object Lock** with a default retention of `BACKUP_RETENTION_DAYS − 1` days (compliance mode). Lifecycle: expire current objects under `db/` after 14 days, noncurrent versions after 14 days. That fits the 14-day DPA promise for deleted data.
-- [ ] Scaleway API key scoped to that bucket only, with a bucket policy that denies permanent version deletion. Even if someone takes over the VPS, they can't wipe the copy.
-- [ ] DB: add Scaleway as pgBackRest `repo2` ([54](completed/54-move-vps.md) D3). Files: nightly (03:00) job in the `backup-agent` ([60](completed/60-backup-console.md)), shown in its console. Original plan:
-  - `rclone copy` new DB dumps (both DBs) from OVH → `scaleway-crypt:db/`.
-  - `rclone sync` the uploaded-files bucket → `scaleway-crypt:files/`. Sync deletes are only delete markers, and the locked versions survive 14 days.
-  - Reports to its own elmah.io heartbeat.
-- [ ] Weekly drill restores from **Scaleway (decrypting)** instead of OVH, and checks the newest OVH dump has the same timestamp. This tests the worst-case path every week.
-- [ ] Weekly drill also restores 20 random files from `files/` and compares size and hash with OVH (`rclone check --download` on a sample).
-- [ ] crypt password + salt in the password manager. Printed copy in a safe place. Without it the off-site copy is useless.
+**Update 2026-12-12: the code is built** (branch `claude/relaxed-knuth-iwmbzn`). The agent runs Scaleway as pgBackRest repo2 and copies uploaded files with rclone `crypt`. Off-site stays off until its env is set, and the console says so as a Degraded issue. Design: [ADR IMP-006](../docs/adr/postgres-backup-agent.md), [the agent's README](../infrastructure/backup-agent/README.md#off-site-copy). Setup steps: [RESTORE.md §15](../docs/RESTORE.md#15-off-site-copy-scaleway). Tested locally against an S3 server with Object Lock (compliance mode): off-site stanza and full backups, WAL to repo2, encrypted files sync, a drill restored from repo2 only, an off-site outage (OVH kept working, the queue capped and recorded a gap, then an off-site full closed it once the endpoint came back), and off-site unset.
+
+Built (agent):
+
+- [x] DB: Scaleway as pgBackRest repo2 ([54](completed/54-move-vps.md) D3), run with its own config (`pgbackrest-offsite.conf`). pgBackRest fails `archive-push` if any repo fails, so one multi-repo config would hold WAL at OVH during a Scaleway outage. WAL goes to repo2 from a separate queue after OVH has it, capped at 2 GiB; over the cap the oldest segments go, a gap is recorded and an off-site full is requested. Full backup to repo2 at 03:00, retention 13 days.
+- [x] Files: nightly `rclone sync` of the uploaded-files bucket → `files/` with `crypt` (names and contents), in the same job. Sync deletes become noncurrent versions, kept 13 days by the lifecycle rule.
+- [x] Own heartbeat (`Heartbeats_Offsite`), an "Off-site copy" card on the overview and **Copy off-site now** on Backups.
+- [x] Weekly drill restores from the off-site repo when it has a backup (target ends in "(off-site repo)"), and checks repo2's retention and that its newest full is < 26 h old.
+- [x] Weekly drill compares 20 random files from `files/` with OVH (`rclone check --download` on a sample).
+- [x] Runbook: [RESTORE.md §15](../docs/RESTORE.md#15-off-site-copy-scaleway) (setup, restore the DB and files from Scaleway). The original `db/` prefix is now `pgbackrest/`.
+
+Niels (also in [manual-steps.md](../infrastructure/vps/manual-steps.md#off-site-copy-at-scaleway-task-53)):
+
+- [ ] Scaleway Object Storage bucket (fr-par) with **Object Lock**, compliance mode, default retention 13 days (`BACKUP_RETENTION_DAYS − 1`). Lifecycle: noncurrent versions under `pgbackrest/` after 1 day, under `files/` after 13 days, abort incomplete multipart uploads after 1 day. RESTORE.md §15 steps 1–3.
+- [ ] Scaleway API key scoped to that bucket only, unable to change its policy, lifecycle or Object Lock. Read-only OVH key for the files bucket. §15 steps 4–5.
+- [ ] Off-site cipher pass, crypt password and crypt salt in the password manager. Printed copy in a safe place. Without them the off-site copy is useless.
+- [ ] Healthchecks.io check "Off-site copy" (1 day, grace 3 h), Dokploy env (§15 step 8), and bump the `backup-agent` image tag in `docker-compose.prod.yml` to the merge commit's sha.
+- [ ] First run: the off-site card shows a full backup and files, and **Drill now** is green from "(off-site repo)".
 - [x] **Sub-processor change**: Scaleway's "encrypted backup copy" purpose was added to `dataProcessing.ts` on 2026-10-31 without a notice, because there were no customers ([task 48](completed/48-databehandleraftale.md)).
 - [ ] When the first upload runs, update the DPA security section ("backups are encrypted and stored with a second EU provider"). That is a change to the agreement text, so bump `DPA_VERSION` and `CurrentVersion`.
-- [ ] Cost check: estimate DB dumps × 14 + files total against Scaleway's 75 GB free tier. Alert at 60 GB.
+- [ ] Cost check: estimate 14 days of backups and WAL + files total against Scaleway's 75 GB free tier. Set a billing alert at 60 GB in the Scaleway console.
 
 ### Phase 3 — Quarterly full-rebuild drill (manual, ~2h)
 
@@ -201,7 +210,7 @@ A drill that has never failed hasn't been tested. Before calling Phase 1 done, b
 - [ ] Kill the container mid-restore → `trap` still sends `Unhealthy`.
 - [ ] Stop the weekly schedule for 8 days (or set the heartbeat interval short) → elmah.io's missing-heartbeat alert fires.
 - [ ] `ci.yml` pre-migration backup: run with a test migration on staging first. Then confirm on the first real migration that a new dump appears before `psql` runs.
-- [ ] Phase 2: delete a test file in the source bucket → still restorable from Scaleway for 14 days. Try to delete a locked version with the VPS key → refused.
+- [ ] Phase 2: delete a test file in the source bucket → still restorable from Scaleway for 13 days. Try to delete a locked version with the VPS key → refused. Block the Scaleway endpoint → the off-site heartbeat goes `Unhealthy` and OVH backups carry on.
 - [ ] Phase 4: block the archive destination (wrong key) → `--check-wal` goes `Unhealthy` within 30 min. PITR restore lands within 15 min of the target time.
 - [ ] Phase 5: a deliberately failing migration on staging → `migrate` exits non-zero, new `api` doesn't start, old one keeps serving. `nc -zv <vps-ip> 5432` from outside fails.
 

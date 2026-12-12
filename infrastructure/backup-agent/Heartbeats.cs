@@ -17,6 +17,7 @@ public sealed class Heartbeats(IHeartbeatSender sender, IOptions<HeartbeatOption
 		Backup,
 		Drill,
 		Verify,
+		Offsite,
 	}
 
 	private readonly ConcurrentDictionary<Kind, (DateTimeOffset At, Health Result)> _lastSent = new();
@@ -26,6 +27,7 @@ public sealed class Heartbeats(IHeartbeatSender sender, IOptions<HeartbeatOption
 		Kind.Wal => options.Value.Wal,
 		Kind.Backup => options.Value.Backup,
 		Kind.Drill => options.Value.Drill,
+		Kind.Offsite => options.Value.Offsite,
 		_ => options.Value.Verify,
 	};
 

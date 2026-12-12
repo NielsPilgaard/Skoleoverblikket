@@ -17,13 +17,20 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddOptions<AgentOptions>().BindConfiguration(AgentOptions.SectionName);
 builder.Services.AddOptions<OpsBucketOptions>().BindConfiguration(OpsBucketOptions.SectionName);
 builder.Services.AddOptions<HeartbeatOptions>().BindConfiguration(HeartbeatOptions.SectionName);
+builder.Services.AddOptions<OffsiteOptions>().BindConfiguration(OffsiteOptions.SectionName);
 builder.Services.AddHttpClient();
 
 builder.Services.AddSingleton<StateStore>();
 builder.Services.AddSingleton<WalState>();
 builder.Services.AddSingleton<DataVolumes>();
 builder.Services.AddSingleton<LivePostgres>();
-builder.Services.AddSingleton<PgBackRest>();
+// The OVH repo. The off-site repo has its own instance in OffsiteRepo (task 53 Phase 2).
+builder.Services.AddSingleton(sp => PgBackRest.Primary(
+	sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<AgentOptions>>(),
+	sp.GetRequiredService<DataVolumes>()));
+builder.Services.AddSingleton<OffsiteRepo>();
+builder.Services.AddSingleton<OffsiteWalState>();
+builder.Services.AddSingleton<OffsiteService>();
 builder.Services.AddSingleton<RepoInfoCache>();
 builder.Services.AddSingleton<OpsBucket>();
 builder.Services.AddSingleton<Heartbeats>();
@@ -41,6 +48,7 @@ builder.Services.AddSingleton<StatusBuilder>();
 builder.Services.AddSingleton<Scheduler>();
 builder.Services.AddSingleton<ConsoleAccess>();
 builder.Services.AddHostedService<WalStreamer>();
+builder.Services.AddHostedService<OffsiteWalPusher>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<Scheduler>());
 
 // Antiforgery tokens on every form. The console has no login (the SSH key is the identity), so this

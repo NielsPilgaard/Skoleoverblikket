@@ -19,7 +19,8 @@ public sealed record AgentStatus(
 	PostgresStatus Postgres,
 	ScheduleStatus Schedule,
 	VolumesStatus Volumes,
-	string? SshTunnelCommand);
+	string? SshTunnelCommand,
+	OffsiteStatus Offsite);
 
 public sealed record WalStatus(
 	string SlotStatus,
@@ -56,6 +57,24 @@ public sealed record PostgresStatus(bool Reachable, int? Version, int? Timeline)
 
 public sealed record ScheduleStatus(DateTimeOffset NextFull, DateTimeOffset NextVerify, DateTimeOffset NextDrill);
 
+/// <summary>The off-site copy at Scaleway (task 53 Phase 2). Everything but the two flags is null or zero while it isn't set up.</summary>
+public sealed record OffsiteStatus(
+	bool Configured,
+	bool FilesConfigured,
+	DateTimeOffset? LastFullAt,
+	string? LastFullLabel,
+	int Count,
+	DateTimeOffset? OldestRestorableAt,
+	DateTimeOffset? NewestRestorableAt,
+	bool RetentionOk,
+	long WalQueueBytes,
+	DateTimeOffset? LastWalPushAt,
+	int OpenGaps,
+	DateTimeOffset? LastFilesSyncAt,
+	bool? LastFilesSyncOk,
+	string? LastFilesSyncSummary,
+	DateTimeOffset? NextRun);
+
 /// <summary><see cref="GoLivePending"/>: the spare goes live on the next redeploy.</summary>
 public sealed record VolumesStatus(string Live, string Spare, DateTimeOffset? OldVolumeSince, string? SpareContents, bool GoLivePending);
 
@@ -67,9 +86,13 @@ public sealed class StatusBuilder(
 	StateStore state,
 	OpsBucket ops,
 	RestoreService restore,
-	DataVolumes volumes)
+	DataVolumes volumes,
+	OffsiteRepo offsite,
+	OffsiteWalState offsiteWal,
+	IOptions<OffsiteOptions> offsiteOptions)
 {
 	private readonly AgentOptions _options = options.Value;
+	private readonly OffsiteOptions _offsiteOptions = offsiteOptions.Value;
 	private readonly DateTimeOffset _startedAt = DateTimeOffset.UtcNow;
 
 	public AgentStatus? Last { get; private set; }
@@ -89,6 +112,9 @@ public sealed class StatusBuilder(
 			x.FullBackupRequested,
 			x.LastManualDrill,
 			x.NextManualDrillDue,
+			x.OffsiteSince,
+			OffsiteGaps = x.OffsiteGaps.Where(g => g.ClosedAt is null).ToList(),
+			x.LastFilesSync,
 		});
 		var disk = await Disk.UsageAsync(volumes.LiveDirectory, cancellationToken) ?? await Disk.UsageAsync(_options.StateDirectory, cancellationToken);
 		var spareProblem = await restore.SpareProblemAsync(cancellationToken);
@@ -220,6 +246,8 @@ public sealed class StatusBuilder(
 			Issue(Health.Degraded, $"Full backup pending: {s.FullBackupRequested}");
 		}
 
+		var offsiteStatus = OffsiteIssues(now, s.OffsiteSince, s.OffsiteGaps, s.LastFilesSync, Issue);
+
 		var health = issues.Count == 0 ? Health.Healthy : issues.Max(i => i.Severity);
 		var newestSegment = snapshot.NewestSegment;
 		var status = new AgentStatus(
@@ -262,9 +290,94 @@ public sealed class StatusBuilder(
 			Volumes: new VolumesStatus(volumes.LiveName, volumes.SpareName, s.OldVolume?.Since,
 				s.OldVolume is not null ? "old live database" : s.Spare is not null ? $"restored to {s.Spare.TargetDescription}" : restore.SpareIsEmpty ? "empty" : "unknown contents",
 				volumes.GoLivePending),
-			SshTunnelCommand: _options.SshTunnelCommand);
+			SshTunnelCommand: _options.SshTunnelCommand,
+			Offsite: offsiteStatus);
 		Last = status;
 		return status;
+	}
+
+	/// <summary>
+	/// The off-site copy's issues. Off-site trouble is Degraded while the OVH repo is fine, except when
+	/// the off-site copy is a day stale or keeps data past the DPA's 14 days: then it's Unhealthy.
+	/// </summary>
+	private OffsiteStatus OffsiteIssues(DateTimeOffset now, DateTimeOffset? since, List<WalGap> gaps, FilesSyncResult? files, Action<Health, string> issue)
+	{
+		if (!offsite.Configured)
+		{
+			issue(Health.Degraded, "Off-site copy not set up: everything is at OVH only (RESTORE.md, Off-site copy)");
+			return new OffsiteStatus(false, false, null, null, 0, null, null, true, 0, null, 0, null, null, null, null);
+		}
+
+		var w = offsiteWal.Current;
+		var snapshot = offsite.Info.Current;
+		var settledIn = since is { } first && now - first > TimeSpan.FromHours(26);
+		if (w.Problem is not null)
+		{
+			issue(Health.Degraded, w.Problem);
+		}
+
+		if (w.PushFailingSince is { } failing && now - failing > TimeSpan.FromHours(1))
+		{
+			issue(Health.Degraded, $"Off-site archive-push failing since {Fmt.DateTime(failing)}: {w.PushError}");
+		}
+
+		if (w.QueueBytes >= _offsiteOptions.WalQueueMaxBytes / 2)
+		{
+			issue(Health.Degraded, $"{Fmt.Bytes(w.QueueBytes)} WAL waiting for the off-site repo (dropped over {Fmt.Bytes(_offsiteOptions.WalQueueMaxBytes)})");
+		}
+
+		if (gaps.Count > 0)
+		{
+			issue(Health.Degraded, $"Off-site WAL gap since {Fmt.DateTime(gaps.Min(g => g.DetectedAt))}. The next off-site full backup closes it.");
+		}
+
+		var repoRead = snapshot.ReadAt != DateTimeOffset.MinValue && (snapshot.Error is null || snapshot.Backups.Count > 0);
+		if (snapshot.Error is not null && snapshot.ReadAt != DateTimeOffset.MinValue)
+		{
+			issue(Health.Degraded, $"Off-site pgbackrest info failing: {snapshot.Error}");
+		}
+
+		var newestFull = snapshot.NewestFull;
+		if (repoRead && (newestFull is null ? settledIn : now - newestFull.StoppedAt > TimeSpan.FromHours(26)))
+		{
+			issue(Health.Unhealthy, newestFull is null ? "No off-site full backup" : $"Newest off-site full backup is from {Fmt.DateTime(newestFull.StoppedAt)} (over 26 h)");
+		}
+
+		var retention = BackupService.RetentionCheck(snapshot, _options.RetentionDays);
+		if (retention.Ok == false)
+		{
+			issue(Health.Unhealthy, $"Off-site: {retention.Detail}. Check the bucket's lifecycle rules (RESTORE.md).");
+		}
+
+		if (!_offsiteOptions.FilesConfigured)
+		{
+			issue(Health.Degraded, "Off-site files copy not set up: uploaded files are at OVH only");
+		}
+		else if (files is { Ok: false })
+		{
+			issue(Health.Unhealthy, $"Off-site files sync failed {Fmt.DateTime(files.At)}: {files.Summary}");
+		}
+		else if (files is null ? settledIn : now - files.At > TimeSpan.FromHours(26))
+		{
+			issue(Health.Unhealthy, files is null ? "Uploaded files never copied off-site" : $"Uploaded files last copied off-site {Fmt.Ago(files.At, now)}");
+		}
+
+		return new OffsiteStatus(
+			true,
+			_offsiteOptions.FilesConfigured,
+			newestFull?.StoppedAt,
+			newestFull?.Label,
+			snapshot.Backups.Count,
+			snapshot.OldestRestorable,
+			snapshot.NewestRestorable,
+			retention.Ok != false,
+			w.QueueBytes,
+			w.LastPushAt,
+			gaps.Count,
+			files?.At,
+			files?.Ok,
+			files?.Summary,
+			Schedule.Next(now, _offsiteOptions.Hour, null));
 	}
 }
 

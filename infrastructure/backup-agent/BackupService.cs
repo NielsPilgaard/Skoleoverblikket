@@ -11,7 +11,9 @@ public sealed class BackupService(
 	WalState wal,
 	StateStore state,
 	RepoInfoCache repo,
-	Heartbeats heartbeats)
+	Heartbeats heartbeats,
+	OffsiteRepo offsite,
+	OffsiteService offsiteService)
 {
 	private static readonly TimeSpan WalWait = TimeSpan.FromMinutes(10);
 	private const long DrillHeadroomBytes = 1L << 30;
@@ -134,12 +136,20 @@ public sealed class BackupService(
 		return new JobOutcome(result.Ok, summary);
 	}
 
-	/// <summary>The weekly 53 drill: restore into the drill volume, check against live, throw it away.</summary>
+	/// <summary>
+	/// The weekly 53 drill: restore into the drill volume, check against live, throw it away. With an
+	/// off-site repo it restores from there (53 Phase 2): the path we'd need if OVH were gone, and it
+	/// proves every week that the off-site cipher pass still decrypts.
+	/// </summary>
 	public async Task<JobOutcome> DrillAsync(Job job, DrillChecks checks, CancellationToken cancellationToken)
 	{
 		var opts = options.Value;
 		var total = Stopwatch.StartNew();
-		var snapshot = await repo.RefreshAsync(cancellationToken);
+		var primary = await repo.RefreshAsync(cancellationToken);
+		var offsiteSnapshot = offsite.Configured ? await offsite.Info.RefreshAsync(cancellationToken) : null;
+		var fromOffsite = offsiteSnapshot is { Backups.Count: > 0 };
+		var source = fromOffsite ? offsite.Cli : pgBackRest;
+		var snapshot = fromOffsite ? offsiteSnapshot! : primary;
 		var newest = snapshot.Backups.MaxBy(b => b.StoppedAt);
 		if (newest is null)
 		{
@@ -148,10 +158,11 @@ public sealed class BackupService(
 
 		// Point-in-time 30 minutes back (53 Phase 4). Too early for that (a fresh repo): just before the
 		// newest heartbeat commit that is known to be in the repo, so the drill still replays WAL.
-		// A time target needs a commit after it in the archive, which that heartbeat is.
+		// A time target needs a commit after it in the archive, which that heartbeat is. The fallback
+		// only knows what reached OVH, so it isn't used for the off-site repo.
 		DateTimeOffset? target = DateTimeOffset.UtcNow.AddMinutes(-30);
 		var range = snapshot.RangeFor(target.Value);
-		if (range is null && wal.Current.DataSecuredAt is { } secured)
+		if (range is null && !fromOffsite && wal.Current.DataSecuredAt is { } secured)
 		{
 			target = secured.AddSeconds(-1);
 			range = snapshot.RangeFor(target.Value);
@@ -171,6 +182,8 @@ public sealed class BackupService(
 			target = null;
 		}
 
+		description += fromOffsite ? " (off-site repo)" : "";
+
 		var dataDirectory = Path.Combine(opts.DrillDirectory, "pgdata");
 		try
 		{
@@ -187,7 +200,7 @@ public sealed class BackupService(
 
 			job.Log($"Restoring to {description} in {dataDirectory}…");
 			var restoreWatch = Stopwatch.StartNew();
-			var restore = await pgBackRest.RestoreAsync(dataDirectory, targetArguments, job.Log, cancellationToken);
+			var restore = await source.RestoreAsync(dataDirectory, targetArguments, job.Log, cancellationToken);
 			if (!restore.Ok)
 			{
 				return await DrillFailedAsync($"pgbackrest restore failed: {restore.Tail(2)}", total.Elapsed, cancellationToken);
@@ -197,12 +210,12 @@ public sealed class BackupService(
 			job.Log("Starting a temporary Postgres, replaying WAL…");
 			var recoveryWatch = Stopwatch.StartNew();
 			CheckReport report;
-			await using (var temp = await TempPostgres.StartAsync(dataDirectory, "drill", 5434, job.Log, cancellationToken))
+			await using (var temp = await TempPostgres.StartAsync(dataDirectory, "drill", 5434, source, job.Log, cancellationToken))
 			{
 				var recoverySeconds = recoveryWatch.Elapsed.TotalSeconds;
 				report = await checks.RunAsync(temp, target, job.Log, cancellationToken);
-				report.Checks.Add(RetentionCheck(snapshot, opts.RetentionDays));
 				await temp.StopAsync();
+				report.Checks.AddRange(await RepoChecksAsync(primary, offsiteSnapshot, opts.RetentionDays, job.Log, cancellationToken));
 
 				var ok = report.Checks.All(c => c.Ok != false);
 				var result = new DrillResult(DateTimeOffset.UtcNow, ok, total.Elapsed.TotalSeconds, restoreSeconds, recoverySeconds,
@@ -230,6 +243,35 @@ public sealed class BackupService(
 		state.Update(s => s.LastDrill = result);
 		await heartbeats.SendAsync(Heartbeats.Kind.Drill, Health.Unhealthy, reason, took, cancellationToken);
 		return new JobOutcome(false, reason, result);
+	}
+
+	/// <summary>
+	/// Retention per repo, and with an off-site repo: a fresh off-site full backup and a sample of files
+	/// that match the files bucket.
+	/// </summary>
+	private async Task<List<CheckResult>> RepoChecksAsync(RepoSnapshot primary, RepoSnapshot? offsiteSnapshot, int retentionDays, Action<string> log, CancellationToken cancellationToken)
+	{
+		if (offsiteSnapshot is null)
+		{
+			return [RetentionCheck(primary, retentionDays)];
+		}
+
+		var checks = new List<CheckResult>
+		{
+			RetentionCheck(primary, retentionDays) with { Name = "Retention (OVH)" },
+			RetentionCheck(offsiteSnapshot, retentionDays) with { Name = "Retention (off-site)" },
+		};
+		var newestOffsite = offsiteSnapshot.NewestFull;
+		checks.Add(newestOffsite is null
+			? new CheckResult("Off-site backup", false, offsiteSnapshot.Error ?? "No off-site full backup")
+			: new CheckResult("Off-site backup", DateTimeOffset.UtcNow - newestOffsite.StoppedAt <= TimeSpan.FromHours(26),
+				$"Newest off-site full {Fmt.DateTime(newestOffsite.StoppedAt)}, newest OVH full {Fmt.DateTime(primary.NewestFull?.StoppedAt)}"));
+		if (await offsiteService.CheckFilesAsync(log, cancellationToken) is { } files)
+		{
+			checks.Add(files);
+		}
+
+		return checks;
 	}
 
 	public static CheckResult RetentionCheck(RepoSnapshot snapshot, int retentionDays)

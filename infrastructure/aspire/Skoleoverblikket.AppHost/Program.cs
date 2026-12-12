@@ -113,11 +113,12 @@ var silo = builder.AddContainer("silo", "pgsty/silo", "RELEASE.2026-09-16T00-00-
                   .WithContainerRuntimeArgs("--label", $"com.docker.compose.project={label}");
 var siloS3 = silo.GetEndpoint("s3");
 
-// Silo has no init hooks: a one-shot creates the backup agent's pgBackRest repo and ops buckets.
+// Silo has no init hooks: a one-shot creates the backup agent's pgBackRest repo, off-site and ops
+// buckets, and the files bucket the off-site copy reads (the API creates it too, on first upload).
 var siloBuckets = builder.AddContainer("silo-buckets", "pgsty/silo", "RELEASE.2026-09-16T00-00-00Z")
                          .WithEntrypoint("sh")
                          .WithArgs("-c", ReferenceExpression.Create(
-                                       $"until mcli alias set local http://{siloS3.Property(EndpointProperty.Host)}:{siloS3.Property(EndpointProperty.Port)} minioadmin minioadmin; do sleep 1; done && mcli mb --ignore-existing local/pgbackrest local/skoleoverblikket-ops"))
+                                       $"until mcli alias set local http://{siloS3.Property(EndpointProperty.Host)}:{siloS3.Property(EndpointProperty.Port)} minioadmin minioadmin; do sleep 1; done && mcli mb --ignore-existing local/pgbackrest local/offsite local/skoleoverblikket-ops local/skoleoverblikket"))
                          .WithContainerRuntimeArgs("--label", $"com.docker.compose.project={label}")
                          .WaitFor(silo);
 
@@ -141,6 +142,22 @@ backupAgent.WithUrlForEndpoint("console", url =>
            .WithEnvironment("PGBACKREST_REPO1_S3_KEY", "minioadmin")
            .WithEnvironment("PGBACKREST_REPO1_S3_KEY_SECRET", "minioadmin")
            .WithEnvironment("PGBACKREST_REPO1_CIPHER_PASS", "dev-cipher-pass")
+           // The off-site copy (task 53 Phase 2): Silo again, standing in for Scaleway.
+           .WithEnvironment("PGBACKREST_REPO2_S3_ENDPOINT",
+                            ReferenceExpression.Create($"http://{siloS3.Property(EndpointProperty.Host)}"))
+           .WithEnvironment("PGBACKREST_REPO2_STORAGE_PORT", siloS3.Property(EndpointProperty.Port))
+           .WithEnvironment("PGBACKREST_REPO2_S3_REGION", "us-east-1")
+           .WithEnvironment("PGBACKREST_REPO2_S3_BUCKET", "offsite")
+           .WithEnvironment("PGBACKREST_REPO2_S3_KEY", "minioadmin")
+           .WithEnvironment("PGBACKREST_REPO2_S3_KEY_SECRET", "minioadmin")
+           .WithEnvironment("PGBACKREST_REPO2_CIPHER_PASS", "dev-offsite-cipher-pass")
+           .WithEnvironment("Offsite__FilesSourceServiceUrl", siloS3)
+           .WithEnvironment("Offsite__FilesSourceRegion", "us-east-1")
+           .WithEnvironment("Offsite__FilesSourceBucket", "skoleoverblikket")
+           .WithEnvironment("Offsite__FilesSourceAccessKey", "minioadmin")
+           .WithEnvironment("Offsite__FilesSourceSecretKey", "minioadmin")
+           .WithEnvironment("Offsite__FilesCryptPassword", "dev-files-crypt-pass")
+           .WithEnvironment("Offsite__FilesCryptSalt", "dev-files-crypt-salt")
            .WithEnvironment("OpsBucket__ServiceUrl", siloS3)
            .WithEnvironment("OpsBucket__AccessKey", "minioadmin")
            .WithEnvironment("OpsBucket__SecretKey", "minioadmin")

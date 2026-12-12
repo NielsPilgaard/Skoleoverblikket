@@ -103,6 +103,7 @@ The console, the ops bucket and the backoffice card are task 60 D3, D4, D6 and s
 - **IMP-003**: The agent reads no school data. `backup_agent` can stream WAL, run backups, write its own heartbeat row and `SELECT` two app tables (`SchoolDeletionRecords`, `__EFMigrationsHistory`), granted by a migration. A database restored with `pg_restore` (the 54 cutover) needs that `GRANT` run by hand; the console shows it.
 - **IMP-004**: Retention is time-based (`repo1-retention-full=13`) with daily fulls, per the task 54 retention note. The agent flags any backup older than 14 days.
 - **IMP-005**: Runbook: [RESTORE.md](../RESTORE.md). Environment: [DEPLOYMENT.md](../DEPLOYMENT.md).
+- **IMP-006**: Off-site copy (task [53](../../tasks/53-restore-drill.md) Phase 2, 2026-12-12): Scaleway as pgBackRest repo2, as decided in task 54 D3, but the agent runs each repo with only its own variables (`pgbackrest-offsite.conf`) instead of one multi-repo config. pgBackRest fails `archive-push` when any repo fails, and the agent holds WAL until a push succeeds, so a Scaleway outage would otherwise end in a lost slot at OVH. WAL reaches repo2 from a separate capped queue after it is in repo1; uploaded files are copied with rclone `crypt` into the same bucket. The weekly drill restores from repo2. Details: [the agent's README](../../infrastructure/backup-agent/README.md#off-site-copy).
 
 ## Related Decisions
 

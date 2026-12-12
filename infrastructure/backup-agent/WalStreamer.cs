@@ -57,6 +57,7 @@ public sealed class WalStreamer(
 	WalState wal,
 	OpsBucket ops,
 	DataVolumes volumes,
+	OffsiteRepo offsite,
 	ILogger<WalStreamer> logger) : BackgroundService
 {
 	private static readonly TimeSpan Tick = TimeSpan.FromSeconds(5);
@@ -73,6 +74,11 @@ public sealed class WalStreamer(
 	{
 		Directory.CreateDirectory(_options.WalSpoolDirectory);
 		Directory.CreateDirectory(_options.WalOutboxDirectory);
+		if (offsite.Configured)
+		{
+			Directory.CreateDirectory(_options.WalOffsiteDirectory);
+		}
+
 		try
 		{
 			while (!stoppingToken.IsCancellationRequested)
@@ -279,6 +285,13 @@ public sealed class WalStreamer(
 			{
 				s.Gaps.Add(new WalGap(DateTimeOffset.UtcNow, reason, lastPushed));
 				s.FullBackupRequested = reason;
+
+				// WAL that never reached OVH never reaches the off-site repo either.
+				if (offsite.Configured)
+				{
+					s.OffsiteGaps.Add(new WalGap(DateTimeOffset.UtcNow, reason, lastPushed));
+					s.OffsiteFullRequested = reason;
+				}
 			}
 		});
 		wal.Set(s => s with { PushedEnd = 0, PushedTimeline = 0 });
@@ -318,7 +331,17 @@ public sealed class WalStreamer(
 				return;
 			}
 
-			File.Delete(path);
+			// In the OVH repo now. With an off-site repo the file moves to its queue (same volume, a
+			// rename), and OffsiteWalPusher pushes it from there; it never holds up this loop.
+			if (offsite.Configured)
+			{
+				File.Move(path, Path.Combine(_options.WalOffsiteDirectory, name), overwrite: true);
+			}
+			else
+			{
+				File.Delete(path);
+			}
+
 			if (Wal.SegmentName().IsMatch(name))
 			{
 				var segment = new RepoSegment(name, DateTimeOffset.UtcNow);

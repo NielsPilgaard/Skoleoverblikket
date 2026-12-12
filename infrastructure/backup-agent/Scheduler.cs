@@ -4,8 +4,9 @@ namespace Skoleoverblikket.BackupAgent;
 
 /// <summary>
 /// The agent's clock: status every 5 minutes (status.json, ledger and migration mirrors, the agent
-/// heartbeat), a full backup at 02:00 and whenever one is requested (new slot, gap, go-live), weekly
-/// verify and weekly drill. One heavy job at a time through <see cref="JobRunner"/>.
+/// heartbeat), a full backup at 02:00 and whenever one is requested (new slot, gap, go-live), the
+/// off-site copy at 03:00 and when requested, weekly verify and weekly drill. One heavy job at a time
+/// through <see cref="JobRunner"/>.
 /// </summary>
 public sealed class Scheduler(
 	IOptions<AgentOptions> options,
@@ -19,13 +20,22 @@ public sealed class Scheduler(
 	LivePostgres live,
 	OpsBucket ops,
 	Heartbeats heartbeats,
+	OffsiteRepo offsite,
+	OffsiteWalState offsiteWal,
+	OffsiteService offsiteService,
+	IOptions<OffsiteOptions> offsiteOptions,
 	ILogger<Scheduler> logger) : BackgroundService
 {
 	private static readonly TimeSpan Tick = TimeSpan.FromSeconds(30);
 	private static readonly TimeSpan RetryAfter = TimeSpan.FromHours(1);
 
+	/// <summary>The off-site repo is listed less often than OVH: it's another provider's API, and its status changes daily.</summary>
+	private static readonly TimeSpan OffsiteInfoInterval = TimeSpan.FromMinutes(15);
+
 	private readonly AgentOptions _options = options.Value;
 	private DateTimeOffset _nextStatus = DateTimeOffset.MinValue;
+	private DateTimeOffset _nextOffsiteInfo = DateTimeOffset.MinValue;
+	private Task? _offsiteRefresh;
 	private Task? _running;
 
 	/// <summary>Asks for a status refresh on the next tick, e.g. after a job.</summary>
@@ -52,6 +62,14 @@ public sealed class Scheduler(
 				{
 					_nextStatus = DateTimeOffset.UtcNow + _options.StatusInterval;
 					await PublishStatusAsync(stoppingToken);
+				}
+
+				// In the background: pgbackrest info keeps retrying for minutes against a dead Scaleway,
+				// and that must not hold up the status, the WAL heartbeat or the OVH jobs.
+				if (offsite.Configured && DateTimeOffset.UtcNow >= _nextOffsiteInfo && _offsiteRefresh is not { IsCompleted: false })
+				{
+					_nextOffsiteInfo = DateTimeOffset.UtcNow + OffsiteInfoInterval;
+					_offsiteRefresh = Task.Run(() => offsite.Info.RefreshAsync(stoppingToken), stoppingToken);
 				}
 
 				StartDueJob();
@@ -156,6 +174,17 @@ public sealed class Scheduler(
 		else if (Due("full", _options.FullBackupHour, null, now))
 		{
 			Run("full", JobKind.Backup, "Daily full backup", (job, ct) => backups.BackupAsync(job, "full", $"Scheduled at {_options.FullBackupHour:00}:00", ct));
+		}
+		else if (offsite.Configured && offsiteWal.Current.StanzaReady && state.Read(s => s.OffsiteFullRequested) is { } offsiteRequested
+			&& Attempt("requested-offsite", now, TimeSpan.FromMinutes(30)))
+		{
+			// The database only, unless files have never been copied (first start).
+			var withFiles = state.Read(s => s.LastFilesSync) is null;
+			Run("offsite", JobKind.Offsite, "Off-site copy", (job, ct) => offsiteService.RunAsync(job, offsiteRequested, withFiles, ct), "requested-offsite");
+		}
+		else if (offsite.Configured && Due("offsite", offsiteOptions.Value.Hour, null, now))
+		{
+			Run("offsite", JobKind.Offsite, "Nightly off-site copy", (job, ct) => offsiteService.RunAsync(job, $"Scheduled at {offsiteOptions.Value.Hour:00}:00", withFiles: true, ct));
 		}
 		else if (Due("verify", _options.VerifyHour, _options.VerifyDay, now))
 		{
