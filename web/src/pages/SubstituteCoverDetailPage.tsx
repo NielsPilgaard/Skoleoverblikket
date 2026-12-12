@@ -14,8 +14,7 @@ import { StaffAbsenceForm } from '../components/absence/StaffAbsenceForm'
 import { capitalizeFirst, formatDateTimeRange, formatLongDate } from '../lib/absence'
 import { problemDetail } from '../lib/problem'
 import { Select } from '../components/ui/select'
-
-const ROLE_LABEL = { Teacher: 'Lærer', Aide: 'Pædagog', Substitute: 'Vikar' } as const
+import { staffRoleLabel } from '../lib/staffRole'
 
 /** Candidates for any uncovered lektion, most lektioner free first; ties keep the API's ranking. */
 function coverAllCandidates(uncovered: AffectedLessonDto[]) {
@@ -136,7 +135,7 @@ export default function SubstituteCoverDetailPage() {
           {absence.staffName}
         </h1>
         <p className="text-sm text-gray-600">
-          {ROLE_LABEL[absence.role]} ·{' '}
+          {staffRoleLabel(absence.role)} ·{' '}
           {formatDateTimeRange(absence.date, absence.endDate, absence.startTime, absence.endTime)}
           {absence.reason ? ` · ${absence.reason}` : ''}
         </p>

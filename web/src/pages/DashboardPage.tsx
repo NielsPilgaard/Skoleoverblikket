@@ -4,11 +4,12 @@ import {
   getApiV1StatsDashboardOptions,
   getApiV1SchoolsOnboardingStatusOptions,
 } from '../api/generated/@tanstack/react-query.gen'
-import type { StaffRole, OnboardingStatusDto } from '../api/client'
+import type { OnboardingStatusDto } from '../api/client'
 import type { StatsControllerDashboardStats } from '../api/generated/types.gen'
 import LinksCard from '../components/LinksCard'
 import { DataTable } from '../components/ui/list'
 import { usePageTitle } from '../hooks/usePageTitle'
+import { staffRoleLabel } from '../lib/staffRole'
 
 function OnboardingCard({ status }: { status: OnboardingStatusDto }) {
   const steps = [
@@ -330,12 +331,6 @@ function StatCard({ label, value, sub }: { label: string; value: string | number
   )
 }
 
-function roleLabel(role: StaffRole): string {
-  if (role === 'Teacher') return 'Lærer'
-  if (role === 'Aide') return 'Pædagog'
-  return 'Vikar'
-}
-
 function SkeletonCard() {
   return (
     <div className="bg-white rounded-xl border border-gray-200 px-6 py-5 animate-pulse">
@@ -440,7 +435,11 @@ export default function DashboardPage() {
                 cell: (s) => s.staffName,
                 sortValue: (s) => s.staffName ?? '',
               },
-              { key: 'role', header: 'Rolle', cell: (s) => (s.role ? roleLabel(s.role) : '–') },
+              {
+                key: 'role',
+                header: 'Rolle',
+                cell: (s) => (s.role ? staffRoleLabel(s.role) : '–'),
+              },
               {
                 key: 'hours',
                 header: 'Timer',
