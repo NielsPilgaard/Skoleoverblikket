@@ -125,8 +125,8 @@ services:
   # the host's 127.0.0.1 only, for the SSH tunnel. No depends_on: the console must come up when
   # Postgres is broken.
   backup-agent:
-    # Pinned like postgres above. PR #173 merge commit.
-    image: ghcr.io/nielspilgaard/skoleoverblikket-backup-agent:sha-d76bbe9c046aaaf370a3575f8d54de9a1e49ce8d
+    # Pinned like postgres above. PR #197 merge commit.
+    image: ghcr.io/nielspilgaard/skoleoverblikket-backup-agent:sha-ce1a09882143e9a1d4389a5bb2b279ce1bf19ab2
     environment:
       Agent__SshTunnelCommand: ${BACKUP_CONSOLE_SSH:-}
       Agent__VolumeNamePrefix: skoleoverblikket-pgdata-
