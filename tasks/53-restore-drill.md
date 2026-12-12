@@ -146,7 +146,7 @@ Built (agent):
 - [x] Weekly drill compares 20 random files from `files/` with OVH (`rclone check --download` on a sample).
 - [x] Runbook: [RESTORE.md §15](../docs/RESTORE.md#15-off-site-copy-scaleway) (setup, restore the DB and files from Scaleway). The original `db/` prefix is now `pgbackrest/`.
 
-Niels:
+Niels (also in [manual-steps.md](../infrastructure/vps/manual-steps.md#off-site-copy-at-scaleway-task-53)):
 
 - [ ] Scaleway Object Storage bucket (fr-par) with **Object Lock**, compliance mode, default retention 13 days (`BACKUP_RETENTION_DAYS − 1`). Lifecycle: noncurrent versions under `pgbackrest/` after 1 day, under `files/` after 13 days, abort incomplete multipart uploads after 1 day. RESTORE.md §15 steps 1–3.
 - [ ] Scaleway API key scoped to that bucket only, unable to change its policy, lifecycle or Object Lock. Read-only OVH key for the files bucket. §15 steps 4–5.

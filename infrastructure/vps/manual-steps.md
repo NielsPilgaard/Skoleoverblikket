@@ -38,6 +38,23 @@ What only a person can do (OVH, Dokploy, GitHub, Grafana). Open items first; del
 6. Move `~/.skoleoverblikket/prod` into the password manager, then delete it. Without the backup cipher in it, the backups can't be read.
 7. After 7 days without a rollback: delete the two old Dokploy databases and their volumes (personal data) and log the date in task 54. Then the PR that removes the `selfhosted-db` profile (task 54 step 13), and delete `COMPOSE_PROFILES` in Dokploy.
 
+## Off-site copy at Scaleway (task 53)
+
+The backup agent copies the database and uploaded files, encrypted, to Scaleway once these settings exist. Until then the console shows "Off-site copy not set up". Full steps with the exact settings: [RESTORE.md §15](../../docs/RESTORE.md#15-off-site-copy-scaleway).
+
+1. Scaleway console, region `fr-par`: create the bucket `skoleoverblikket-offsite` with **Object Lock** on (only possible at creation). Default retention: Compliance, 13 days.
+2. Lifecycle rules on that bucket: `pgbackrest/` noncurrent versions after 1 day, `files/` noncurrent versions after 13 days, incomplete multipart uploads after 1 day. If noncurrent-version expiry isn't offered, stop: the DPA's 14-day promise depends on it.
+3. Scaleway IAM: an application and API key that can read and write objects in this bucket only, with no right to change its policy, lifecycle or Object Lock.
+4. OVH Object Storage: a read-only user for the uploaded-files bucket.
+5. Generate three secrets with `openssl rand -base64 48`: off-site cipher pass, files crypt password, files crypt salt. Password manager and on paper, next to the OVH cipher pass. Without them the copy can't be read.
+6. Healthchecks.io: a check "Off-site copy", period 1 day, grace 3 hours.
+7. Dokploy → the compose's environment: the `PGBACKREST_REPO2_*`, `Offsite_*` and `Heartbeats_Offsite` values ([RESTORE.md §15](../../docs/RESTORE.md#15-off-site-copy-scaleway) step 8).
+8. After the PR merges: set the `backup-agent` image tag in [docker-compose.prod.yml](../docker/docker-compose.prod.yml) to the merge commit's sha (a PR), and deploy.
+9. Check: `pwsh scripts/backup-console.ps1 debian@<vps>`. The overview's "Off-site copy" card shows a full backup and files within minutes. Then **Drills → Drill now**: the target ends in "(off-site repo)" and every check is green.
+10. After the first upload: update the DPA security section ("backups are encrypted and stored with a second EU provider") and bump `DPA_VERSION` and `CurrentVersion` (an agent can do this PR).
+11. Scaleway billing: an alert at 60 GB (free tier is 75 GB).
+12. Once: delete a test file in the files bucket and confirm it is still at Scaleway; try to delete a locked version with the agent's key and confirm it's refused.
+
 ## New server only
 
 Done on the current VPS. For the next one, in order:

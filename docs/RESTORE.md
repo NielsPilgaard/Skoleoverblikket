@@ -190,6 +190,8 @@ The weekly drill restores from the off-site repo and compares 20 random files, s
 
 ### Set it up (once)
 
+The checklist version, with what follows the merge, is in [manual-steps.md](../infrastructure/vps/manual-steps.md#off-site-copy-at-scaleway-task-53).
+
 1. **Bucket.** Scaleway console, region `fr-par`: create `skoleoverblikket-offsite` with **Object Lock** on. That's only possible when the bucket is created, and it turns on versioning.
 2. **Object Lock default retention:** Compliance, 13 days. Nobody, us included, can delete an object version for 13 days after it was written. Someone who takes over the VPS can't wipe the copy.
 3. **Lifecycle rules**, so deleted data really goes within the DPA's 14 days: prefix `pgbackrest/`: delete noncurrent versions after 1 day. Prefix `files/`: delete noncurrent versions after 13 days. Both: abort incomplete multipart uploads after 1 day. pgBackRest itself keeps 14 days of backups; what it expires becomes a noncurrent version and is gone a day later. If the console doesn't offer noncurrent-version expiry, stop: the DPA promise depends on it.
