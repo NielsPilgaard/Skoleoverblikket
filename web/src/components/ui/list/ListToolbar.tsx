@@ -1,4 +1,4 @@
-import { SearchIcon, SortAscIcon } from '../icons'
+import { ArrowUpIcon, SearchIcon } from '../icons'
 import { Select } from '../select'
 
 interface Option {
@@ -90,30 +90,32 @@ export function ListToolbar({
           />
         )}
         {sorts && (
-          <Select
-            label="Sortér"
-            hideLabel
-            testId="list-sort"
-            options={sorts}
-            value={sort}
-            onChange={onSort}
-            className="w-44"
-          />
-        )}
-        {sorts && onFlipSort && (
-          <button
-            type="button"
-            onClick={onFlipSort}
-            aria-label={
-              descending
-                ? 'Sorteret faldende. Vend rækkefølgen'
-                : 'Sorteret stigende. Vend rækkefølgen'
-            }
-            data-testid="list-sort-direction"
-            className="w-11 h-11 shrink-0 rounded-lg border border-gray-300 bg-white flex items-center justify-center text-gray-800 hover:bg-gray-50"
-          >
-            <SortAscIcon className={`w-5 h-5 ${descending ? 'rotate-180' : ''}`} />
-          </button>
+          <div className="flex items-end gap-2">
+            <Select
+              label="Sortér efter"
+              testId="list-sort"
+              options={sorts}
+              value={sort}
+              onChange={onSort}
+              className="w-44"
+            />
+            {onFlipSort && (
+              <button
+                type="button"
+                onClick={onFlipSort}
+                aria-label={
+                  descending
+                    ? 'Sorteret faldende. Vend rækkefølgen'
+                    : 'Sorteret stigende. Vend rækkefølgen'
+                }
+                data-testid="list-sort-direction"
+                className="h-11 px-3 shrink-0 rounded-lg border border-gray-300 bg-white flex items-center gap-1.5 text-base text-gray-800 hover:bg-gray-50"
+              >
+                <ArrowUpIcon className={`w-5 h-5 ${descending ? 'rotate-180' : ''}`} />
+                {descending ? 'Faldende' : 'Stigende'}
+              </button>
+            )}
+          </div>
         )}
       </div>
     </div>
