@@ -42,18 +42,17 @@ What only a person can do (OVH, Dokploy, GitHub, Grafana). Open items first; del
 
 The backup agent copies the database and uploaded files, encrypted, to Scaleway once these settings exist. Until then the console shows "Off-site copy not set up". Full steps with the exact settings: [RESTORE.md §15](../../docs/RESTORE.md#15-off-site-copy-scaleway).
 
-1. Scaleway console, region `fr-par`: create the bucket `skoleoverblikket-offsite` with **Object Lock** on (only possible at creation). Default retention: Compliance, 13 days.
-2. Lifecycle rules on that bucket: `pgbackrest/` noncurrent versions after 1 day, `files/` noncurrent versions after 12 days, incomplete multipart uploads after 1 day. If noncurrent-version expiry isn't offered, stop: the DPA's 14-day promise depends on it.
-3. Scaleway IAM: an application and API key that can read and write objects in this bucket only, with no right to change its policy, lifecycle or Object Lock.
-4. OVH Object Storage: a read-only user for the uploaded-files bucket.
-5. Generate three secrets with `openssl rand -base64 48`: off-site cipher pass, files crypt password, files crypt salt. Password manager and on paper, next to the OVH cipher pass. Without them the copy can't be read.
-6. Healthchecks.io: a check "Off-site copy", period 1 day, grace 3 hours.
-7. Dokploy → the compose's environment: the `Offsite_*` and `Heartbeats_Offsite` values ([RESTORE.md §15](../../docs/RESTORE.md#15-off-site-copy-scaleway) step 8).
-8. After the PR merges: set the `backup-agent` image tag in [docker-compose.prod.yml](../docker/docker-compose.prod.yml) to the merge commit's sha (a PR), and deploy.
-9. Check: `pwsh scripts/backup-console.ps1 debian@<vps>`. The overview's "Off-site copy" card shows a full backup and files within minutes. Then **Drills → Drill now**: the target ends in "(off-site repo)" and every check is green.
-10. After the first upload: update the DPA security section ("backups are encrypted and stored with a second EU provider") and bump `DPA_VERSION` and `CurrentVersion` (an agent can do this PR).
-11. Scaleway billing: an alert at 60 GB (free tier is 75 GB).
-12. Once: delete a test file in the files bucket and confirm it is still at Scaleway; try to delete a locked version with the agent's key and confirm it's refused.
+1. Scaleway console: an API key for your own user (IAM → API keys). With it in `$env:SCW_ACCESS_KEY` and `$env:SCW_SECRET_KEY`: `pwsh scripts/scaleway-offsite-bucket.ps1`, then with `-Apply`. It creates a project, the bucket with Object Lock and lifecycle rules, the agent's key and the three encryption secrets, checks what each key can do, and writes the settings into `~/.skoleoverblikket/prod/backup.env`. If it stops at the lifecycle rules, stop too: the DPA's 14-day promise depends on them.
+2. Delete that API key in the Scaleway console. The agent has its own.
+3. Save `Offsite_CipherPass`, `Offsite_FilesCryptPassword` and `Offsite_FilesCryptSalt` from `backup.env` in the password manager and on paper, next to the OVH cipher pass. Without them the copy can't be read.
+4. OVH: `pwsh scripts/ovh-backup-buckets.ps1`, then with `-Apply`. It adds a read-only user for the uploaded-files bucket and writes its key into `backup.env`. The other users already exist and stay as they are.
+5. Healthchecks.io: a check "Off-site copy", period 1 day, grace 3 hours. Its ping URL is `Heartbeats_Offsite`.
+6. Dokploy → the compose's environment: the `Offsite_*` lines from `backup.env`, and `Heartbeats_Offsite` ([RESTORE.md §15](../../docs/RESTORE.md#15-off-site-copy-scaleway) step 8).
+7. Set the `backup-agent` image tag in [docker-compose.prod.yml](../docker/docker-compose.prod.yml) to the merge commit's sha (a PR), and deploy.
+8. Check: `pwsh scripts/backup-console.ps1 debian@<vps>`. The overview's "Off-site copy" card shows a full backup and files within minutes. Then **Drills → Drill now**: the target ends in "(off-site repo)" and every check is green.
+9. After the first upload: update the DPA security section ("backups are encrypted and stored with a second EU provider") and bump `DPA_VERSION` and `CurrentVersion` (an agent can do this PR).
+10. Scaleway billing: an alert at 60 GB (free tier is 75 GB).
+11. Once: delete a test file in the files bucket and confirm it is still at Scaleway. (The script in step 1 has already checked that nobody can delete a locked version.)
 
 ## New server only
 

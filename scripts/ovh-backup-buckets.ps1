@@ -10,8 +10,9 @@
       - the pgBackRest repo bucket, owned by its own user with a read-write policy on that bucket only
       - skoleoverblikket-ops, owned by the agent's user (read-write), plus a read-only user for the API's
         backoffice backup card, and a lifecycle rule that deletes history/ after 400 days
-      - S3 keys for the three users, written into backup.env (PGBACKREST_REPO1_S3_*, OpsBucket_*,
-        BackupStatus_*). Other lines in backup.env are kept.
+      - a read-only user on the files bucket, for the agent's off-site copy (task 53)
+      - S3 keys for the four users, written into backup.env (PGBACKREST_REPO1_S3_*, OpsBucket_*,
+        BackupStatus_*, Offsite_FilesSource*). Other lines in backup.env are kept.
 
     Each user owns or reads only its own bucket, so a leaked files key or API key can't touch the
     backups. Then it checks that with real S3 calls (docker, amazon/aws-cli): each key reaches what it
@@ -49,9 +50,10 @@ $ErrorActionPreference = "Stop"
 
 $awsImage = "amazon/aws-cli:2.17.0"
 $users = [ordered]@{
-    repo    = @{ Description = "skoleoverblikket-pgbackrest"; Bucket = $RepoBucket; Access = "readWrite" }
-    agent   = @{ Description = "skoleoverblikket-ops-agent"; Bucket = $OpsBucket; Access = "readWrite" }
-    opsRead = @{ Description = "skoleoverblikket-ops-api"; Bucket = $OpsBucket; Access = "readOnly" }
+    repo      = @{ Description = "skoleoverblikket-pgbackrest"; Bucket = $RepoBucket; Access = "readWrite" }
+    agent     = @{ Description = "skoleoverblikket-ops-agent"; Bucket = $OpsBucket; Access = "readWrite" }
+    opsRead   = @{ Description = "skoleoverblikket-ops-api"; Bucket = $OpsBucket; Access = "readOnly" }
+    filesRead = @{ Description = "skoleoverblikket-files-offsite"; Bucket = $FilesBucket; Access = "readOnly" }
 }
 
 function Stop-Run([string]$Message) { Write-Host "STOP  $Message" -ForegroundColor Red; exit 1 }
@@ -215,7 +217,22 @@ $values = [ordered]@{
 if ($keys.ContainsKey("repo")) { $values.PGBACKREST_REPO1_S3_KEY = $keys["repo"].Access; $values.PGBACKREST_REPO1_S3_KEY_SECRET = $keys["repo"].Secret }
 if ($keys.ContainsKey("agent")) { $values.OpsBucket_AccessKey = $keys["agent"].Access; $values.OpsBucket_SecretKey = $keys["agent"].Secret }
 if ($keys.ContainsKey("opsRead")) { $values.BackupStatus_AccessKey = $keys["opsRead"].Access; $values.BackupStatus_SecretKey = $keys["opsRead"].Secret }
+$values.Offsite_FilesSourceServiceUrl = "https://$s3Host"; $values.Offsite_FilesSourceRegion = $s3Region; $values.Offsite_FilesSourceBucket = $FilesBucket
+if ($keys.ContainsKey("filesRead")) { $values.Offsite_FilesSourceAccessKey = $keys["filesRead"].Access; $values.Offsite_FilesSourceSecretKey = $keys["filesRead"].Secret }
 if ($OpsBucket -ne "skoleoverblikket-ops") { Report warn "the agent and API default to the bucket 'skoleoverblikket-ops'; set OpsBucket__BucketName and BackupStatus__BucketName in the compose for '$OpsBucket'" }
+
+# On Linux and macOS, closed to others before any secret goes in. On Windows the profile folder already is.
+function Write-SecretLines([string]$Path, [string[]]$Value) {
+    $dir = Split-Path $Path
+    $newDir = -not (Test-Path $dir)
+    New-Item -ItemType Directory -Force $dir | Out-Null
+    if (-not $IsWindows) {
+        if ($newDir) { chmod 700 $dir; if ($LASTEXITCODE -ne 0) { Stop-Run "Can't restrict access to $dir." } }
+        if (-not (Test-Path $Path)) { New-Item -ItemType File $Path | Out-Null }
+        chmod 600 $Path; if ($LASTEXITCODE -ne 0) { Stop-Run "Can't restrict access to $Path." }
+    }
+    Set-Content -Path $Path -Value $Value
+}
 
 $envPath = Join-Path $SecretsDir "backup.env"
 $lines = [System.Collections.Generic.List[string]]::new()
@@ -231,15 +248,14 @@ foreach ($name in $values.Keys) {
 if (-not $changed) { Report ok "backup.env has the bucket settings and keys" }
 else {
     $null = Invoke-Change "write $($changed -join ', ') to $envPath" {
-        New-Item -ItemType Directory -Force $SecretsDir | Out-Null
-        Set-Content -Path $envPath -Value $lines
+        Write-SecretLines $envPath $lines
     }
 }
 
 # ── Check access with real S3 calls ─────────────────────────────────────────────
 
 if (-not $Apply -or $SkipAccessTest) { if (-not $Apply) { Write-Host "`nDry run: nothing changed. Add -Apply to make the changes." -ForegroundColor Yellow }; exit 0 }
-if ($keys.Count -ne 3) { Report todo "access check skipped: not all three keys exist yet"; exit 0 }
+if ($keys.Count -ne $users.Count) { Report todo "access check skipped: not all keys exist yet"; exit 0 }
 
 Write-Host "`nAccess check (S3 calls with each key)"
 function Test-S3([hashtable]$Key, [string[]]$S3Args) {
@@ -263,6 +279,9 @@ $checks = @(
     @{ Who = "opsRead"; What = "lists $OpsBucket"; Expect = $true; Args = @("list-objects-v2", "--bucket", $OpsBucket, "--max-items", "1") }
     @{ Who = "opsRead"; What = "writes $OpsBucket"; Expect = $false; Args = @("put-object", "--bucket", $OpsBucket, "--key", $probe) }
     @{ Who = "opsRead"; What = "lists $RepoBucket"; Expect = $false; Args = @("list-objects-v2", "--bucket", $RepoBucket, "--max-items", "1") }
+    @{ Who = "filesRead"; What = "lists $FilesBucket"; Expect = $true; Args = @("list-objects-v2", "--bucket", $FilesBucket, "--max-items", "1") }
+    @{ Who = "filesRead"; What = "writes $FilesBucket"; Expect = $false; Args = @("put-object", "--bucket", $FilesBucket, "--key", $probe) }
+    @{ Who = "filesRead"; What = "lists $RepoBucket"; Expect = $false; Args = @("list-objects-v2", "--bucket", $RepoBucket, "--max-items", "1") }
 )
 $failed = 0
 foreach ($c in $checks) {
