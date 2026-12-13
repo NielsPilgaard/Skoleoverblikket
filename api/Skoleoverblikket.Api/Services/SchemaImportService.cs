@@ -113,7 +113,7 @@ public sealed partial class SchemaImportService(
 			[.. students.Select(s => (s.Name, s.ClassId == classId))]);
 
 		var (readStatus, text) = ReadFile(fileName, sizeBytes, content, className, redact);
-		if (readStatus != Status.Ok)
+		if (text is null)
 		{
 			return (readStatus, null);
 		}
@@ -172,20 +172,21 @@ public sealed partial class SchemaImportService(
 			: (Status.NoLessons, null);
 	}
 
-	private (Status Status, string Text) ReadFile(
-		string fileName, long sizeBytes, Stream content, string className, Func<string, string> redact)
+	/// <summary>The text is null unless the status is Ok.</summary>
+	private (Status Status, RedactedText? Text) ReadFile(
+		string fileName, long sizeBytes, Stream content, string className, Func<string, RedactedText> redact)
 	{
 		if (sizeBytes > MaxFileBytes)
 		{
-			return (Status.TooLarge, "");
+			return (Status.TooLarge, null);
 		}
 
 		if (!ScheduleFileReader.IsSupported(fileName))
 		{
-			return (Status.UnsupportedType, "");
+			return (Status.UnsupportedType, null);
 		}
 
-		string text;
+		RedactedText text;
 		try
 		{
 			text = ScheduleFileReader.Read(fileName, content, className, MaxTextLength, redact);
@@ -195,12 +196,12 @@ public sealed partial class SchemaImportService(
 			// Broken, password protected or not the type its name says. The libraries have no common exception,
 			// and their messages can quote the file, so only the type is logged.
 			logger.LogWarning("Could not read an imported schedule ({Extension}): {Error}", Path.GetExtension(fileName), ex.GetType().Name);
-			return (Status.Unreadable, "");
+			return (Status.Unreadable, null);
 		}
 
 		// A scanned PDF is a picture without text.
-		return string.IsNullOrWhiteSpace(text) ? (Status.NoText, "")
-			: text.Length > MaxTextLength ? (Status.TooMuchText, "")
+		return string.IsNullOrWhiteSpace(text.Value) ? (Status.NoText, null)
+			: text.Value.Length > MaxTextLength ? (Status.TooMuchText, null)
 			: (Status.Ok, text);
 	}
 
@@ -208,7 +209,7 @@ public sealed partial class SchemaImportService(
 	/// Staff become codes, students are removed. First names alone count too when only one employee has it, and
 	/// for students in this klasse, the ones a klasse's schedule could mention.
 	/// </summary>
-	private static Func<string, string> Redactor(
+	private static Func<string, RedactedText> Redactor(
 		IReadOnlyList<(string Code, string Name)> staff, IReadOnlyList<(string Name, bool InClass)> students)
 	{
 		const string Student = "[elev]";
@@ -234,8 +235,7 @@ public sealed partial class SchemaImportService(
 			}
 		}
 
-		var replaceNames = PiiRedactor.NameReplacer(replacements);
-		return text => replaceNames(PiiRedactor.MaskPatterns(text));
+		return RedactedText.Redactor(replacements);
 	}
 
 	private static string FullName(string name) => string.Join(' ', PiiRedactor.SplitWords(name));

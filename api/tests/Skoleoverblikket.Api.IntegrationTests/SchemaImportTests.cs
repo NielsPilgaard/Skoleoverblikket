@@ -189,6 +189,24 @@ public sealed class SchemaImportTests(ApiFactory factory)
 	}
 
 	[Test]
+	public async Task Import_Excel_RedactsNamesInSheetNames()
+	{
+		await TestDataBuilder.CreateStaffAsync(factory.Services, _tenantId, "Sofie Lund");
+		Answer(Lesson("Mandag", "Dansk", null, null, lesson: "1"));
+		using var workbook = new XLWorkbook();
+		workbook.AddWorksheet("Sofie Lund").Cell(1, 1).Value = "Mandag";
+		using var file = new MemoryStream();
+		workbook.SaveAs(file);
+
+		var response = await PostAsync(_admin, SchemaUrl, "skema.xlsx", file.ToArray());
+
+		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
+		var prompt = factory.Llm.Prompts(_className).Single();
+		await Assert.That(prompt).Contains("Ark: Medarbejder-");
+		await Assert.That(prompt).DoesNotContain("Sofie");
+	}
+
+	[Test]
 	public async Task Import_Pdf_KeepsLessonsUnderTheirDay_AndFindsNamesSplitOverLines()
 	{
 		await TestDataBuilder.CreateStaffAsync(factory.Services, _tenantId, "Sofie Lund");
@@ -221,6 +239,32 @@ public sealed class SchemaImportTests(ApiFactory factory)
 		await Assert.That(prompt).Contains("Klassens lokale er ved siden af kontoret. MH er Medarbejder-");
 		await Assert.That(prompt).DoesNotContain("Sofie");
 		await Assert.That(prompt).DoesNotContain("Lund");
+	}
+
+	[Test]
+	public async Task Import_Pdf_TimesBelowEachOther_AreNotTakenForAPhoneNumber()
+	{
+		Answer(Lesson("Mandag", "Dansk", null, null, lesson: "1"));
+		var pdf = new PdfDocumentBuilder();
+		var font = pdf.AddStandard14Font(Standard14Font.Helvetica);
+		var page = pdf.AddPage(PageSize.A4);
+		void Write(string text, double x, double y) => page.AddText(text, 10, new PdfPoint(x, y), font);
+		Write("Mandag", 110, 800);
+		Write("Tirsdag", 210, 800);
+		Write("Onsdag", 310, 800);
+		Write("0800", 40, 780);
+		Write("Dansk", 110, 780);
+		Write("0845", 40, 760);
+		Write("Musik", 110, 760);
+		Write("Ring 20 30 40 50", 210, 760);
+
+		var response = await PostAsync(_admin, SchemaUrl, "skema.pdf", pdf.Build());
+
+		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
+		var prompt = factory.Llm.Prompts(_className).Single();
+		await Assert.That(prompt).Contains("0800 | Dansk");
+		await Assert.That(prompt).Contains("0845 | Musik");
+		await Assert.That(prompt).DoesNotContain("20 30 40 50");
 	}
 
 	[Test]
@@ -304,6 +348,7 @@ public sealed class SchemaImportTests(ApiFactory factory)
 	[Test]
 	[Arguments(false, HttpStatusCode.PaymentRequired, "Med et abonnement kan I bruge mere")]
 	[Arguments(true, HttpStatusCode.TooManyRequests, "fra den 1.")]
+	[NotInParallel(nameof(SchoolRetentionTests))]
 	public async Task Import_StopsAtTheSchoolsOwnMonthlyBudget(bool paying, HttpStatusCode expectedStatus, string expectedText)
 	{
 		// The stub's call costs €0.0024. Only the budget that should apply is below that.
@@ -332,6 +377,7 @@ public sealed class SchemaImportTests(ApiFactory factory)
 	}
 
 	[Test]
+	[NotInParallel(nameof(SchoolRetentionTests))]
 	public async Task Import_SubscribingLiftsTheFreeBudget()
 	{
 		await using var app = WithLlmSetting("Llm:FreeMonthlyBudgetEur", "0.001");
@@ -347,7 +393,8 @@ public sealed class SchemaImportTests(ApiFactory factory)
 	}
 
 	[Test]
-	[NotInParallel(nameof(LlmUsage))]
+	// Pruning deletes every school's usage, also in SchoolRetentionTests, so tests that count usage share its key.
+	[NotInParallel(nameof(SchoolRetentionTests))]
 	public async Task Usage_IsDeletedAfter90Days()
 	{
 		Answer(Lesson("Mandag", "Dansk", null, null, lesson: "1"));

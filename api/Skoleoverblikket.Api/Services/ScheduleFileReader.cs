@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Text;
 using ClosedXML.Excel;
+using Skoleoverblikket.Api.Llm;
 using UglyToad.PdfPig;
 using UglyToad.PdfPig.Content;
 
@@ -24,7 +25,7 @@ public static class ScheduleFileReader
 	public static bool IsSupported(string fileName) => Extension(fileName) is ".csv" or ".xlsx" or ".pdf";
 
 	/// <summary>Reading stops soon after <paramref name="maxLength"/>, so the result can be longer than that, never much.</summary>
-	public static string Read(string fileName, Stream content, string className, int maxLength, Func<string, string> redact) =>
+	public static RedactedText Read(string fileName, Stream content, string className, int maxLength, Func<string, RedactedText> redact) =>
 		Extension(fileName) switch
 		{
 			".csv" => redact(ReadCsv(content)),
@@ -51,7 +52,7 @@ public static class ScheduleFileReader
 		}
 	}
 
-	private static string ReadExcel(Stream content, string className, int maxLength, Func<string, string> redact)
+	private static RedactedText ReadExcel(Stream content, string className, int maxLength, Func<string, RedactedText> redact)
 	{
 		using (var zip = new ZipArchive(content, ZipArchiveMode.Read, leaveOpen: true))
 		{
@@ -68,7 +69,8 @@ public static class ScheduleFileReader
 		var sheets = workbook.Worksheets.ToList();
 		var ownSheets = sheets.Where(s => CompactName(s.Name) == CompactName(className)).ToList();
 
-		var text = new StringBuilder();
+		var text = new List<RedactedText>();
+		var length = 0;
 		foreach (var sheet in ownSheets.Count > 0 ? ownSheets : sheets)
 		{
 			if (sheet.RangeUsed() is not { } used)
@@ -76,69 +78,71 @@ public static class ScheduleFileReader
 				continue;
 			}
 
-			text.Append("Ark: ").AppendLine(sheet.Name);
+			text.Add(redact($"Ark: {sheet.Name}"));
 			foreach (var row in used.Rows())
 			{
 				var cells = row.Cells().Select(cell => CellText(cell, redact)).ToList();
-				if (cells.Any(c => c.Length > 0))
+				if (cells.Any(c => c.Value.Length > 0))
 				{
-					text.AppendLine(string.Join(Separator, cells));
+					var line = RedactedText.Join(Separator, cells);
+					text.Add(line);
+					length += line.Value.Length;
 				}
 
-				if (text.Length > maxLength)
+				if (length > maxLength)
 				{
-					return text.ToString();
+					return RedactedText.Join("\n", text);
 				}
 			}
 		}
 
-		return text.ToString();
+		return RedactedText.Join("\n", text);
 	}
 
 	/// <summary>A double lesson is usually one merged cell, so every cell in the merge gets its text.</summary>
-	private static string CellText(IXLCell cell, Func<string, string> redact)
+	private static RedactedText CellText(IXLCell cell, Func<string, RedactedText> redact)
 	{
 		var source = cell.IsMerged() ? cell.MergedRange().FirstCell() : cell;
-		return string.Join(" / ", redact(source.GetFormattedString()).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+		return RedactedText.Join(" / ", redact(source.GetFormattedString()).Lines(StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
 	}
 
 	private static string CompactName(string name) =>
 		string.Concat(name.Where(char.IsLetterOrDigit)).Replace("klasse", "", StringComparison.OrdinalIgnoreCase).ToLowerInvariant();
 
-	private static string ReadPdf(Stream content, int maxLength, Func<string, string> redact)
+	private static RedactedText ReadPdf(Stream content, int maxLength, Func<string, RedactedText> redact)
 	{
 		using var buffer = new MemoryStream();
 		content.CopyTo(buffer);
 		using var document = PdfDocument.Open(buffer.ToArray());
 
-		var text = new StringBuilder();
+		var text = new List<RedactedText>();
 		foreach (var page in document.GetPages())
 		{
 			var lines = Lines(page).ToList();
 			var headers = lines.Index().Where(x => WeekdayCenters(x.Item).Length >= 3).Select(x => x.Index).ToList();
 
 			// Text before the first weekday header, e.g. the title. The whole page when there is no grid.
-			AppendRunningText(text, lines[..(headers.Count > 0 ? headers[0] : lines.Count)], redact);
+			text.Add(RunningText(lines[..(headers.Count > 0 ? headers[0] : lines.Count)], redact));
 
 			foreach (var (header, next) in headers.Zip(headers.Skip(1).Append(lines.Count)))
 			{
-				AppendGrid(text, lines[header..next], redact);
+				text.AddRange(Grid(lines[header..next], redact));
 			}
 
-			if (text.Length > maxLength)
+			if (text.Sum(t => t.Value.Length) > maxLength)
 			{
 				break;
 			}
 		}
 
-		return text.ToString();
+		return RedactedText.Join("\n", text);
 	}
 
 	/// <summary>
 	/// Text in a PDF grid is only placed by position, so the columns have to be found to keep a lesson under
 	/// its day. The first line is the header that names the weekdays.
 	/// </summary>
-	private static void AppendGrid(StringBuilder text, List<List<Word>> lines, Func<string, string> redact)
+	private static IEnumerable<RedactedText> Grid(List<List<Word>> lines, Func<string, RedactedText> redact)
 	{
 		var centers = WeekdayCenters(lines[0]);
 		var words = lines.SelectMany(line => line).ToList();
@@ -154,19 +158,19 @@ public static class ScheduleFileReader
 		var columns = Enumerable.Range(0, columnStarts.Count + 1)
 			.Select(column => string.Join('\n', gridLines.Select(line =>
 				string.Join(' ', line.Where(w => ColumnOf(w) == column).Select(w => w.Text)))))
-			.Select(column => redact(column).Split('\n'))
+			.Select(column => redact(column).Lines().ToList())
 			.ToList();
 
 		for (var i = 0; i < gridLines.Count; i++)
 		{
-			text.AppendLine(string.Join(Separator, columns.Select(column => column[i])));
+			yield return RedactedText.Join(Separator, columns.Select(column => column[i]));
 		}
 
-		AppendRunningText(text, lines[gridLines.Count..], redact);
+		yield return RunningText(lines[gridLines.Count..], redact);
 	}
 
-	private static void AppendRunningText(StringBuilder text, List<List<Word>> lines, Func<string, string> redact) =>
-		text.AppendLine(redact(string.Join('\n', lines.Select(line => string.Join(Separator, Phrases(line))))));
+	private static RedactedText RunningText(List<List<Word>> lines, Func<string, RedactedText> redact) =>
+		redact(string.Join('\n', lines.Select(line => string.Join(Separator, Phrases(line)))));
 
 	/// <summary>Only a normal space between two words that would land in different columns.</summary>
 	private static bool IsRunningText(List<Word> line, Func<Word, int> columnOf) =>

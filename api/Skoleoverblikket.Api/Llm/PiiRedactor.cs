@@ -53,7 +53,8 @@ public static partial class PiiRedactor
 	[GeneratedRegex(@"\b[0-3]\d[01]\d\d{2}-?\d{4}\b")]
 	public static partial Regex Cpr();
 
-	// Danish numbers: 8 digits, optionally +45/0045 and spaced in pairs or 4+4. Not part of a GUID or longer number.
-	[GeneratedRegex(@"(?<![\w-])(?:\+45|0045)?\s?(?:\d{2}\s?){3}\d{2}(?![\w-])")]
+	// Danish numbers: 8 digits, optionally +45/0045 and spaced in pairs or 4+4. Not part of a GUID or longer number,
+	// and never over a line break: that is two times or lesson numbers below each other.
+	[GeneratedRegex(@"(?<![\w-])(?:\+45|0045)?[^\S\r\n]?(?:\d{2}[^\S\r\n]?){3}\d{2}(?![\w-])")]
 	public static partial Regex Phone();
 }

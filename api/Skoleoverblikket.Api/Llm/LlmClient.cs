@@ -28,7 +28,7 @@ public sealed record LlmResult<T>(LlmStatus Status, T? Value = null)
 /// <summary>
 /// The only way to call the language model: picks the feature's model, stops at the school's monthly
 /// budget and records what each call cost. Tests replace <see cref="IChatClient"/> underneath it.
-/// Callers must redact personal data first, see <see cref="PiiRedactor"/>.
+/// The input has to be <see cref="RedactedText"/>. The instructions are a plain string: never put personal data in them.
 /// </summary>
 public sealed class LlmClient(
 	AppDbContext db,
@@ -47,7 +47,7 @@ public sealed class LlmClient(
 
 	/// <summary>One question, one typed answer. Asks again once if the answer isn't valid JSON.</summary>
 	public async Task<LlmResult<T>> CompleteAsync<T>(
-		string feature, string instructions, string input, CancellationToken cancellationToken)
+		string feature, string instructions, RedactedText input, CancellationToken cancellationToken)
 		where T : class
 	{
 		if (!IsConfigured)
@@ -58,7 +58,7 @@ public sealed class LlmClient(
 		var isPaying = await subscriptions.IsPayingAsync(tenant.TenantId, cancellationToken);
 		var budget = isPaying ? _options.PaidMonthlyBudgetEur : _options.FreeMonthlyBudgetEur;
 		var model = _options.ModelFor(feature);
-		List<ChatMessage> messages = [new(ChatRole.System, instructions), new(ChatRole.User, input)];
+		List<ChatMessage> messages = [new(ChatRole.System, instructions), new(ChatRole.User, input.Value)];
 		var chatOptions = new ChatOptions
 		{
 			ModelId = model,
