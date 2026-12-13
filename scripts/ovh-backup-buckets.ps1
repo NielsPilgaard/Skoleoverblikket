@@ -100,7 +100,10 @@ function Invoke-Ovh([string]$Method, [string]$Path, $Body) {
     }
     $params = @{ Method = $Method; Uri = $url; Headers = $headers }
     if ($json) { $params.Body = $json; $params.ContentType = "application/json" }
-    Invoke-RestMethod @params
+    # Invoke-RestMethod returns a JSON list as one object. Through a variable, callers get its items, so
+    # Where-Object tests each user instead of matching all of them at once.
+    $response = Invoke-RestMethod @params
+    $response
 }
 
 # ── Find the project and region of the files bucket ────────────────────────────
@@ -171,7 +174,14 @@ $actions = @{
         "s3:ListMultipartUploadParts", "s3:ListBucketMultipartUploads", "s3:AbortMultipartUpload")
     readOnly  = @("s3:GetObject", "s3:ListBucket", "s3:GetBucketLocation")
 }
-function ConvertTo-Canonical([string]$Json) { if (-not $Json) { return "" }; $Json | ConvertFrom-Json | ConvertTo-Json -Depth 10 -Compress }
+# Same text for the same policy, whatever order the JSON keys and lists are in.
+function ConvertTo-Canonical([string]$Json) {
+    if (-not $Json) { return "" }
+    $statements = foreach ($st in ($Json | ConvertFrom-Json -AsHashtable)["Statement"]) {
+        (@($st.Keys) | Sort-Object | ForEach-Object { "$_=$(@($st[$_] | ForEach-Object { $_ -is [string] ? $_ : (ConvertTo-Json $_ -Depth 10 -Compress) } | Sort-Object) -join ',')" }) -join ";"
+    }
+    @($statements | Sort-Object) -join "`n"
+}
 foreach ($key in $users.Keys) {
     $u = $users[$key]
     if (-not $u.ContainsKey("Id")) { Report todo "policy for $($u.Description) (after the user exists)"; continue }
