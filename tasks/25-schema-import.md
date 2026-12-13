@@ -1,4 +1,50 @@
+---
+title: 'Schema import via AI'
+purpose: 'Let a school that switches to us upload its old schedule instead of typing it in again.'
+description: >-
+  Admin uploads a class's schedule (xlsx, csv, pdf) in the schema builder. The
+  API extracts the text, redacts names, has the EU language model read it, and
+  matches the answer to the school's fag, lærere, lokaler and lesson times. The
+  lessons show as suggestions the admin adds. Also built the shared LlmClient.
+status: 'Built, waiting for the production key and a test on real schedules'
+---
+
 # Task 25: Schema Import via AI
+
+## Built so far / Next
+
+**Built 2026-12-13** (branch `feat/25-schema-import`): the whole flow below, plus the shared LLM client (`Llm/`), usage table and monthly budgets from [task 46](feedback/46-feedback-ai-triage.md) scope 1.
+
+**Next (Niels):**
+
+1. Set `Llm_ApiKey` in Dokploy **before merging**: the landing page card and the setup wizard mention the import as soon as this deploys, but the button is hidden without a key. Use a new Scaleway key limited to Generative APIs, not the local test key.
+2. Set the `migration-reviewed` label (`Add_LlmUsage`: one new table).
+3. Try 3–5 real schedule exports. The eval used made-up files.
+4. Check the model's price on [Scaleway's price list](https://www.scaleway.com/en/pricing/model-as-a-service/). €0.60 / €1.80 per million tokens came from search results, because the page blocks automated reads.
+
+**Model eval** (5 synthetic files: list CSV, merged Excel grid, Excel with a sheet per class, PDF grid, whole-school PDF with initials; 29 lessons each; correct = day, time, fag, lærer and lokale):
+
+| Model | Result | Note |
+|---|---|---|
+| `deepseek-v4.1-flash-1017`, reasoning off | **435/435** | **Chosen.** 2–4 s, under €0.01 per import |
+| `deepseek-v4.1-flash-1017`, reasoning on | 580/580 over 4 runs | 7–27 s, once 51 s in the app |
+| `glm-5.3` | 426/435 | Up to 58 s. All 9 misses come from the reader bug |
+| `deepseek-v4-flash-0731` | All correct, or nothing | 3 of 15 answers hit the 16k output limit and were useless |
+| `qwen3.6-35b-a3b` | 425/435 | Same course wrong every time, up to 43 s |
+| `gpt-oss-120b` | 397/435 | Cheapest, but wrong rooms and teachers at random |
+| `mistral-small-3.2-24b` | 417/435 | Leaves out lessons |
+
+The other models ran with reasoning on. Only the chosen model was rerun after a fix to how text under a PDF grid is read (3 lessons per run in the whole-school PDF). GLM 5.3 Flash isn't offered by Scaleway.
+
+**Choices made that differ from the spec below:**
+
+- **Names are redacted.** The spec sent the staff list to the model. Instead registered staff become codes ("Medarbejder-3"), registered students, CPR, phone and email are removed, and names are matched locally. A name that isn't registered does reach the model.
+- **`.xls` isn't supported.** ClosedXML can't read it. The message says to save as .xlsx.
+- **Unclear names are never guessed.** Two possible matches give none, and lærer names get no typo matching (Line/Lise Madsen). The admin picks once per name, and it applies to every lesson with it.
+- **"Tilføj alle" skips lessons that would replace an existing one.** Those are added one at a time.
+- **Response** has only `slots`; the unresolved name lists are derived from it in the browser.
+- **Limits:** 60,000 characters per file. AI budget per school per month: €10 when paying, €3 on trial or free access, with a link to Abonnement when it is used (decided by Niels 2026-12-13, see [PRICING.md](../docs/PRICING.md#ai-use)).
+- **Onboarding:** a note in the setup wizard and a prompt on an empty schema. No separate dashboard step.
 
 ## Context
 

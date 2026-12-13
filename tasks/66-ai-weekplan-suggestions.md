@@ -7,7 +7,7 @@ description: >-
   at most 6 weeks back) plus the week notes, redacted for names, to the EU LLM
   (Scaleway) and fills Beskrivelse and Lektier as an editable draft. Button
   only, no chat. Included in Basis, school-level switch default on, 30 calls per
-  user per day, shared monthly budget. Suggestion text is never stored.
+  user per day, the school's monthly AI budget. Suggestion text is never stored.
 status: 'Ready'
 ---
 
@@ -27,7 +27,7 @@ In the ugeplan edit modal, a teacher clicks **Foreslå indhold**. The API collec
 - Lesson content already exists: `WeekPlanSlot.Description` and `WeekPlanSlot.Lektier` (Markdown, 8000 chars each), per `SchemaSlot` per ISO week. `WeekPlan.Notes` is the class-wide note for the week. Course is `WeekPlanSlot.OverrideCourseId` if set, else `SchemaSlot.Course`. Klassetrin is `Class.GradeLevel` (nullable).
 - Editing happens in `EditSlotModal` ([WeekPlanPage.tsx](../web/src/pages/WeekPlanPage.tsx)), which keeps a local autosave draft. Writes are authorized by the `EditWeekPlan` policy ([AUTHORIZATION.md](../docs/AUTHORIZATION.md#week-plan-writes-editweekplan)).
 - `WeekPlanController` is a legacy controller that writes `AppDbContext` directly; `WeekPlanService` exists. The new endpoint goes through a new service (below), per AGENTS.md.
-- The shared LLM client (`ILlmClient`, `Llm__*` config, `LlmUsage` table, monthly budget) is specified in [46](feedback/46-feedback-ai-triage.md) and may be built first by [25](25-schema-import.md). Whichever of 25, 46, 66 lands first builds it.
+- The shared LLM client (`ILlmClient`, `Llm__*` config, `LlmUsage` table, monthly budgets) is specified in [46](feedback/46-feedback-ai-triage.md) and may be built first by [25](25-schema-import.md). **25 built it** as `LlmClient` (tests stub `IChatClient`), with `PiiRedactor`. `LlmUsage.TenantId` is required and there is no `UserId` yet: add it here for the per-user cap. Usage rows are already deleted after 90 days. The 25 eval found that models asked for a weekday number often count from 0, so ask for names.
 - Scaleway is on the sub-processor list for email and AI today (`web/src/content/dataProcessing.ts`, names ugeplan suggestions), but task [89](89-dpa-v1-2.md) takes purposes off the list until they run. Before launch, check that the list names ugeplan suggestions; if not, add the purpose and give schools notice first.
 
 ## Decisions
@@ -41,7 +41,7 @@ In the ugeplan edit modal, a teacher clicks **Foreslå indhold**. The API collec
   - School setting **"Tillad AI-forslag i ugeplanen"** on `School` (`AllowAiWeekPlanSuggestions`, default `true`), toggled by an admin on the school settings page. Off → button hidden, API returns 403 ProblemDetails.
   - Anyone who passes `EditWeekPlan` for the slot may use it. No new role.
   - 30 calls per user per day → 429 ProblemDetails "Du har brugt dagens AI-forslag. Prøv igen i morgen."
-  - Shared `Llm__MonthlyBudgetEur` ([46](feedback/46-feedback-ai-triage.md) D6). Over budget → 503 ProblemDetails "AI-forslag er midlertidigt utilgængelige."
+  - The school's monthly AI budget ([PRICING.md](../docs/PRICING.md#ai-use), built in 25). `LlmStatus.BudgetExceeded` → 429, `FreeBudgetExceeded` → 402. Same wording as skemaimport, but a teacher can't open Abonnement: ask them to contact the office instead of linking.
   - LLM not configured (`Llm__BaseUrl`/`ApiKey` unset) → button hidden (expose via the existing settings or a small capability flag on the week plan response).
 - **D6 — Cold start**: fewer than 2 earlier lessons with content → still generate from course + klassetrin + date. Response carries `limitedHistory: true`; the modal shows a grey line "Få tidligere lektioner at bygge på — forslaget er generelt."
 - **D7 — Fill rules** (steering without typing), based on what is in the modal fields *now* (the draft, not the saved value):
@@ -100,7 +100,7 @@ API integration (`WeekPlanSuggestionTests.cs`), stub `ILlmClient` registered in 
 - Fill rules: Beskrivelse given → response `description` null and prompt contains the given text; both empty → both returned.
 - Cold start → `limitedHistory: true`.
 - School setting off → 403. Staff without `EditWeekPlan` on the slot → 403. Other tenant's class → 404.
-- 31st call same day → 429. Budget exhausted (seed `LlmUsage`) → 503. Invalid JSON twice → error ProblemDetails, one `LlmUsage` row per attempt.
+- 31st call same day → 429. Budget exhausted → 429 for a paying school, 402 without a subscription. Invalid JSON twice → error ProblemDetails, one `LlmUsage` row per attempt.
 - Nothing about the suggestion is persisted to `WeekPlanSlot` by the suggest call.
 
 Playwright (one test in the existing ugeplan spec): open a lesson, click `weekplan-suggest`, fields fill with the stubbed text, Gem, text shows in the week view. Needs the stub LLM wired in the e2e environment (a fixed-response fake when `Llm__BaseUrl` points at a test value), or skip e2e and rely on integration tests if wiring a fake into Aspire costs more than the test is worth.

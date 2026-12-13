@@ -25,8 +25,8 @@ status: 'Active'
 
 | # | Task | Size | Owner | Depends on | Why this spot |
 |---|---|---|---|---|---|
-| 1 | [25 Schema import via AI](25-schema-import.md) | M | Niels + agent | Model eval | **Moved up 2026-12-10.** Re-typing the old schema is the biggest switching barrier for a new school. Builds the shared Scaleway LLM client that 46 and 21 reuse (unless 46 lands first). |
-| 2 | [66 AI suggestions in the ugeplan](66-ai-weekplan-suggestions.md) | M | Agent | Model eval | **Moved up 2026-12-10.** Every teacher fills the ugeplan every week; one click drafts the next lesson and lektier from the class's last ~12 lessons. Daily value, unlike 25 (onboarding) and 21 (once a year). Builds the shared LLM client if it lands before 25/46. |
+| 1 | [25 Schema import via AI](25-schema-import.md) | M | Niels + agent | Production key | **Built 2026-12-13** (branch `feat/25-schema-import`), with the shared LLM client that 46, 66 and 21 reuse. Left (Niels): `Llm_ApiKey` in Dokploy before merging, the migration label, and a try with 3–5 real schedules. |
+| 2 | [66 AI suggestions in the ugeplan](66-ai-weekplan-suggestions.md) | M | Agent | Model eval | **Moved up 2026-12-10.** Every teacher fills the ugeplan every week; one click drafts the next lesson and lektier from the class's last ~12 lessons. Daily value, unlike 25 (onboarding) and 21 (once a year). Reuses the LLM client from 25. |
 | 3 | [89 Databehandleraftale v1.2 and short terms of service](89-dpa-v1-2.md) | M | Niels + agent | D1–D6 (Do now) | Agent reviews found the sub-processor list and some purposes don't match what runs today, plus gaps a school DPO or kommune will flag, and no liability cap or terms of service. Must land before relying on the DPA in sales. |
 | 4 | [53 Restore drill and off-site backup](53-restore-drill.md) | M | Niels + agent | — (54, 60 done) | Drill itself moved to 60. Off-site copy code built (agent: Scaleway repo2 + encrypted files copy); left: Niels sets up the bucket, keys and env (RESTORE.md §15), DPA bump after the first upload, quarterly full-rebuild drill. Losing a school's data would end the company. |
 | 5 | [82 Prod Keycloak and the smoke school as config](82-rebuildable-prod-config.md) | M | Niels + agent | — (54 done) | A new server or a restore without the Keycloak database needs SMTP, the admin client secret, the superadmin and smoke logins and the smoke school clicked together again. Scripts make it rebuildable; cheap now, with no real schools. |
@@ -49,7 +49,7 @@ status: 'Active'
 | 22 | [50 Parent dashboard](50-parent-dashboard.md) | M | Agent | Grill first (43 done) | Stub with open questions. Reuses the Links card from 43. |
 | 23 | [46 Feedback AI triage](feedback/46-feedback-ai-triage.md) | M | Niels + agent | 45, model eval | Only pays off once 45 produces real report volume. |
 | 24 | [47 Feedback AI fix PRs](feedback/47-feedback-ai-fix-prs.md) | M | Agent | 46 (44 done) | Last link in the feedback chain. Auto-merge ships disabled. |
-| 25 | [21 AI schema suggestions](21-ai-suggestions-for-schema.md) | M | Agent | Shared LLM client (25 or 46) | Nice to have. Hanne builds a schema once a year, and 25 covers the switching case. |
+| 25 | [21 AI schema suggestions](21-ai-suggestions-for-schema.md) | M | Agent | 25 (shared LLM client) | Nice to have. Hanne builds a schema once a year, and 25 covers the switching case. |
 | 26 | [80 Local load testing for a large school](80-local-load-testing.md) | M | Agent | 72 or a separate worktree | Nobody knows how an ~800-student school performs, and the conflict check loads every slot in the school on each edit. Move up before a school over ~500 students signs up. |
 | 27 | [72 One dev Postgres per worktree](72-dev-postgres-per-worktree.md) | S | Agent | None | Aspire stacks in different worktrees run separate Postgres servers on the same data volume, which can corrupt dev data. Dev only, but every parallel agent session risks it. |
 
