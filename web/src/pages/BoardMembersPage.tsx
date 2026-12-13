@@ -173,7 +173,7 @@ export default function BoardMembersPage() {
                 disabled={!hasBoardModule || toggleMutation.isPending}
                 onChange={(e) =>
                   toggleMutation.mutate({
-                    path: { id: member.id! },
+                    path: { id: member.id },
                     body: { canAccessTeacherData: e.target.checked },
                   })
                 }
@@ -188,7 +188,7 @@ export default function BoardMembersPage() {
                   {
                     label: 'Nulstil tofaktor',
                     testId: 'board-member-reset-tfa',
-                    onClick: () => setResettingMember({ id: member.id!, name: member.name }),
+                    onClick: () => setResettingMember({ id: member.id, name: member.name }),
                   },
                 ]
               : []),
@@ -199,7 +199,7 @@ export default function BoardMembersPage() {
               disabled: deleteMutation.isPending,
               onClick: () => {
                 if (confirm(`Fjern "${member.name}" fra bestyrelsen? Adgangen fjernes.`))
-                  deleteMutation.mutate({ path: { id: member.id! } })
+                  deleteMutation.mutate({ path: { id: member.id } })
               },
             },
           ],

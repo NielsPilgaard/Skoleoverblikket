@@ -64,7 +64,7 @@ function CourseModal({ initial, onClose, onSaved }: CourseModalProps) {
     if (!name.trim() || isPending) return
     const body = { name, description: description || null, color, category: category || undefined }
     if (initial) {
-      updateMutation.mutate({ path: { id: initial.id! }, body })
+      updateMutation.mutate({ path: { id: initial.id }, body })
     } else {
       createMutation.mutate({ body })
     }
@@ -272,7 +272,7 @@ export default function CoursesPage() {
                   variant: 'danger',
                   onClick: () => {
                     if (confirm(`Slet faget "${c.name}"?`))
-                      deleteMutation.mutate({ path: { id: c.id! } })
+                      deleteMutation.mutate({ path: { id: c.id } })
                   },
                 },
               ]

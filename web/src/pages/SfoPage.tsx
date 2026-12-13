@@ -488,22 +488,22 @@ export default function SfoPage() {
           onClose={() => setSelectedCell(null)}
           onSaveDescription={(description) =>
             upsertDescriptionMutation.mutate({
-              body: { isoYear, isoWeek, sfoShiftId: selectedCell.shift.id!, description },
+              body: { isoYear, isoWeek, sfoShiftId: selectedCell.shift.id, description },
             })
           }
           isSavingDescription={upsertDescriptionMutation.isPending}
           onAssignStaff={(staffId) =>
-            assignStaffMutation.mutate({ path: { id: selectedCell.shift.id!, staffId } })
+            assignStaffMutation.mutate({ path: { id: selectedCell.shift.id, staffId } })
           }
           onRemoveStaff={(staffId) =>
-            removeStaffMutation.mutate({ path: { id: selectedCell.shift.id!, staffId } })
+            removeStaffMutation.mutate({ path: { id: selectedCell.shift.id, staffId } })
           }
           onEdit={() => {
             setSelectedCell(null)
             openEdit(selectedCell.shift)
           }}
           onDelete={() => {
-            deleteMutation.mutate({ path: { id: selectedCell.shift.id! } })
+            deleteMutation.mutate({ path: { id: selectedCell.shift.id } })
             setSelectedCell(null)
           }}
         />
@@ -734,7 +734,7 @@ function CellModal({
                 <button
                   key={s.id}
                   data-testid={`sfo-staff-chip-${s.id}`}
-                  onClick={() => onRemoveStaff(s.id!)}
+                  onClick={() => onRemoveStaff(s.id)}
                   className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-sm bg-brand-600 text-white hover:bg-brand-700 transition-colors"
                 >
                   {s.name}

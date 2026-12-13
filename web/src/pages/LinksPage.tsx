@@ -186,8 +186,8 @@ function LinkModal({ initial, onClose }: { initial?: ExternalLinkAdminDto; onClo
                     <input
                       type="checkbox"
                       data-testid={`link-class-${c.id}`}
-                      checked={classIds.includes(c.id!)}
-                      onChange={() => toggleClass(c.id!)}
+                      checked={classIds.includes(c.id)}
+                      onChange={() => toggleClass(c.id)}
                       className="w-4 h-4 shrink-0 rounded-sm border-gray-300 text-brand-600 focus:ring-brand-500"
                     />
                     <span className="min-w-0 break-words">{c.name}</span>

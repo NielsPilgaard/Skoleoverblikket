@@ -152,7 +152,7 @@ function StaffModal({ initial, onClose, onSaved, currentUserKeycloakSubject }: S
     if (!name.trim() || isPending) return
     const body = { name, email: email || null, phone: phone || null, role, isAdmin }
     if (initial) {
-      updateMutation.mutate({ path: { id: initial.id! }, body })
+      updateMutation.mutate({ path: { id: initial.id }, body })
     } else {
       createMutation.mutate({ body })
     }
@@ -273,7 +273,7 @@ function InviteModal({ staff, onClose, sendOnOpen }: InviteModalProps) {
   }, [onClose])
 
   const { data: invitations, isLoading } = useQuery(
-    getApiV1StaffInvitationsByStaffByStaffIdOptions({ path: { staffId: staff.id! } })
+    getApiV1StaffInvitationsByStaffByStaffIdOptions({ path: { staffId: staff.id } })
   )
 
   const sendMutation = useMutation({
@@ -281,7 +281,7 @@ function InviteModal({ staff, onClose, sendOnOpen }: InviteModalProps) {
     onSuccess: () => {
       qc.invalidateQueries({
         queryKey: getApiV1StaffInvitationsByStaffByStaffIdQueryKey({
-          path: { staffId: staff.id! },
+          path: { staffId: staff.id },
         }),
       })
       qc.invalidateQueries({ queryKey: getApiV1StaffInvitationsQueryKey() })
@@ -299,7 +299,7 @@ function InviteModal({ staff, onClose, sendOnOpen }: InviteModalProps) {
   useEffect(() => {
     if (!sendOnOpen || !staff.email || autoSent.current) return
     autoSent.current = true
-    send({ path: { staffId: staff.id! } })
+    send({ path: { staffId: staff.id } })
   }, [sendOnOpen, staff, send])
 
   return (
@@ -372,7 +372,7 @@ function InviteModal({ staff, onClose, sendOnOpen }: InviteModalProps) {
             type="button"
             onClick={() => {
               setSent(false)
-              sendMutation.mutate({ path: { staffId: staff.id! } })
+              sendMutation.mutate({ path: { staffId: staff.id } })
             }}
             disabled={sendMutation.isPending}
             className="px-4 py-2 text-sm bg-brand-600 text-white rounded-lg hover:bg-brand-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"

@@ -175,7 +175,7 @@ function ClassModal({ initial, onClose, onSaved }: ClassModalProps) {
     if (!name.trim() || isPending) return
     const body = { name, description: description || null, gradeLevel }
     if (initial) {
-      updateMutation.mutate({ path: { id: initial.id! }, body })
+      updateMutation.mutate({ path: { id: initial.id }, body })
     } else {
       createMutation.mutate({ body })
     }
@@ -818,7 +818,7 @@ function SchemaList({
                             `Slet skemaet "${s.name}"? Alle lektioner i skemaet slettes også.`
                           )
                         ) {
-                          deleteSchemaMutation.mutate({ path: { classId, schemaId: s.id! } })
+                          deleteSchemaMutation.mutate({ path: { classId, schemaId: s.id } })
                         }
                       }}
                       className="flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-red-600 bg-red-50 rounded-lg hover:bg-red-100 transition-colors"
@@ -856,7 +856,7 @@ function SchemaList({
       {copyingSchema && (
         <CopySchemaModal
           classId={classId}
-          schemaId={copyingSchema.id!}
+          schemaId={copyingSchema.id}
           sourceName={copyingSchema.name!}
           onClose={() => setCopyingSchema(null)}
           onSaved={() => setCopyingSchema(null)}
@@ -984,7 +984,7 @@ export default function ClassesPage() {
           <div key={cls.id}>
             <div className="flex items-center pr-5" data-testid={`class-row-${cls.id}`}>
               <button
-                onClick={() => toggleExpand(cls.id!)}
+                onClick={() => toggleExpand(cls.id)}
                 data-testid={`class-expand-${cls.id}`}
                 aria-expanded={expandedClass === cls.id}
                 className="flex-1 flex items-center gap-3 min-w-0 px-5 py-4 text-left group cursor-pointer"
@@ -1013,7 +1013,7 @@ export default function ClassesPage() {
                     data-testid={`class-menu-${cls.id}`}
                     onClick={(e) => {
                       e.stopPropagation()
-                      setOpenMenuId(openMenuId === cls.id ? null : cls.id!)
+                      setOpenMenuId(openMenuId === cls.id ? null : cls.id)
                     }}
                     className="p-1.5 text-gray-400 hover:text-gray-700 rounded-md hover:bg-gray-100 transition-colors"
                     title="Flere handlinger"
@@ -1052,7 +1052,7 @@ export default function ClassesPage() {
                         onClick={() => {
                           setOpenMenuId(null)
                           if (confirm(`Slet klassen "${cls.name}"?`))
-                            deleteMutation.mutate({ path: { id: cls.id! } })
+                            deleteMutation.mutate({ path: { id: cls.id } })
                         }}
                         className="w-full flex items-center gap-2 px-3 py-2 text-sm text-red-600 hover:bg-red-50 transition-colors"
                       >
@@ -1086,7 +1086,7 @@ export default function ClassesPage() {
               <div className="overflow-hidden">
                 {(expandedClass === cls.id || closingClass === cls.id) && (
                   <ExpandedClassPanel
-                    classId={cls.id!}
+                    classId={cls.id}
                     autoOpenCreate={newSchemaForClass === cls.id}
                     onAutoOpenHandled={() => setNewSchemaForClass(null)}
                   />
