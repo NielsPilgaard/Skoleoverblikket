@@ -58,6 +58,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, ITenant
 	public DbSet<DataProcessingAgreementAcceptance> DataProcessingAgreementAcceptances => Set<DataProcessingAgreementAcceptance>();
 	public DbSet<SchoolDeletionRecord> SchoolDeletionRecords => Set<SchoolDeletionRecord>();
 	public DbSet<ExternalLink> ExternalLinks => Set<ExternalLink>();
+	public DbSet<LlmUsage> LlmUsages => Set<LlmUsage>();
 
 	protected override void OnModelCreating(ModelBuilder modelBuilder)
 	{

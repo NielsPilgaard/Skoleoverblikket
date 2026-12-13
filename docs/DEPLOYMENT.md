@@ -56,6 +56,10 @@ These have non-empty values in `appsettings.json` that are correct for productio
 | `ElmahIo__LogId`            | _(empty — disabled)_        | elmah.io log ID (GUID). Only errors (uncaught request exceptions and `LogLevel.Error`+) are sent. In `docker-compose.prod.yml`, set the host-side variable `ElmahIo_LogId` (single underscore) — Compose maps it to the container config key `ElmahIo__LogId`. |
 | `BackupStatus__AccessKey`   | _(empty — card says "ikke sat op")_ | Key for the backup agent's ops bucket, used by the backoffice backup card. Must only be able to **read** `skoleoverblikket-ops`, never write or delete. In `docker-compose.prod.yml`: `BackupStatus_AccessKey`. |
 | `BackupStatus__SecretKey`   | _(empty)_                   | Secret for the key above. In `docker-compose.prod.yml`: `BackupStatus_SecretKey`. `BackupStatus__ServiceUrl` comes from `OpsBucket_ServiceUrl` (OVH RBX when unset), and `BackupStatus__BucketName` defaults to `skoleoverblikket-ops`. |
+| `Llm__ApiKey` | _(empty — AI features hidden)_ | Scaleway IAM secret key with access to Generative APIs only. Turns on skemaimport. In `docker-compose.prod.yml`: `Llm_ApiKey`. |
+| `Llm__PaidMonthlyBudgetEur`, `Llm__FreeMonthlyBudgetEur` | `10`, `3` | What one school's AI calls may cost per calendar month (UTC), with a paid subscription and without (trial or free access). There is no limit across schools. Usage is in the `LlmUsages` table. See [PRICING.md](PRICING.md#ai-use). |
+| `Llm__Model`, `Llm__Models__<Feature>` | `deepseek-v4.1-flash-1017` | Default model, and an override per feature, e.g. `Llm__Models__SchemaImport`. |
+| `Llm__Prices__<model>__InputPerM`, `__OutputPerM` | In `appsettings.json` | EUR per million tokens, from [Scaleway's price list](https://www.scaleway.com/en/pricing/model-as-a-service/). The API won't start if a model in use has no price, because the budgets couldn't be enforced. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | _(empty — disabled)_      | Grafana Cloud OTLP gateway URL. Logs, metrics and traces are exported only when set. Dashboards and alert rules: [infrastructure/grafana/](../infrastructure/grafana/README.md). |
 | `OTEL_EXPORTER_OTLP_HEADERS`  | _(empty)_                 | `Authorization=Basic <base64 instanceId:token>` for the Grafana Cloud OTLP gateway.         |
 
@@ -63,7 +67,7 @@ These have non-empty values in `appsettings.json` that are correct for productio
 
 ## Dokploy variables for the app stack
 
-What Dokploy's Environment tab sets for `docker-compose.prod.yml`. Compose maps each one to the container setting in the second column (single `_` on the host, `__` in the container). The optional ones above (`ElmahIo_*`, `BackupStatus_*`, `OTEL_*`) work the same way.
+What Dokploy's Environment tab sets for `docker-compose.prod.yml`. Compose maps each one to the container setting in the second column (single `_` on the host, `__` in the container). The optional ones above (`ElmahIo_*`, `BackupStatus_*`, `Llm_ApiKey`, `OTEL_*`) work the same way.
 
 | Variable (Dokploy env) | Container setting | Description |
 | --- | --- | --- |

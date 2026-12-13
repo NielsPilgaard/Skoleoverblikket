@@ -267,6 +267,7 @@ services:
       BackupStatus__ServiceUrl: ${OpsBucket_ServiceUrl:-https://s3.rbx.io.cloud.ovh.net/}
       BackupStatus__AccessKey: ${BackupStatus_AccessKey:-}
       BackupStatus__SecretKey: ${BackupStatus_SecretKey:-}
+      Llm__ApiKey: ${Llm_ApiKey:-}
     depends_on:
       keycloak:
         condition: service_started
