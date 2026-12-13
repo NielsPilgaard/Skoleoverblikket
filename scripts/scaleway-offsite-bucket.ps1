@@ -116,7 +116,17 @@ else {
     }
 }
 $policies = if ($app) { @((Invoke-Scw GET "/iam/v1alpha1/policies?organization_id=$org&application_ids=$($app.id)").policies) } else { @() }
-if ($policies | Where-Object name -EQ $appName) { Report ok "policy $appName exists" }
+$policy = $policies | Where-Object name -EQ $appName | Select-Object -First 1
+if ($policy) {
+    # The bucket policy and the access check cover only this bucket, so a wider grant would go unnoticed.
+    $granted = @((Invoke-Scw GET "/iam/v1alpha1/rules?policy_id=$($policy.id)&page_size=100").rules)
+    $outside = @($granted | Where-Object {
+            $ids = @($_.PSObject.Properties["project_ids"]?.Value | Where-Object { $_ })
+            -not $project -or -not $ids -or ($ids | Where-Object { $_ -ne $project.id })
+        })
+    if (-not $granted -or $outside) { Stop-Run "The policy '$appName' doesn't grant access to project $ProjectName only. Delete it in the console (IAM > Policies) and run this again." }
+    Report ok "policy $appName exists, for project $ProjectName only"
+}
 else {
     $null = Invoke-Change "create policy ${appName}: read, write and delete objects in project $ProjectName" {
         Invoke-Scw POST "/iam/v1alpha1/policies" @{
@@ -209,13 +219,24 @@ function Get-EnvValue([string]$Name) {
     $line = $lines | Where-Object { $_.StartsWith("$Name=") } | Select-Object -First 1
     if ($line) { $line.Substring($Name.Length + 1).Trim() } else { "" }
 }
+# On Linux and macOS, closed to others before any secret goes in. On Windows the profile folder already is.
+function Write-SecretLines([string]$Path, [string[]]$Value) {
+    $dir = Split-Path $Path
+    $newDir = -not (Test-Path $dir)
+    New-Item -ItemType Directory -Force $dir | Out-Null
+    if (-not $IsWindows) {
+        if ($newDir) { chmod 700 $dir; if ($LASTEXITCODE -ne 0) { Stop-Run "Can't restrict access to $dir." } }
+        if (-not (Test-Path $Path)) { New-Item -ItemType File $Path | Out-Null }
+        chmod 600 $Path; if ($LASTEXITCODE -ne 0) { Stop-Run "Can't restrict access to $Path." }
+    }
+    Set-Content -Path $Path -Value $Value
+}
 function Set-EnvValues([System.Collections.IDictionary]$Values) {
     foreach ($name in $Values.Keys) {
         $i = $lines.FindIndex({ param($l) $l.StartsWith("$name=") })
         if ($i -ge 0) { $lines[$i] = "$name=$($Values[$name])" } else { $lines.Add("$name=$($Values[$name])") }
     }
-    New-Item -ItemType Directory -Force $SecretsDir | Out-Null
-    Set-Content -Path $envPath -Value $lines
+    Write-SecretLines $envPath $lines
 }
 
 $settings = [ordered]@{ Offsite_S3Endpoint = ([uri]$S3Url).Authority; Offsite_S3Region = $Region; Offsite_S3Bucket = $Bucket }
@@ -236,7 +257,7 @@ else {
 
 $agentAccess = Get-EnvValue "Offsite_S3Key"
 $liveKeys = if ($app) { @((Invoke-Scw GET "/iam/v1alpha1/api-keys?organization_id=$org&bearer_id=$($app.id)").api_keys) } else { @() }
-if ($agentAccess -and (Get-EnvValue "Offsite_S3KeySecret") -and $agentAccess -in $liveKeys.access_key) { Report ok "the agent's API key exists" }
+if ($agentAccess -and (Get-EnvValue "Offsite_S3KeySecret") -and ($liveKeys | Where-Object access_key -EQ $agentAccess)) { Report ok "the agent's API key exists" }
 else {
     if ($liveKeys) { Report warn "the application has $($liveKeys.Count) key(s) that aren't in backup.env. Their secrets can't be read again: delete them in the console." }
     $null = Invoke-Change "create an API key for $appName and write it" {

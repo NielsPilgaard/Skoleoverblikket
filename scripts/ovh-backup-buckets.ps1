@@ -221,6 +221,19 @@ $values.Offsite_FilesSourceServiceUrl = "https://$s3Host"; $values.Offsite_Files
 if ($keys.ContainsKey("filesRead")) { $values.Offsite_FilesSourceAccessKey = $keys["filesRead"].Access; $values.Offsite_FilesSourceSecretKey = $keys["filesRead"].Secret }
 if ($OpsBucket -ne "skoleoverblikket-ops") { Report warn "the agent and API default to the bucket 'skoleoverblikket-ops'; set OpsBucket__BucketName and BackupStatus__BucketName in the compose for '$OpsBucket'" }
 
+# On Linux and macOS, closed to others before any secret goes in. On Windows the profile folder already is.
+function Write-SecretLines([string]$Path, [string[]]$Value) {
+    $dir = Split-Path $Path
+    $newDir = -not (Test-Path $dir)
+    New-Item -ItemType Directory -Force $dir | Out-Null
+    if (-not $IsWindows) {
+        if ($newDir) { chmod 700 $dir; if ($LASTEXITCODE -ne 0) { Stop-Run "Can't restrict access to $dir." } }
+        if (-not (Test-Path $Path)) { New-Item -ItemType File $Path | Out-Null }
+        chmod 600 $Path; if ($LASTEXITCODE -ne 0) { Stop-Run "Can't restrict access to $Path." }
+    }
+    Set-Content -Path $Path -Value $Value
+}
+
 $envPath = Join-Path $SecretsDir "backup.env"
 $lines = [System.Collections.Generic.List[string]]::new()
 if (Test-Path $envPath) { foreach ($l in Get-Content $envPath) { $lines.Add($l) } }
@@ -235,8 +248,7 @@ foreach ($name in $values.Keys) {
 if (-not $changed) { Report ok "backup.env has the bucket settings and keys" }
 else {
     $null = Invoke-Change "write $($changed -join ', ') to $envPath" {
-        New-Item -ItemType Directory -Force $SecretsDir | Out-Null
-        Set-Content -Path $envPath -Value $lines
+        Write-SecretLines $envPath $lines
     }
 }
 
