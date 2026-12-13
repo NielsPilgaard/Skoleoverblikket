@@ -26,6 +26,8 @@ Built features beyond the core schema planner, with the controllers and services
 - Phone navigation and search (`web/src/components/nav/`, `SearchController`, `SearchService`) — bottom bar with four tabs per role and Mere; Mere's search finds pages, and for staff and admins klasser, medarbejdere (admins), lokaler and elever
 - Elev contact card (`StudentsController.GetById`, `StudentService`) — `/elever/:id`: class, SFO and the parents' phone, email and address for admins and the elev's teachers; an `AdresseBeskyttet` parent's details are shown to nobody
 - CSV import (`ImportsController`) — bulk import of parents/students onto existing classes, admin-only, with per-row warnings
+- Skemaimport (`SchemasController`, `SchemaImportService`, `ScheduleFileReader`, `ScheduleMatcher`) — admin uploads a class's old schedule (Excel, CSV, PDF), the EU language model reads it, and the lessons show as suggestions in the schema builder. Names are redacted before the call and nothing is saved until the admin adds it
+- Language model (`LlmClient`, `PiiRedactor`) — the shared client for every AI feature: model per feature, a monthly budget per school (bigger for paying schools), usage per call. Hidden until `Llm__ApiKey` is set
 - Demo requests (`DemoRequestController`) — public "book a demo" form on the marketing site, emailed to sales
 - School data export (`SchoolExportController`, `SchoolExportService`) — admin downloads one ZIP with a CSV per table plus every uploaded file (GDPR art. 20 portability), still available after the subscription is canceled
 - Module billing (`SubscriptionModulesController`) — parent and board modules gated behind the Stripe subscription (see [PRICING.md](PRICING.md#modules-optional-add-ons))

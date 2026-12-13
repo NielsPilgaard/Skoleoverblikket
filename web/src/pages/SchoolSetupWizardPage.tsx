@@ -318,6 +318,10 @@ function StepChooseMethod({ onManual, onImport }: { onManual: () => void; onImpo
           </span>
         </span>
       </button>
+      <p className="text-sm text-gray-500">
+        Har I færdige skemaer i Excel, CSV eller PDF? Dem importerer du senere i skemabyggeren, en
+        klasse ad gangen, når klasser og medarbejdere er oprettet.
+      </p>
     </div>
   )
 }

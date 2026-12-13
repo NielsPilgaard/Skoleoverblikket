@@ -7,6 +7,7 @@ using Microsoft.Extensions.Options;
 using System.Text.Json;
 using Skoleoverblikket.Api.Data;
 using Skoleoverblikket.Api.Models;
+using Skoleoverblikket.Api.Services;
 using Skoleoverblikket.Api.Storage;
 using Skoleoverblikket.Api.Auth;
 using Skoleoverblikket.Api.Tenancy;
@@ -423,49 +424,11 @@ public sealed class TimeSlotsController(
 	}
 
 	[HttpGet("classes/{classId:guid}/schemas/{schemaId:guid}/time-slots")]
-	public async Task<ActionResult<List<TimeSlotDto>>> GetForSchema(Guid classId, Guid schemaId, CancellationToken cancellationToken)
-	{
-		var schemaExists = await context.Schemas.AnyAsync(s => s.Id == schemaId && s.ClassId == classId, cancellationToken);
-		if (!schemaExists)
-		{
-			return NotFound();
-		}
-
-		// Schema-level slots take precedence
-		var schemaSlots = await context.TimeSlots
-			.AsNoTracking()
-			.Where(s => s.SchemaId == schemaId)
-			.OrderBy(s => s.SortOrder)
-			.Select(s => new TimeSlotDto(s.Id, s.ClassId, s.SortOrder, s.StartTime, s.EndTime, s.Label, s.IsBreak))
-			.ToListAsync(cancellationToken);
-
-		if (schemaSlots.Count > 0)
-		{
-			return Ok(schemaSlots);
-		}
-
-		// Fall back to class-level, then school-level
-		var classSlots = await context.TimeSlots
-			.AsNoTracking()
-			.Where(s => s.ClassId == classId && s.SchemaId == null)
-			.OrderBy(s => s.SortOrder)
-			.Select(s => new TimeSlotDto(s.Id, s.ClassId, s.SortOrder, s.StartTime, s.EndTime, s.Label, s.IsBreak))
-			.ToListAsync(cancellationToken);
-
-		if (classSlots.Count > 0)
-		{
-			return Ok(classSlots);
-		}
-
-		var schoolSlots = await context.TimeSlots
-			.AsNoTracking()
-			.Where(s => s.ClassId == null && s.SchemaId == null)
-			.OrderBy(s => s.SortOrder)
-			.Select(s => new TimeSlotDto(s.Id, s.ClassId, s.SortOrder, s.StartTime, s.EndTime, s.Label, s.IsBreak))
-			.ToListAsync(cancellationToken);
-
-		return Ok(schoolSlots);
-	}
+	public async Task<ActionResult<List<TimeSlotDto>>> GetForSchema(
+		Guid classId, Guid schemaId,
+		[FromServices] TimeSlotService timeSlots,
+		CancellationToken cancellationToken) =>
+		await timeSlots.GetForSchemaAsync(classId, schemaId, cancellationToken) is { } slots ? Ok(slots) : NotFound();
 
 	[HttpPut("classes/{classId:guid}/schemas/{schemaId:guid}/time-slots")]
 	[Authorize(Roles = Roles.Admin)]

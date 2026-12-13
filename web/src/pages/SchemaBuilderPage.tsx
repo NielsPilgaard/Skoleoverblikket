@@ -19,6 +19,14 @@ import { CSS } from '@dnd-kit/utilities'
 import { usePageTitle } from '../hooks/usePageTitle'
 import CoursesSidebar from '../components/CoursesSidebar'
 import { DatePicker } from '../components/DatePicker'
+import { SchemaImportModal } from '../components/schema-import/SchemaImportModal'
+import { SuggestionCard } from '../components/schema-import/SuggestionCard'
+import { SuggestionReview } from '../components/schema-import/SuggestionReview'
+import {
+  type Suggestion,
+  useSchemaSuggestions,
+} from '../components/schema-import/useSchemaSuggestions'
+import { UploadIcon } from '../components/ui/icons'
 import { decodeSidebarDragId } from '../utils/sidebarDragId'
 import {
   getApiV1ClassesByClassIdSchemasBySchemaIdOptions,
@@ -43,6 +51,7 @@ import type {
   ConflictInfo,
 } from '../api/client'
 import { Select } from '../components/ui/select'
+import { problemDetail } from '../lib/problem'
 import { WEEKDAY_KEYS, WEEKDAY_LABELS, weekdayLabel } from '../lib/weekdays'
 
 const SESSION_KEY_COURSE = 'schema-last-courseId'
@@ -563,6 +572,9 @@ function SchemaBuilderPage() {
   const [overDropId, setOverDropId] = useState<string | null>(null)
   const [selectedCourseId, setSelectedCourseId] = useState('')
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
+  const [savingSuggestions, setSavingSuggestions] = useState(false)
+  const [suggestionError, setSuggestionError] = useState<string | null>(null)
 
   const [editingName, setEditingName] = useState(false)
   const [editingDates, setEditingDates] = useState(false)
@@ -709,6 +721,39 @@ function SchemaBuilderPage() {
     }
     return map
   }, [slots])
+
+  const suggestions = useSchemaSuggestions({ courses, staff, rooms, slotMap })
+  const canImport = (detail?.canImport ?? false) && timeSlots.length > 0
+
+  /** One at a time: each save returns the whole schema, so answers out of order would show old lessons. */
+  async function acceptSuggestions(accepted: Suggestion[]) {
+    setSavingSuggestions(true)
+    setSuggestionError(null)
+    try {
+      for (const suggestion of accepted) {
+        const { timeSlotId, weekday, courseId, teacherId, roomId, existing } = suggestion
+        if (!(courseId && teacherId)) continue
+        await upsertSlotMutation.mutateAsync({
+          path: { classId: classId!, schemaId: schemaId! },
+          body: {
+            timeSlotId,
+            weekday,
+            courseId,
+            teacherId,
+            roomId,
+            aideId: existing?.aideId ?? null,
+          },
+        })
+        suggestions.remove(suggestion)
+      }
+    } catch (error) {
+      setSuggestionError(
+        problemDetail(error) ?? 'Ikke alle lektioner blev tilføjet. Prøv igen med resten.'
+      )
+    } finally {
+      setSavingSuggestions(false)
+    }
+  }
 
   const conflictSlotIds = useMemo(() => {
     const ids = new Set<string>()
@@ -1166,6 +1211,18 @@ function SchemaBuilderPage() {
               <span className="hidden sm:inline">Lektionsstruktur</span>
             </Link>
           )}
+          {canImport && (
+            <button
+              type="button"
+              onClick={() => setImportOpen(true)}
+              data-testid="schema-import"
+              aria-label="Importer skema"
+              className="flex items-center gap-1.5 px-3 py-1.5 text-sm text-gray-600 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
+            >
+              <UploadIcon className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Importer skema</span>
+            </button>
+          )}
           <a
             href={`/udskriv/klasse/${classId}`}
             target="_blank"
@@ -1247,6 +1304,39 @@ function SchemaBuilderPage() {
                 </div>
               ) : (
                 <>
+                  {(suggestions.placed.length > 0 || suggestions.unplaced.length > 0) && (
+                    <SuggestionReview
+                      suggestions={suggestions}
+                      courses={courses}
+                      teachers={staff.filter((s) => s.role === 'Teacher')}
+                      rooms={rooms}
+                      isSaving={savingSuggestions}
+                      error={suggestionError}
+                      onAcceptAll={() =>
+                        acceptSuggestions(
+                          suggestions.placed.filter((s) => s.isReady && !s.existing)
+                        )
+                      }
+                    />
+                  )}
+                  {canImport &&
+                    slots.length === 0 &&
+                    suggestions.placed.length === 0 &&
+                    suggestions.unplaced.length === 0 && (
+                      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 bg-brand-50 border border-brand-200 rounded-xl p-4">
+                        <p className="text-sm text-gray-800">
+                          Har klassen allerede et skema i Excel, CSV eller PDF? Så slipper du for at
+                          taste det ind.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setImportOpen(true)}
+                          className="px-3 py-2 text-sm bg-brand-600 text-white rounded-lg hover:bg-brand-700"
+                        >
+                          Importer skema
+                        </button>
+                      </div>
+                    )}
                   <div className="overflow-x-auto">
                     <div className="min-w-[640px]">
                       {/* Header */}
@@ -1318,6 +1408,7 @@ function SchemaBuilderPage() {
                               {/* Day cells */}
                               {[1, 2, 3, 4, 5].map((weekday) => {
                                 const slot = ts.id ? (slotMap[ts.id]?.[weekday] ?? null) : null
+                                const suggestion = ts.id ? suggestions.at(ts.id, weekday) : null
                                 const dropId = ts.id ? encodeDragId(ts.id, weekday) : ''
                                 const dragId = dropId
                                 const isConflict = slot ? conflictSlotIds.has(slot.id ?? '') : false
@@ -1341,7 +1432,14 @@ function SchemaBuilderPage() {
                                       isEmpty={!slot}
                                       isSidebarDrag={isSidebarDrag}
                                     >
-                                      {!canEdit ? (
+                                      {suggestion ? (
+                                        <SuggestionCard
+                                          suggestion={suggestion}
+                                          disabled={savingSuggestions}
+                                          onAccept={() => acceptSuggestions([suggestion])}
+                                          onReject={() => suggestions.remove(suggestion)}
+                                        />
+                                      ) : !canEdit ? (
                                         slot ? (
                                           <SlotCard
                                             slot={slot}
@@ -1495,6 +1593,19 @@ function SchemaBuilderPage() {
         </div>
         {/* end content row */}
       </DndContext>
+
+      {importOpen && (
+        <SchemaImportModal
+          classId={classId!}
+          schemaId={schemaId!}
+          onClose={() => setImportOpen(false)}
+          onImported={(imported) => {
+            setSuggestionError(null)
+            suggestions.start(imported)
+            setImportOpen(false)
+          }}
+        />
+      )}
 
       {/* Assignment panel */}
       {openPanel && (

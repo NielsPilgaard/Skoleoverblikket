@@ -39,7 +39,7 @@ export const features = [
     key: 'schemaBuilder',
     title: 'Skemabygger',
     description:
-      'Træk og slip lektioner på plads. Nemt at lære — for alle, uanset teknisk erfaring.',
+      'Træk og slip lektioner på plads, eller importer jeres gamle skema fra Excel, CSV eller PDF. Nemt at lære for alle.',
     icon: icon(
       <>
         <rect x="3" y="3" width="18" height="18" rx="2" />

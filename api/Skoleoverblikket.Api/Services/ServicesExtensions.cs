@@ -30,6 +30,8 @@ public static class ServicesExtensions
 		services.AddScoped<SubstituteService>();
 		services.AddScoped<WeekPlanService>();
 		services.AddScoped<RoomService>();
+		services.AddScoped<TimeSlotService>();
+		services.AddScoped<SchemaImportService>();
 		services.AddScoped<CourseService>();
 		services.AddScoped<VacationRegistrationService>();
 		services.AddScoped<SchoolDeletionService>();

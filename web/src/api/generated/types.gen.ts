@@ -687,6 +687,18 @@ export type GrantPermissionRequest = {
     staffId: string;
 };
 
+export type ImportedSlotSuggestion = {
+    timeSlotId?: string | null;
+    weekday: DayOfWeek;
+    fileTime: string;
+    courseId?: string | null;
+    courseName: string;
+    teacherId?: string | null;
+    teacherName?: string | null;
+    roomId?: string | null;
+    roomName?: string | null;
+};
+
 export type ImportsControllerImportBoardMemberRow = {
     name?: string | null;
     email?: string | null;
@@ -1151,6 +1163,10 @@ export type SchedulesControllerScheduleSlotDto = {
     teacherName?: string | null;
 };
 
+export type SchemaImportSuggestionResponse = {
+    slots?: Array<ImportedSlotSuggestion>;
+};
+
 export type SchemasControllerCopySchemaRequest = {
     name: string;
 };
@@ -1169,6 +1185,7 @@ export type SchemasControllerSchemaDetailDto = {
     slots?: Array<SchemasControllerSlotDto>;
     conflicts?: Array<ConflictInfo>;
     canEdit: boolean;
+    canImport: boolean;
 };
 
 export type SchemasControllerSchemaDto = {
@@ -4518,6 +4535,27 @@ export type DeleteApiV1ClassesByClassIdSchemasBySchemaIdSlotsByTimeSlotIdByWeekd
 };
 
 export type DeleteApiV1ClassesByClassIdSchemasBySchemaIdSlotsByTimeSlotIdByWeekdayResponse = DeleteApiV1ClassesByClassIdSchemasBySchemaIdSlotsByTimeSlotIdByWeekdayResponses[keyof DeleteApiV1ClassesByClassIdSchemasBySchemaIdSlotsByTimeSlotIdByWeekdayResponses];
+
+export type PostApiV1ClassesByClassIdSchemasBySchemaIdImportData = {
+    body?: {
+        file?: Blob | File;
+    };
+    path: {
+        classId: string;
+        schemaId: string;
+    };
+    query?: never;
+    url: '/api/v1/classes/{classId}/schemas/{schemaId}/import';
+};
+
+export type PostApiV1ClassesByClassIdSchemasBySchemaIdImportResponses = {
+    /**
+     * OK
+     */
+    200: SchemaImportSuggestionResponse;
+};
+
+export type PostApiV1ClassesByClassIdSchemasBySchemaIdImportResponse = PostApiV1ClassesByClassIdSchemasBySchemaIdImportResponses[keyof PostApiV1ClassesByClassIdSchemasBySchemaIdImportResponses];
 
 export type GetApiV1ClassesByClassIdSchemasBySchemaIdConflictsData = {
     body?: never;
