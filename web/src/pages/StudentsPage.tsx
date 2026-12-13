@@ -53,7 +53,7 @@ function StudentModal({ initial, classes, onClose }: StudentModalProps) {
     if (!name.trim() || !classId || isPending) return
     const body = { name, classId, isEnrolledInSfo }
     if (initial) {
-      updateMutation.mutate({ path: { id: initial.id! }, body })
+      updateMutation.mutate({ path: { id: initial.id }, body })
     } else {
       createMutation.mutate({ body })
     }
@@ -257,7 +257,7 @@ export default function StudentsPage() {
               label: 'Slet',
               variant: 'danger' as const,
               onClick: () => {
-                if (confirm(`Slet "${s.name}"?`)) deleteMutation.mutate({ path: { id: s.id! } })
+                if (confirm(`Slet "${s.name}"?`)) deleteMutation.mutate({ path: { id: s.id } })
               },
             },
           ],

@@ -51,7 +51,7 @@ function RoomModal({ initial, onClose, onSaved }: RoomModalProps) {
       description: description || null,
     }
     if (initial) {
-      updateMutation.mutate({ path: { id: initial.id! }, body })
+      updateMutation.mutate({ path: { id: initial.id }, body })
     } else {
       createMutation.mutate({ body })
     }

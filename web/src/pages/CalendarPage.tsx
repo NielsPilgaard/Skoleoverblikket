@@ -83,11 +83,11 @@ function DeleteOccurrenceDialog({
   function handleConfirm() {
     if (isPending) return
     if (mode === 'single') {
-      deleteSingleMutation.mutate({ path: { id: entry.id!, date: occurrenceDate } })
+      deleteSingleMutation.mutate({ path: { id: entry.id, date: occurrenceDate } })
     } else if (mode === 'from') {
-      deleteFromMutation.mutate({ path: { id: entry.id!, date: occurrenceDate } })
+      deleteFromMutation.mutate({ path: { id: entry.id, date: occurrenceDate } })
     } else {
-      deleteAllMutation.mutate({ path: { id: entry.id! } })
+      deleteAllMutation.mutate({ path: { id: entry.id } })
     }
   }
 
@@ -195,7 +195,7 @@ function EntryModal({ initial, defaultDate, onClose, onSaved }: EntryModalProps)
       recurrenceEnd: recurrenceRule && recurrenceEnd ? recurrenceEnd : null,
     }
     if (initial) {
-      updateMutation.mutate({ path: { id: initial.id! }, body })
+      updateMutation.mutate({ path: { id: initial.id }, body })
     } else {
       createMutation.mutate({ body })
     }
@@ -381,7 +381,7 @@ export default function CalendarPage() {
     if (entry.recurrenceRule) {
       setDeleteTarget({ entry, occurrenceDate: entry.startDate! })
     } else {
-      if (confirm(`Slet "${entry.title}"?`)) deleteMutation.mutate({ path: { id: entry.id! } })
+      if (confirm(`Slet "${entry.title}"?`)) deleteMutation.mutate({ path: { id: entry.id } })
     }
   }
 

@@ -124,8 +124,8 @@ function InviteModal({ students, onClose }: InviteModalProps) {
                   >
                     <input
                       type="checkbox"
-                      checked={selectedStudents.includes(s.id ?? '')}
-                      onChange={() => toggleStudent(s.id ?? '')}
+                      checked={selectedStudents.includes(s.id)}
+                      onChange={() => toggleStudent(s.id)}
                       className="rounded-sm border-gray-300 text-brand-600 focus:ring-brand-500"
                     />
                     <span className="text-sm text-gray-900">{s.name}</span>
@@ -193,7 +193,7 @@ function EditContactModal({ parent, onClose }: EditContactModalProps) {
   function handleSave() {
     if (!name.trim() || !phoneValid || !postalCodeValid) return
     updateMutation.mutate({
-      path: { id: parent.id! },
+      path: { id: parent.id },
       body: {
         name: name.trim(),
         phone: phone.trim() ? normalizePhone(phone.trim()) : null,
@@ -354,7 +354,7 @@ function ParentContact({
                 {i > 0 && ', '}
                 <button
                   type="button"
-                  onClick={() => openPerson(o.id!)}
+                  onClick={() => openPerson(o.id)}
                   className="text-brand-600 hover:underline"
                 >
                   {o.name}
@@ -495,7 +495,7 @@ export default function ParentsPage() {
         toPerson={(p: ParentSummaryDto) => {
           const children = (p.students ?? []).map((s) => s.name).join(', ')
           return {
-            key: p.id ?? p.name,
+            key: p.id,
             name: p.name,
             subtitle: children ? `Forælder til ${children}` : 'Ingen børn tilknyttet',
             // Not "Inviteret": the list doesn't know whether the invitation has expired.
@@ -517,7 +517,7 @@ export default function ParentsPage() {
                       disabled: resendMutation.isPending,
                       onClick: () =>
                         resendMutation.mutate(
-                          { path: { parentId: p.id! } },
+                          { path: { parentId: p.id } },
                           {
                             onSuccess: () =>
                               setResendResult({
@@ -537,7 +537,7 @@ export default function ParentsPage() {
                     {
                       label: 'Nulstil tofaktor',
                       testId: `parent-reset-tfa-${p.id}`,
-                      onClick: () => setResettingParent({ id: p.id!, name: p.name }),
+                      onClick: () => setResettingParent({ id: p.id, name: p.name }),
                     },
                   ]
                 : []),
@@ -546,7 +546,7 @@ export default function ParentsPage() {
                 variant: 'danger' as const,
                 onClick: () => {
                   if (confirm(`Slet "${p.name}"? Adgangen fjernes.`))
-                    deleteMutation.mutate({ path: { id: p.id! } })
+                    deleteMutation.mutate({ path: { id: p.id } })
                 },
               },
             ],
