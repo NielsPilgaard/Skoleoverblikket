@@ -1,0 +1,226 @@
+---
+title: 'Assistant: type what you want to do'
+purpose: 'Spec for one box in the app where staff type what they want ("meld Frank syg") and get the right page or form, already filled in.'
+description: >-
+  One box on laptop and phone. Typing finds people, classes, rooms and pages
+  with no AI. A sentence goes, with names replaced, to our EU model, which picks
+  one of three: a form to open filled in ("meld Frank syg"), a question about the
+  school ("hvem har 1.a nu?") or a help article ("hvordan tilføjer jeg en
+  lærer?"). The server writes the answers from our data and articles, never the
+  model. The assistant never saves or sends.
+status: 'Draft'
+---
+
+# Assistant: type what you want to do
+
+## TL;DR
+
+- Hanne types **meld Frank syg** and lands on Vikardækning with the absence form open: Frank, today. She checks it and presses **Meld fravær**, as she does today.
+- **The assistant never saves, sends or deletes.** It opens a page or fills in a form that already exists. Permissions, conflict checks, module gates and confirmations stay where they are.
+- Plain lookups ("1.a", "Frank", "ferieindmelding") need no AI and answer while she types.
+- It also answers questions: about the school today ("hvem har 1.a nu?") and about how to do things ("hvordan afslutter vi skoleåret?", "kan jeg lægge et logo ind?").
+- **The model only sorts.** It picks the action, the question type or the help article. The server writes the answer from the database or shows the article, so the model can't invent a feature, a lesson or a step.
+- One question, one answer. Not a chat, and no conversation memory.
+- The model is ours: Scaleway, in the EU, under [ai-data-boundary](../docs/adr/ai-data-boundary.md). No outside AI can connect. An MCP server was rejected on 2026-11-18 and again on 2026-12-13.
+- The pattern is proven in our sibling repo Kupro (voice control). See [What Kupro teaches](#what-kupro-teaches).
+
+## Why
+
+- Hanne knows what she wants to do, not which menu it is under. The sidebar has more than 20 pages.
+- On a laptop, where Hanne works, there is no search at all. It exists only in the phone's Mere sheet (`BottomBar`, `lg:hidden`).
+- "Meld Frank syg" while the phone rings is the moment when fewer clicks matter most.
+
+## What it does
+
+| She types | What opens | Who |
+|---|---|---|
+| "1.a", "Frank", "ferieindmelding" | The record or page. No AI. | Same scope as `SearchService` and the sidebar |
+| "meld Frank syg", "Frank er væk til onsdag" | Vikardækning with `StaffAbsenceForm` filled in: person and dates | Admin |
+| "jeg er syg i dag" | `/mig/fravaer` with the form filled in | Staff, for themselves |
+| "find vikar til 1.a" | The absence that leaves 1.a without cover, at that lesson. Several: pick from a list. None: "1.a mangler ikke vikar i dag", with a link to Vikardækning. | Admin |
+| "skriv til alle i SFO'en: vi mødes kl. 16" | Beskeder with the group message open: audience chosen, text filled in | Whoever may send to that audience |
+| "skriv til forældrene i 3.b" | The same, audience 3.b's parents | Same |
+| Anything else | "Det kan jeg ikke hjælpe med endnu", the nearest articles and pages, and our e-mail address | All |
+
+### Questions about the school
+
+A fixed list, each answered by a query and a sentence the server fills in, with a link to the page behind it:
+
+| She asks | Answer | Who |
+|---|---|---|
+| "hvem har 1.a nu?", "hvad har 1.a på torsdag?" | "1.a har dansk med Anne Lise i Lokale 4 til kl. 10.15." Outside lessons: the next one. | Admin, staff |
+| "hvor er Frank nu?" | The lesson Frank teaches now, or "ingen lektion lige nu" | Admin, staff |
+| "er musiklokalet ledigt?", "hvilke lokaler er ledige kl. 10?" | Free or busy until when, or a list | Admin, staff |
+| "hvem er syg i dag?", "er Frank syg?" | Who is registered absent, without the note | Admin |
+| "mangler vi vikar i dag?" | Lessons without cover | Admin |
+
+The answer follows the same access rules as the page it links to. Someone who asks for more than they may see gets "Det har du ikke adgang til".
+
+### Questions about how to do something
+
+The answer is a short help article we have written: a title, three to six steps and a button to the page. The model picks the article, and the app shows it word for word.
+
+| She asks | Article |
+|---|---|
+| "hvordan tilføjer jeg en ny lærer?" | Add a medarbejder and send the invitation → Medarbejdere |
+| "hvad gør vi, når skoleåret slutter?" | The whole checklist: Årsrul, next year's skemaer, holidays, staff who leave → Årsrul |
+| "kan jeg lægge et logo ind?" | Yes, and where → skolens indstillinger |
+| "hvordan melder jeg en fejl?" | Write to us by e-mail. Becomes the Tilbagemelding button when [45](feedback/45-feedback-capture.md) ships. |
+
+Questions in other languages are understood, but the answer is Danish, like the rest of the product.
+
+## Learning from what it can't answer
+
+Everything the assistant can do is something we prepared, so the list of questions it failed on is the list of what to build next. People choose whether we get to see them.
+
+### Asking for permission
+
+- **Two ways to fail.** It says "Det kan jeg ikke hjælpe med endnu", or it answers and she presses **Det var ikke det, jeg mente**. We can't detect the second kind ourselves.
+- **Off until she says yes.** The first time, the box asks "Må vi gemme spørgsmålet, så vi kan lære det?" and shows the exact text that will be sent, names already replaced. Choices: **Send denne**, **Send altid** and **Nej tak**. "Nej tak" isn't asked again.
+- She can change it on Min konto. Turning it off also deletes what she has sent. The consent belongs to the person, not the school. With the school's AI switch off, nothing is sent.
+- Without consent we count the failure and its type, never the text. That also shows how much we don't see.
+
+### What is stored
+
+`AssistantMiss`, in our own PostgreSQL and owned by `AssistantMissService`: the redacted text, what went wrong, what it answered, admin or staff, the page she was on, app version, school, sender and time. The sender is stored only so that withdrawing consent can delete it, and the backoffice doesn't show it.
+
+- Redaction misses names the school hasn't registered, so treat the text as personal data: backoffice only, never in Serilog, elmah, Grafana, e-mail, GitHub or Claude.
+- The text is deleted after 90 days, when consent is withdrawn and when the school is deleted. The group below keeps its status, note and test sentence.
+
+### The backoffice page: Ubesvarede spørgsmål
+
+A to-do list, not a log. SuperAdmin only, next to the existing backoffice pages.
+
+- **One row per question, not per event.** The same text apart from case, punctuation and names lands in one `AssistantMissGroup`, with how many times, how many schools and when last. Most asked first. Rows can be merged by hand when two wordings mean the same.
+- **Status**: Ny, I gang, Løst, Gør vi ikke. Open ones are shown by default, with a count in the menu. Status can be changed for several rows at once.
+- **Filters**: status, type (not understood, wrong answer), what it answered, admin or staff, school, period and free text. Filters are kept in the URL.
+- **Løst means checked.** **Prøv igen** runs the question through today's version and shows the new answer. After a release, **Prøv alle åbne** does it for the whole list and suggests which to close. This runs on our own AI budget, not the school's.
+- **It reopens itself.** A question marked Løst that fails again on a newer version goes back to Ny, marked "igen". Gør vi ikke stays closed.
+- **From question to fix**: choose the right action, question type or article, and **Kopiér som testsætning** gives a line for the corpus. It can't be copied until Niels has replaced anything personal with invented names, because the repo is public. A note field holds the task or PR link.
+
+## Decisions
+
+Niels decided on 2026-12-13: D10, D11, and that it answers questions about the school (D12) and how to do things (D13). D1–D9, and how D12 and D13 produce the answers, are proposed and confirmed in Phase 0.
+
+- **D1. It fills in, she presses.** No "udfør uden at spørge" setting. A wrong guess costs one click on Annuller, not a sick note for the wrong Frank or a message to 300 parents.
+- **D2. Never guess a person.** Two called Frank: show both and let her choose. No match: say so and open the form with the person empty.
+- **D3. A question or a "not" never opens a filled-in form.** "Er Frank syg?" gets an answer. "Frank er ikke syg alligevel" opens his absence and deletes nothing.
+- **D4. Names never reach the model.** Registered names become `[person 1]`, and the server maps them back, so the model only sees "meld [person 1] syg". The input goes through `RedactedText`, which `LlmClient` requires. Two things `PiiRedactor` doesn't do today:
+  - It only matches names that start with a capital letter, and people type "meld frank syg". The assistant must match any case, with care for names that are also words (Maj, Bo, Ask, Liv).
+  - It needs numbered placeholders that can be mapped back, including first name only and genitive ("Franks").
+
+  A name the school hasn't registered does reach the EU model. The ADR allows that.
+- **D5. The note field stays empty.** "Syg" chooses the action and isn't written into the absence: it is health data the form doesn't need.
+- **D6. Message text is her own words.** The assistant moves the text she typed into the form and doesn't write or improve messages. The server drops text that isn't in what she typed.
+- **D7. Nothing she types is stored or logged**, unless she agrees to send a question that failed (D14). The command goes in a POST body, not the URL, and reaches the form through router state, not query parameters. We count action, article, outcome and latency only.
+- **D8. Who.** Admins and staff. Not parents or the board. The model is only offered the actions the caller may use. The page or endpoint still decides.
+- **D9. Cost.** Included in Basis, on the school's existing monthly AI budget ([PRICING.md](../docs/PRICING.md#ai-use)), with a per-user daily cap like [66](66-ai-weekplan-suggestions.md). When the budget is spent or the model is slow or down, the box still works as a search.
+- **D10. SFO-personale is everyone on an SFO shift** (`SfoShiftStaff`). It becomes a new `SfoStaff` audience, also in the normal message form. Today group messages go to all staff or by role, and Pædagog isn't the same as SFO.
+- **D11. One AI switch per school**: **Tillad AI-funktioner** (`School.AllowAiFeatures`, on by default). It covers this, [66](66-ai-weekplan-suggestions.md), [46](feedback/46-feedback-ai-triage.md) and skemaimport. Whichever ships first builds it. When it is off, the box is a search that also finds help articles.
+- **D12. It answers questions about the school**, from a fixed list of question types. The data goes from the database to the screen and never to the model.
+- **D13. It answers how-to questions with articles shown word for word.** No generated text in v1. Kupro plans generated answers (its task 054), but a wrong step costs Hanne more than a slightly long article does. Revisit if the articles don't answer what people ask.
+- **D14. Failed questions are collected with opt-in and worked through in the backoffice**, not read from logs (Niels, 2026-12-14). See [Learning from what it can't answer](#learning-from-what-it-cant-answer). The details there are proposed.
+
+## What Kupro teaches
+
+Code in `../Kupro`: `src/Kupro.Api/Features/Voice/`, `web/src/features/voice/`, `tests/Kupro.Tests/Voice/`. Specs: its tasks 036 (voice control), 048 (understanding) and 054 (Ask Kupro).
+
+- **Copy**: reading a command changes nothing, and one JSON answer with a fixed list of actions is enough. No agent loop and no tool calls. Every target is checked against the tenant before it is returned. Several matches become choices.
+- **Copy**: the corpus is the spec. The owner's first real command failed ("Markér KCM-1 som færdig"), so they wrote 587 test sentences. We start with the corpus.
+- **Copy**: reasoning off. Their median went from 4.4 s to 0.5 s, and 1,000 commands cost about €1.31 with `deepseek-v4.1-flash`. Expect the same order of magnitude here, and measure it.
+- **Plan for**: on bad days Scaleway took 4–9 s for any answer. Stop waiting after a few seconds and show search results instead.
+- **Skip**: their 1,150-line offline reader. Search already covers lookups without AI, and our cost per command doesn't justify it. Revisit if latency does.
+
+## Phases
+
+### Phase 0: prototypes and picks
+
+- [ ] Clickable prototypes at 360 px and laptop width: where the box sits (top of the sidebar, top bar, or on the dashboard), the list while typing, the "which Frank?" choice, and the "can't help" answer. Judge them as Hanne: the box must explain itself ("Hvad vil du? Fx: meld Frank syg").
+- [ ] Prototype the two kinds of answer too: one sentence about the school, and an article with steps.
+- [ ] Niels picks a layout and confirms the proposed decisions. Record it here.
+
+**Pick**: _not made yet_.
+
+### Phase 1: search on laptop, no AI
+
+- [ ] The box on laptop and phone, with what Mere already has: `recordSearch.ts` for records and `navItems` for pages. Useful by itself and ships alone.
+- [ ] Synonyms for pages ("sygemelding" finds Vikardækning, "ringetider" finds the right settings page).
+
+### Phase 2: help articles
+
+Comes before the commands because it is useful without AI: the box finds articles by title and keywords while she types.
+
+- [ ] About 25 articles in Danish, one per thing people do: add a medarbejder, class, elev, forælder or lokale, build a skema, ringetider, absence and vikar, ferietilmelding, ugeplan, SFO, files, messages, Årsrul, logo, passwords and invitations, import, export, subscription, report a bug. Niels reads them.
+- [ ] Written from the code and tried in the running app, step by step. Button names match the screen exactly.
+- [ ] Markdown files in the API project with title, keywords, page key and roles. Served by an endpoint that only returns articles for the caller's role. Tests fail when an article points to a page that doesn't exist.
+- [ ] Add to AGENTS.md: a feature that changes how something is done updates its article in the same PR, as for landing page cards.
+- [ ] Consider showing the same articles publicly for [76](76-agent-quotable-content.md).
+
+### Phase 3: commands and questions
+
+- [ ] **Corpus first**: at least 150 Danish sentences with the expected action: typos, lower case, no punctuation, dates ("til onsdag", "resten af ugen"), two people with the same name, questions, negations, how-to questions and things we can't do. Invented names only, as the repo is public.
+- [ ] `AssistantService` and `POST /api/v1/assistant/interpret`, roles Admin and Staff, rate limited. Returns an action with ids and display names, an answer, an article, choices, or "not understood". The prompt holds the actions, the question types and the article titles the caller may use. It reads other features' tables and writes nothing but the usage row.
+- [ ] Dates are worked out by the server. The model returns what was said ("onsdag"), because the eval in [25](25-schema-import.md) showed that models miscount weekdays.
+- [ ] `LlmClient` needs a timeout and a lower output limit per call: today it allows 16,000 tokens and two attempts. A call stopped by the timeout must still count towards the budget.
+- [ ] Questions about the school: one service method per question type, on current schemas, holidays and substitutes. "Who has what now" is the same query [88](88-record-detail-pages.md) needs, so whichever comes first builds `ScheduleTodayService` and the other reuses it. Use `SchoolDayCalendar.Today()`, because `SchedulesController` uses the UTC date.
+- [ ] The AI switch (D11), if 66 hasn't built it.
+- [ ] Web: action → route and prefill in one typed map, so `tsc` fails when an action has no page. `StaffAbsenceForm` already takes `initial`. The group message form keeps its state locally and needs an initial value.
+- [ ] The `SfoStaff` audience (D10). `MessagesController` is a legacy controller, so its group-message logic moves to a service in the same PR.
+- [ ] Model eval on the corpus, and the cheapest good-enough model in `Llm__Models__*`.
+- [ ] Sub-processor list: the AI purposes in `dataProcessing.ts` don't cover this. Add it when it ships, with the 30-day notice to schools ([89](89-dpa-v1-2.md)).
+- [ ] Landing page card, [FEATURES.md](../docs/FEATURES.md), [AUTHORIZATION.md](../docs/AUTHORIZATION.md) and IMP-001 in the ADR.
+
+### Phase 4: learning from failures
+
+Ships together with Phase 3 or right after it, because the first weeks of use teach us the most.
+
+- [ ] Legal first, with [89](89-dpa-v1-2.md): improving the product is our own purpose, not the school's. Settle whether the person's yes is enough or the school must also agree in the DPA, and update the privacy policy.
+- [ ] `AssistantMiss` and `AssistantMissGroup` (`/add-migration`), `AssistantMissService`, and the consent on Min konto.
+- [ ] Deletion in the existing retention job, in `SchoolDeletionService` and when consent is withdrawn. Include the rows in the school export if the DPA work says so.
+- [ ] Backoffice page with list, filters, status, merge, retry and copy. It reads across schools, so `IgnoreQueryFilters()` needs a comment and a tenant-isolation test.
+- [ ] Retry needs a budget that isn't a school's: `LlmUsage.TenantId` is required today.
+- [ ] Prototype the question to the user in Phase 0. It mustn't feel like a cookie banner when she is busy.
+
+### Phase 5: later, each on its own
+
+- More actions, chosen from Ubesvarede spørgsmål and what schools ask for: "book ferie", "udskriv 2.b's skema", "tilføj elev".
+- More question types and articles, from the same list.
+- Tell the people who asked: "Nu kan jeg svare på det, du spurgte om."
+- Speech, hold to talk, once [45](feedback/45-feedback-capture.md) has built transcription.
+
+## Tests
+
+API (`AssistantTests.cs`, stubbed `IChatClient` that records the prompt):
+
+- "meld frank syg" returns the right staff id, and no registered name reaches the prompt, in any case or in the genitive.
+- Two people called Frank return two choices. An unknown name returns none.
+- "Hvem har 1.a nu?" gives the right lesson during, between and after lessons, on a holiday, and with a substitute. No schedule data reaches the prompt.
+- Staff asking "hvem er syg?" are refused. Nobody sees the absence note.
+- The four how-to examples above each return their article. Nonsense returns none.
+- Without consent, a failed question stores no text. With consent, the stored text has no registered names. Withdrawing deletes the person's rows.
+- The same question from two schools becomes one group with count 2. A solved group reopens when it fails on a newer version, and "Gør vi ikke" doesn't.
+- Only superadmins can read the misses.
+- Interpreting creates no absence, message or vikar booking.
+- Staff can't get the admin actions. Parents and board get 403. A person or class from another school is never returned.
+- Budget spent, timeout and invalid JSON each give a clear status, and search still works.
+
+Playwright: type "meld Frank syg", see the filled-in form, press Meld fravær and find the absence in the list. Ask "hvordan tilføjer jeg en ny lærer?", see the steps and follow the button to Medarbejdere. One test on phone, one on laptop.
+
+Corpus eval, run by hand against the real model when the prompt or model changes: at least 95 % on clear sentences, and 100 % on questions and negations.
+
+## Out of scope
+
+- Saving, sending or deleting anything directly.
+- Reading messages, kontaktbog, ugeplan or files, so nobody else's text can steer the model.
+- Questions about individual students, and parents or board as users.
+- Free-form questions about the data, such as "hvor mange timer har vi brugt på matematik i år?". Only the listed question types are answered.
+- Access for outside AI tools (MCP, API keys).
+
+## Done when
+
+- Hanne can do all three without knowing the menu: "meld Frank syg", "find vikar til 1.a" and "skriv til alle i SFO'en".
+- "Hvem har 1.a nu?" gets a correct answer, and so do the four how-to questions above.
+- Nothing is saved or sent until she presses the normal button.
+- No registered name reaches the model in tests.
+- Niels can open the backoffice, see the most asked question we fail on, fix it, retry it and mark it Løst.
+- With AI off, the box is still a working search that finds help articles.
