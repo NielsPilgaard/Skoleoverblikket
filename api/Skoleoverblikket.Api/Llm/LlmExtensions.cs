@@ -13,7 +13,7 @@ public static class LlmExtensions
 		services.AddOptions<LlmOptions>()
 			.BindConfiguration(LlmOptions.SectionName)
 			.ValidateDataAnnotations()
-			.Validate(o => o.EveryModelHasPrice(), "Every model in Llm:Model and Llm:Models needs a price in Llm:Prices, or the monthly budgets can't be enforced.")
+			.Validate(o => o.EveryModelHasPrice(), "Every model in Llm:Model and Llm:Models needs an InputPerM and OutputPerM of 0 or more in Llm:Prices, or the monthly budgets can't be enforced.")
 			.ValidateOnStart();
 
 		services.AddSingleton<IChatClient>(sp =>
@@ -24,7 +24,7 @@ public static class LlmExtensions
 			return new OpenAIClient(key, new OpenAIClientOptions
 			{
 				Endpoint = new Uri(options.BaseUrl),
-				// With the retry this stays under the 60 seconds nginx waits for the API. A normal answer takes about 4.
+				// Per try. LlmClient has the deadline for the whole question. A normal answer takes about 4 seconds.
 				NetworkTimeout = TimeSpan.FromSeconds(25),
 				RetryPolicy = new ClientRetryPolicy(maxRetries: 1),
 			}).GetChatClient(options.Model).AsIChatClient();

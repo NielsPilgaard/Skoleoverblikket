@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Skoleoverblikket.Api.Controllers;
 using Skoleoverblikket.Api.Data;
 using Skoleoverblikket.Api.IntegrationTests.Infrastructure;
@@ -136,17 +137,47 @@ public sealed class SchemaImportTests(ApiFactory factory)
 	}
 
 	[Test]
+	public async Task Import_DoubleLessonWithOneHalfTaken_AlsoListsItWithoutATimeSlot()
+	{
+		Answer(
+			Lesson("Mandag", "Engelsk", null, null, start: "08:00", end: "08:45"),
+			Lesson("Mandag", "Dansk", null, null, start: "08:00", end: "09:30"));
+
+		var slots = await ImportAsync("skema.csv", "x");
+
+		await Assert.That(slots.Select(s => (s.CourseName, s.TimeSlotId))).IsEquivalentTo(new (string, Guid?)[]
+		{
+			("Engelsk", _lessons[0].Id),
+			("Dansk", _lessons[1].Id),
+			("Dansk", null),
+		});
+	}
+
+	[Test]
+	[Arguments("1. og 3. lektion", new[] { 0, 2 })]
+	[Arguments("1+2", new[] { 0, 1 })]
+	[Arguments("1.-3.", new[] { 0, 1, 2 })]
+	public async Task Import_LessonNumbers_AreAListOrARange(string label, int[] expected)
+	{
+		Answer(Lesson("Mandag", "Dansk", null, null, lesson: label));
+
+		var slots = await ImportAsync("skema.csv", "x");
+
+		await Assert.That(slots.Select(s => s.TimeSlotId)).IsEquivalentTo(expected.Select(i => (Guid?)_lessons[i].Id));
+	}
+
+	[Test]
 	public async Task Import_NeverSendsNamesOrContactDetailsToTheModel()
 	{
 		var mette = await TestDataBuilder.CreateStaffAsync(factory.Services, _tenantId, "Mette Holm Jensen");
 		await _admin.PostAsJsonAsync("/api/v1/students", new { name = "Lukas Friis", classId = _classId, isEnrolledInSfo = false });
 		Answer(Lesson("Mandag", "Dansk", "kode", null, lesson: "1"));
-		const string File = "Dansk;METTE HOLM JENSEN;12345678\nMatematik;Mette;mette@skole.dk\nStøtte til Lukas Friis;Lukas;010215-1234\nTur i maj;Vikar";
+		const string File = "Dansk;METTE HOLM JENSEN;22345678\nMatematik;Mette;mette@skole.dk\nStøtte til Lukas Friis;Lukas;010215-1234\nTur i maj;Vikar";
 
 		await ImportAsync("skema.csv", File);
 
 		var prompt = factory.Llm.Prompts(_className).Single();
-		foreach (var personal in new[] { "Mette", "METTE", "Holm", "Lukas", "Friis", "12345678", "mette@skole.dk", "010215" })
+		foreach (var personal in new[] { "Mette", "METTE", "Holm", "Lukas", "Friis", "22345678", "mette@skole.dk", "010215" })
 		{
 			await Assert.That(prompt).DoesNotContain(personal);
 		}
@@ -159,6 +190,66 @@ public sealed class SchemaImportTests(ApiFactory factory)
 		var slot = (await ImportAsync("skema.csv", File)).Single();
 		await Assert.That(slot.TeacherId).IsEqualTo(mette.Id);
 		await Assert.That(slot.TeacherName).IsEqualTo("Mette Holm Jensen");
+	}
+
+	[Test]
+	public async Task Import_TimesOnOneLine_AreNotTakenForAPhoneNumber()
+	{
+		Answer(Lesson("Mandag", "Dansk", null, null, lesson: "1"));
+
+		await ImportAsync("skema.csv", "0800 0845;Dansk\n08 45 09 30;Musik\nRing 20304050;+45 12 34 56 78;0045 12345678");
+
+		var prompt = factory.Llm.Prompts(_className).Single();
+		await Assert.That(prompt).Contains("0800 0845;Dansk");
+		await Assert.That(prompt).Contains("08 45 09 30;Musik");
+		foreach (var phone in new[] { "20304050", "12 34 56 78", "12345678" })
+		{
+			await Assert.That(prompt).DoesNotContain(phone);
+		}
+	}
+
+	[Test]
+	public async Task Import_RedactsLowercaseFullNames_AndNamesSeveralStaffShare()
+	{
+		await TestDataBuilder.CreateStaffAsync(factory.Services, _tenantId, "Sofie Lund");
+		await TestDataBuilder.CreateStaffAsync(factory.Services, _tenantId, "Anna Jensen");
+		await TestDataBuilder.CreateStaffAsync(factory.Services, _tenantId, "Anna Jensen");
+		await TestDataBuilder.CreateStaffAsync(factory.Services, _tenantId, "Mette Hansen");
+		await TestDataBuilder.CreateStaffAsync(factory.Services, _tenantId, "Mette Holm");
+		const string File = "Dansk;sofie lund\nMusik;Anna Jensen\nTysk;Mette";
+		Answer(Lesson("Mandag", "Dansk", null, null, lesson: "1"));
+
+		await ImportAsync("skema.csv", File);
+
+		var prompt = factory.Llm.Prompts(_className).Single();
+		foreach (var name in new[] { "sofie", "lund", "Anna", "Jensen", "Mette" })
+		{
+			await Assert.That(prompt).DoesNotContain(name);
+		}
+
+		// Which of them it is stays the admin's choice, and the admin sees the name, not the code.
+		string CodeFor(string course) => prompt.Split('\n').First(l => l.StartsWith($"{course};", StringComparison.Ordinal)).Split(';')[1].Trim();
+		Answer(
+			Lesson("Mandag", "Musik", CodeFor("Musik"), null, lesson: "1"),
+			Lesson("Tirsdag", "Tysk", CodeFor("Tysk"), null, lesson: "1"));
+		var slots = await ImportAsync("skema.csv", File);
+		await Assert.That(slots.Select(s => (s.TeacherName, s.TeacherId))).IsEquivalentTo(new (string?, Guid?)[]
+		{
+			("Anna Jensen", null),
+			("Mette", null),
+		});
+	}
+
+	[Test]
+	public async Task Import_Csv_SavedByDanishExcel_KeepsItsCharacters()
+	{
+		Answer(Lesson("Mandag", "Dansk", null, null, lesson: "1"));
+
+		// "08:00–08:45;Idræt" in Windows-1252.
+		var response = await PostAsync(_admin, SchemaUrl, "skema.csv", [.. "08:00"u8, 0x96, .. "08:45;Idr"u8, 0xE6, .. "t"u8]);
+
+		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
+		await Assert.That(factory.Llm.Prompts(_className).Single()).Contains("08:00–08:45;Idræt");
 	}
 
 	[Test]
@@ -330,6 +421,28 @@ public sealed class SchemaImportTests(ApiFactory factory)
 		var response = await PostAsync(_admin, SchemaUrl, "skema.csv", "x"u8.ToArray());
 		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.ServiceUnavailable);
 		await Assert.That(factory.Llm.Prompts(_className).Count).IsEqualTo(4);
+	}
+
+	[Test]
+	[Arguments("""{"lessons":null}""")]
+	[Arguments("""{"lessons":[null]}""")]
+	public async Task Import_AnswerWithoutLessons_SaysNoneWereFound(string answer)
+	{
+		factory.Llm.Answer(_className, answer);
+
+		var response = await PostAsync(_admin, SchemaUrl, "skema.csv", "x"u8.ToArray());
+
+		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.UnprocessableEntity);
+	}
+
+	[Test]
+	[Arguments("-1")]
+	[Arguments("")]
+	public async Task Api_WithoutAUsablePriceForItsModel_DoesNotStart(string price)
+	{
+		await using var app = WithLlmSetting("Llm:Prices:deepseek-v4.1-flash-1017:OutputPerM", price);
+
+		await Assert.That(() => app.CreateClient()).Throws<OptionsValidationException>();
 	}
 
 	[Test]

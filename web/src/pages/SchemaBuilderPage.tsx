@@ -1215,9 +1215,10 @@ function SchemaBuilderPage() {
             <button
               type="button"
               onClick={() => setImportOpen(true)}
+              disabled={savingSuggestions}
               data-testid="schema-import"
               aria-label="Importer skema"
-              className="flex items-center gap-1.5 px-3 py-1.5 text-sm text-gray-600 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
+              className="flex items-center gap-1.5 px-3 py-1.5 text-sm text-gray-600 border border-gray-200 rounded-lg hover:bg-gray-50 disabled:opacity-50 transition-colors"
             >
               <UploadIcon className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Importer skema</span>
@@ -1271,7 +1272,8 @@ function SchemaBuilderPage() {
         onDragOver={handleDragOver}
         onDragEnd={handleDragEnd}
       >
-        <div className="flex flex-1 min-h-0">
+        {/* Inert while suggestions are saved: a lesson moved into a cell that is next in line would be overwritten. */}
+        <div className="flex flex-1 min-h-0" inert={savingSuggestions}>
           {canEdit && (
             <div className="hidden lg:block">
               <CoursesSidebar

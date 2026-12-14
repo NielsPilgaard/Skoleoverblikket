@@ -19,8 +19,8 @@ public static partial class PiiRedactor
 	}
 
 	/// <summary>
-	/// Returns a function that replaces each name with its replacement, ignoring case. A match must start with
-	/// a capital letter, so a pupil called Maj doesn't remove the month "maj". Longer names win over names
+	/// Returns a function that replaces each name with its replacement, ignoring case. A single word must start
+	/// with a capital letter, so a pupil called Maj doesn't remove the month "maj". Longer names win over names
 	/// inside them. A name broken over two lines is replaced too, and the line break is kept.
 	/// </summary>
 	public static Func<string, string> NameReplacer(IReadOnlyDictionary<string, string> replacementByName)
@@ -39,9 +39,12 @@ public static partial class PiiRedactor
 			RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
 		return text => names.Replace(text, m =>
-			char.IsUpper(m.Value[0]) && lookup.TryGetValue(string.Join(' ', SplitWords(m.Value)), out var replacement)
+		{
+			var words = SplitWords(m.Value);
+			return (words.Length > 1 || char.IsUpper(m.Value[0])) && lookup.TryGetValue(string.Join(' ', words), out var replacement)
 				? replacement + new string('\n', m.Value.Count(c => c == '\n'))
-				: m.Value);
+				: m.Value;
+		});
 	}
 
 	public static string[] SplitWords(string name) =>
@@ -53,8 +56,9 @@ public static partial class PiiRedactor
 	[GeneratedRegex(@"\b[0-3]\d[01]\d\d{2}-?\d{4}\b")]
 	public static partial Regex Cpr();
 
-	// Danish numbers: 8 digits, optionally +45/0045 and spaced in pairs or 4+4. Not part of a GUID or longer number,
-	// and never over a line break: that is two times or lesson numbers below each other.
-	[GeneratedRegex(@"(?<![\w-])(?:\+45|0045)?[^\S\r\n]?(?:\d{2}[^\S\r\n]?){3}\d{2}(?![\w-])")]
+	// Danish numbers: 8 digits, optionally +45/0045 and spaced in pairs or 4+4. Not part of a GUID or longer number.
+	// Two times are not a number: "0800 0845" starts with 0 or 1, which no Danish number does (one written with +45
+	// is masked anyway), and times below each other have a line break between them.
+	[GeneratedRegex(@"(?<![\w-])(?:(?:\+45|0045)[^\S\r\n]?\d|[2-9])\d[^\S\r\n]?(?:\d{2}[^\S\r\n]?){2}\d{2}(?![\w-])")]
 	public static partial Regex Phone();
 }

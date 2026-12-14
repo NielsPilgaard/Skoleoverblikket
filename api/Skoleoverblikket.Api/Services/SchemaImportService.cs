@@ -13,7 +13,10 @@ namespace Skoleoverblikket.Api.Services;
 /// One lesson read from an uploaded schedule. An id is null when the name or time in the file doesn't match
 /// anything at the school; the admin picks it before the lesson can be added.
 /// </summary>
-/// <param name="TimeSlotId">Also null when another lesson from the file already has the same time.</param>
+/// <param name="TimeSlotId">
+/// Also null when another lesson from the file already has the same time. A double lesson with one half taken
+/// is listed twice: in the free half, and without a time slot.
+/// </param>
 /// <param name="FileTime">The lesson's time or number as the file has it, for lessons without a time slot.</param>
 /// <param name="TeacherName">Null when the file names no lærer.</param>
 public sealed record ImportedSlotSuggestion(
@@ -72,7 +75,8 @@ public sealed partial class SchemaImportService(
 		Fredag,
 	}
 
-	internal sealed record Schedule(List<ScheduleLesson> Lessons);
+	// The model can answer null for either, whatever the JSON schema says.
+	internal sealed record Schedule(List<ScheduleLesson?>? Lessons);
 
 	internal sealed record ScheduleLesson(
 		Day Weekday,
@@ -82,6 +86,11 @@ public sealed partial class SchemaImportService(
 		string Course,
 		string? Teacher,
 		string? Room);
+
+	private sealed record StaffMember(Guid Id, string Name, StaffRole Role);
+
+	/// <summary>What a code stands for: a name, and everyone on the staff who has it.</summary>
+	private sealed record CodedName(string Name, IReadOnlyList<StaffMember> Staff);
 
 	public bool IsAvailable => llm.IsConfigured;
 
@@ -103,14 +112,12 @@ public sealed partial class SchemaImportService(
 		}
 
 		var className = await db.Classes.Where(c => c.Id == classId).Select(c => c.Name).SingleAsync(cancellationToken);
-		var staff = await db.Staff.AsNoTracking().Select(s => new { s.Id, s.Name, s.Role }).ToListAsync(cancellationToken);
+		var staff = await db.Staff.AsNoTracking().Select(s => new StaffMember(s.Id, s.Name, s.Role)).ToListAsync(cancellationToken);
 		var students = await db.Students.AsNoTracking().Select(s => new { s.Name, s.ClassId }).ToListAsync(cancellationToken);
 
 		// The model sees "Medarbejder-3", never the name. Codes are turned back into people below.
-		var staffByCode = staff.Select((s, i) => (Code: $"Medarbejder-{i + 1}", Staff: s)).ToDictionary(x => x.Code, x => x.Staff);
-		var redact = Redactor(
-			[.. staffByCode.Select(x => (x.Key, x.Value.Name))],
-			[.. students.Select(s => (s.Name, s.ClassId == classId))]);
+		var (codeByName, nameByCode) = StaffCodes(staff);
+		var redact = Redactor(codeByName, [.. students.Select(s => (s.Name, s.ClassId == classId))]);
 
 		var (readStatus, text) = ReadFile(fileName, sizeBytes, content, className, redact);
 		if (text is null)
@@ -137,15 +144,15 @@ public sealed partial class SchemaImportService(
 		var teachers = staff.Where(s => s.Role == StaffRole.Teacher).Select(s => new ScheduleMatcher.Candidate(s.Id, s.Name)).ToList();
 		var taken = new HashSet<(Guid TimeSlot, Day Weekday)>();
 		var slots = new List<ImportedSlotSuggestion>();
-		foreach (var lesson in answer.Value.Lessons)
+		foreach (var lesson in answer.Value.Lessons ?? [])
 		{
-			if (!Enum.IsDefined(lesson.Weekday) || string.IsNullOrWhiteSpace(lesson.Course))
+			if (lesson is null || !Enum.IsDefined(lesson.Weekday) || string.IsNullOrWhiteSpace(lesson.Course))
 			{
 				continue;
 			}
 
 			// The model sometimes adds a word to the code, so look for it inside the text.
-			var known = staffByCode.GetValueOrDefault(StaffCode().Match(lesson.Teacher ?? "").Value);
+			var known = nameByCode.GetValueOrDefault(StaffCode().Match(lesson.Teacher ?? "").Value);
 			var teacherName = known?.Name ?? NullIfBlank(lesson.Teacher);
 			var roomName = NullIfBlank(lesson.Room);
 			var suggestion = new ImportedSlotSuggestion(
@@ -154,17 +161,20 @@ public sealed partial class SchemaImportService(
 				FileTime(lesson),
 				ScheduleMatcher.MatchName(lesson.Course, courses),
 				lesson.Course.Trim(),
-				known is null
-					? ScheduleMatcher.MatchTeacher(teacherName, teachers)
-					: known.Role == StaffRole.Teacher ? known.Id : null,
+				known?.Staff is [var person]
+					? person.Role == StaffRole.Teacher ? person.Id : null
+					: ScheduleMatcher.MatchTeacher(teacherName, teachers),
 				teacherName,
 				ScheduleMatcher.MatchName(roomName, rooms),
 				roomName);
 
-			var free = ScheduleMatcher.MatchLessons(lesson.Start, lesson.End, lesson.Lesson, lessons)
-				.Where(id => taken.Add((id, lesson.Weekday)))
-				.ToList();
-			slots.AddRange(free.Count > 0 ? free.Select(id => suggestion with { TimeSlotId = id }) : [suggestion]);
+			var matched = ScheduleMatcher.MatchLessons(lesson.Start, lesson.End, lesson.Lesson, lessons);
+			var free = matched.Where(id => taken.Add((id, lesson.Weekday))).ToList();
+			slots.AddRange(free.Select(id => suggestion with { TimeSlotId = id }));
+			if (free.Count == 0 || free.Count < matched.Count)
+			{
+				slots.Add(suggestion);
+			}
 		}
 
 		return slots.Count > 0
@@ -206,30 +216,56 @@ public sealed partial class SchemaImportService(
 	}
 
 	/// <summary>
-	/// Staff become codes, students are removed. First names alone count too when only one employee has it, and
-	/// for students in this klasse, the ones a klasse's schedule could mention.
+	/// A code for every full name, and for every first name alone. A name several employees share gets a code too,
+	/// so it isn't sent, but who it is stays open. A first name only one employee has gets that employee's code.
+	/// </summary>
+	private static (Dictionary<string, string> CodeByName, Dictionary<string, CodedName> NameByCode) StaffCodes(
+		IReadOnlyList<StaffMember> staff)
+	{
+		var codeByName = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+		var nameByCode = new Dictionary<string, CodedName>();
+		void Add(IGrouping<string, StaffMember> sameName)
+		{
+			var code = $"Medarbejder-{nameByCode.Count + 1}";
+			if (codeByName.TryAdd(sameName.Key, code))
+			{
+				nameByCode.Add(code, new CodedName(sameName.Key, [.. sameName]));
+			}
+		}
+
+		foreach (var sameName in staff.GroupBy(s => FullName(s.Name), StringComparer.OrdinalIgnoreCase))
+		{
+			Add(sameName);
+		}
+
+		foreach (var sameFirstName in staff.GroupBy(s => FirstName(s.Name), StringComparer.OrdinalIgnoreCase).Where(g => g.Key.Length >= 3))
+		{
+			if (sameFirstName.Count() == 1)
+			{
+				codeByName.TryAdd(sameFirstName.Key, codeByName[FullName(sameFirstName.Single().Name)]);
+			}
+			else
+			{
+				Add(sameFirstName);
+			}
+		}
+
+		return (codeByName, nameByCode);
+	}
+
+	/// <summary>
+	/// Staff become codes, students are removed. A first name alone counts too for students in this klasse, the
+	/// ones a klasse's schedule could mention. A name both have counts as staff.
 	/// </summary>
 	private static Func<string, RedactedText> Redactor(
-		IReadOnlyList<(string Code, string Name)> staff, IReadOnlyList<(string Name, bool InClass)> students)
+		IReadOnlyDictionary<string, string> staffCodeByName, IReadOnlyList<(string Name, bool InClass)> students)
 	{
 		const string Student = "[elev]";
-		var replacements = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-
-		foreach (var sameName in staff.GroupBy(s => FullName(s.Name), StringComparer.OrdinalIgnoreCase).Where(g => g.Count() == 1))
-		{
-			replacements.TryAdd(sameName.Key, sameName.Single().Code);
-		}
-
-		var staffByFirstName = staff.ToLookup(s => FirstName(s.Name), StringComparer.OrdinalIgnoreCase);
-		foreach (var sameFirstName in staffByFirstName.Where(g => g.Count() == 1 && g.Key.Length >= 3))
-		{
-			replacements.TryAdd(sameFirstName.Key, sameFirstName.Single().Code);
-		}
-
+		var replacements = new Dictionary<string, string>(staffCodeByName, StringComparer.OrdinalIgnoreCase);
 		foreach (var (name, inClass) in students)
 		{
 			replacements.TryAdd(FullName(name), Student);
-			if (inClass && FirstName(name) is { Length: >= 3 } firstName && !staffByFirstName.Contains(firstName))
+			if (inClass && FirstName(name) is { Length: >= 3 } firstName)
 			{
 				replacements.TryAdd(firstName, Student);
 			}

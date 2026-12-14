@@ -23,10 +23,7 @@ export function SchemaImportModal({
   onImported,
 }: SchemaImportModalProps) {
   const [file, setFile] = useState<File | null>(null)
-  const importMutation = useMutation({
-    ...postApiV1ClassesByClassIdSchemasBySchemaIdImportMutation(),
-    onSuccess: (data) => onImported(data.slots ?? []),
-  })
+  const importMutation = useMutation(postApiV1ClassesByClassIdSchemasBySchemaIdImportMutation())
 
   const tooLarge = !!file && file.size > MAX_BYTES
   const error = tooLarge
@@ -44,7 +41,11 @@ export function SchemaImportModal({
         onSubmit={(e) => {
           e.preventDefault()
           if (!file || tooLarge || importMutation.isPending) return
-          importMutation.mutate({ path: { classId, schemaId }, body: { file } })
+          importMutation.mutate(
+            { path: { classId, schemaId }, body: { file } },
+            // Here and not in useMutation: this one isn't called after Annuller has closed the dialog.
+            { onSuccess: (data) => onImported(data.slots ?? []) }
+          )
         }}
       >
         <div className="px-6 py-5 space-y-4">

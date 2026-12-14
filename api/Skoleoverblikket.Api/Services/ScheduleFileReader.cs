@@ -48,7 +48,7 @@ public static class ScheduleFileReader
 		}
 		catch (DecoderFallbackException)
 		{
-			return Encoding.Latin1.GetString(bytes);
+			return CodePagesEncodingProvider.Instance.GetEncoding(1252)!.GetString(bytes);
 		}
 	}
 

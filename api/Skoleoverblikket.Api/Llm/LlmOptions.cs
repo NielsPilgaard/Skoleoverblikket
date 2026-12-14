@@ -34,15 +34,16 @@ public sealed class LlmOptions
 
 	public string ModelFor(string feature) => Models.GetValueOrDefault(feature, Model);
 
-	public bool EveryModelHasPrice() => Models.Values.Append(Model).All(Prices.ContainsKey);
+	public bool EveryModelHasPrice() => Models.Values.Append(Model).All(model =>
+		Prices.GetValueOrDefault(model) is { InputPerM: >= 0, OutputPerM: >= 0 });
 }
 
-/// <summary>EUR per million tokens.</summary>
+/// <summary>EUR per million tokens. Null when left out, which is not the same as free.</summary>
 public sealed class LlmPrice
 {
-	public decimal InputPerM { get; init; }
-	public decimal OutputPerM { get; init; }
+	public decimal? InputPerM { get; init; }
+	public decimal? OutputPerM { get; init; }
 
 	public decimal Cost(long inputTokens, long outputTokens) =>
-		(inputTokens * InputPerM + outputTokens * OutputPerM) / 1_000_000m;
+		(inputTokens * InputPerM!.Value + outputTokens * OutputPerM!.Value) / 1_000_000m;
 }

@@ -86,10 +86,14 @@ public static partial class ScheduleMatcher
 		}
 
 		var first = int.Parse(numbers.Groups[1].ValueSpan, CultureInfo.InvariantCulture);
-		var last = numbers.Groups[2].Success ? int.Parse(numbers.Groups[2].ValueSpan, CultureInfo.InvariantCulture) : first;
-		return first >= 1 && last >= first && last <= lessons.Count
-			? [.. lessons.Skip(first - 1).Take(last - first + 1).Select(l => l.Id)]
-			: [];
+		var last = numbers.Groups[3].Success ? int.Parse(numbers.Groups[3].ValueSpan, CultureInfo.InvariantCulture) : first;
+		if (first < 1 || last < first || last > lessons.Count)
+		{
+			return [];
+		}
+
+		var isRange = numbers.Groups[2].Success;
+		return [.. lessons.Where((_, i) => isRange ? i + 1 >= first && i + 1 <= last : i + 1 == first || i + 1 == last).Select(l => l.Id)];
 	}
 
 	private static TimeSpan Overlap(Lesson lesson, TimeOnly from, TimeOnly to)
@@ -157,7 +161,7 @@ public static partial class ScheduleMatcher
 	[GeneratedRegex(@"[^\p{L}\p{N}]+")]
 	private static partial Regex NotLetterOrDigit();
 
-	// "3", "3.", "3. lektion", "1.-2.", "1+2", "1. og 2. lektion"
-	[GeneratedRegex(@"^\D*(\d{1,2})\b\.?\s*(?:(?:-|–|\+|&|/|og)\s*(\d{1,2})\b)?")]
+	// "3", "3.", "3. lektion", "1+2", "1. og 2. lektion". Only a dash, group 2, is a range: "1.-3."
+	[GeneratedRegex(@"^\D*(\d{1,2})\b\.?\s*(?:(?:(-|–)|\+|&|/|og)\s*(\d{1,2})\b)?")]
 	private static partial Regex LessonNumbers();
 }

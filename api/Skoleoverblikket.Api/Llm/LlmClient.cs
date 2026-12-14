@@ -41,6 +41,9 @@ public sealed class LlmClient(
 {
 	private const int Attempts = 2;
 
+	/// <summary>For all attempts and their retries together: nginx waits 60 seconds for the API.</summary>
+	private static readonly TimeSpan Deadline = TimeSpan.FromSeconds(50);
+
 	private readonly LlmOptions _options = options.Value;
 
 	public bool IsConfigured => _options.ApiKey.Length > 0;
@@ -68,6 +71,9 @@ public sealed class LlmClient(
 			Reasoning = new ReasoningOptions { Effort = ReasoningEffort.None },
 		};
 
+		using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+		deadline.CancelAfter(Deadline);
+
 		for (var attempt = 1; attempt <= Attempts; attempt++)
 		{
 			if (await SpentThisMonthAsync(cancellationToken) >= budget)
@@ -80,7 +86,7 @@ public sealed class LlmClient(
 			ChatResponse<T> response;
 			try
 			{
-				response = await chat.GetResponseAsync<T>(messages, chatOptions, cancellationToken: cancellationToken);
+				response = await chat.GetResponseAsync<T>(messages, chatOptions, cancellationToken: deadline.Token);
 			}
 			catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
 			{
