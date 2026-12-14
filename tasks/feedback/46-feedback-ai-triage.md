@@ -57,7 +57,7 @@ Triage sends the **masked screenshot** together with the masked **DOM outline**,
 | `spam` (incl. injection attempts) | Auto-close, neutral message |
 
 - **D4 — Duplicates**: the LLM proposes; the owner confirms with one click. Never auto-merged.
-- **D5 — Opt-out**: per-tenant `AllowAiFeedbackProcessing` (default **on**), admin settings toggle. Off → report stays in the backoffice untriaged.
+- **D5 — Opt-out**: per-tenant `AllowAiFeatures` (default **on**), admin settings toggle. Off → report stays in the backoffice untriaged.
 - **D6 — Budget**: task 25 built a monthly budget per school, not one shared amount ([PRICING.md](../../docs/PRICING.md#ai-use)). Triage is our own use, so it shouldn't spend the school's budget: give it a separate limit when building this. Over budget → `TriageStatus = SkippedBudget`, report still in the backoffice.
 
 ## Scope
@@ -139,7 +139,7 @@ Immediately for `bug:complex` and `bug:unclear` (summary + link). `how-to` draft
 
 API integration (`FeedbackTriageTests.cs`) with a stub `ILlmClient` registered in the `WebApplicationFactory` (an external HTTP dependency, not `DbContext` — allowed by [TESTING.md](../../docs/TESTING.md)):
 - report → triage → `Done` with category stored; the request sent to the stub contains only redacted fields (assert a seeded student name is absent).
-- tenant with `AllowAiFeedbackProcessing = false` → `SkippedOptOut`, stub never called.
+- tenant with `AllowAiFeatures = false` → `SkippedOptOut`, stub never called.
 - budget exhausted (seed `LlmUsage`) → `SkippedBudget`.
 - stub returns invalid JSON twice → `bug:unclear`, `needs-human`.
 - `school-matter` → report closed, reporter-visible neutral message created.

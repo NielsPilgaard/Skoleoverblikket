@@ -38,7 +38,7 @@ In the ugeplan edit modal, a teacher clicks **Foreslå indhold**. The API collec
 - **D4 — Redaction**: deterministic, in the API, before the call. Student names of the class (first name, full name, first name + last initial) → `[elev]`; staff names in the tenant → `[lærer]`; CPR, phone, email by regex. Whole-word, case-insensitive matches, as in [45](feedback/45-feedback-capture.md), so a lowercase "lukas" is caught too. Over-redacting "maj" the month for a student called Maj is accepted. Build as a shared `PiiRedactor` service if 46 hasn't, and reuse it there. The prompt also says "nævn aldrig elever ved navn".
 - **D5 — Access and cost**:
   - Included in Basis, not a module.
-  - School setting **"Tillad AI-forslag i ugeplanen"** on `School` (`AllowAiWeekPlanSuggestions`, default `true`), toggled by an admin on the school settings page. Off → button hidden, API returns 403 ProblemDetails.
+  - School setting **"Tillad AI-funktioner"** on `School` (`AllowAiFeatures`, default `true`), one switch for every AI feature ([90](90-in-app-assistant.md) D11), toggled by an admin on the school settings page. Off → button hidden, API returns 403 ProblemDetails.
   - Anyone who passes `EditWeekPlan` for the slot may use it. No new role.
   - 30 calls per user per day → 429 ProblemDetails "Du har brugt dagens AI-forslag. Prøv igen i morgen."
   - The school's monthly AI budget ([PRICING.md](../docs/PRICING.md#ai-use), built in 25). `LlmStatus.BudgetExceeded` → 429, `FreeBudgetExceeded` → 402. Same wording as skemaimport, but a teacher can't open Abonnement: ask them to contact the office instead of linking.
@@ -70,7 +70,7 @@ In the ugeplan edit modal, a teacher clicks **Foreslå indhold**. The API collec
   ```
 
   Authorized with `EditWeekPlan` on `(classId, schemaSlotId)`, same as the slot PUT. `description`/`lektier` is `null` for a field the fill rule (D7) left alone. The controller only maps the enum to status codes.
-- `School.AllowAiWeekPlanSuggestions` (bool, default true) + migration via `/add-migration`. Expose it in `SchoolSettingsDto` / `UpdateSchoolSettingsRequest`. `SchoolsController.UpdateSettings` writes `AppDbContext` directly; since this changes its logic, move settings read/write into a `SchoolSettingsService` in the same PR.
+- `School.AllowAiFeatures` (bool, default true) + migration via `/add-migration`. Expose it in `SchoolSettingsDto` / `UpdateSchoolSettingsRequest`. `SchoolsController.UpdateSettings` writes `AppDbContext` directly; since this changes its logic, move settings read/write into a `SchoolSettingsService` in the same PR.
 - `PiiRedactor` and `ILlmClient`/`LlmUsage`/budget if not yet built (see [46](feedback/46-feedback-ai-triage.md) for their spec). Register in `AddDomainServices`.
 - `LlmUsage` gets nullable `UserId` + `TenantId` columns if 46 built it without them. Per-user cap counts rows for `(UserId, Feature, today in Europe/Copenhagen)`.
 - Prompt template as a constant in the service. System prompt in Danish, includes course name, klassetrin (or "ukendt"), target date and weekday, fill mode, and the rules from D9.
@@ -82,7 +82,7 @@ In the ugeplan edit modal, a teacher clicks **Foreslå indhold**. The API collec
 - Confirm dialog for D7 "both filled" (use the existing confirm pattern).
 - Grey disclosure line (D11) and `limitedHistory` hint (D6).
 - Phone: the modal already works on mobile; check the button doesn't push Gem off-screen at 375px.
-- School settings page: checkbox "Tillad AI-forslag i ugeplanen" with one line of help text.
+- School settings page: checkbox "Tillad AI-funktioner" with one line of help text.
 - Landing page: update the ugeplan card in `web/src/content/features.tsx` with one sentence about the AI suggestion.
 - `/codegen` after the API change.
 
