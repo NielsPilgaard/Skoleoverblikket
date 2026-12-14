@@ -540,27 +540,27 @@ export default function SfoPage() {
           )}
 
           <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Start</label>
-              <TimeSelect
-                value={form.startTime}
-                onChange={(v) => setForm((f) => ({ ...f, startTime: v }))}
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Slut</label>
-              <TimeSelect
-                value={form.endTime}
-                onChange={(v) => setForm((f) => ({ ...f, endTime: v }))}
-              />
-            </div>
+            <TimeSelect
+              label="Start"
+              value={form.startTime}
+              onChange={(v) => setForm((f) => ({ ...f, startTime: v }))}
+            />
+            <TimeSelect
+              label="Slut"
+              value={form.endTime}
+              onChange={(v) => setForm((f) => ({ ...f, endTime: v }))}
+            />
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
+            <label
+              htmlFor="sfo-shift-label"
+              className="block text-sm font-medium text-gray-700 mb-1"
+            >
               Betegnelse (valgfri)
             </label>
             <input
+              id="sfo-shift-label"
               value={form.label}
               onChange={(e) => setForm((f) => ({ ...f, label: e.target.value }))}
               placeholder="f.eks. Morgenvagt"
@@ -594,28 +594,39 @@ export default function SfoPage() {
 const HOURS = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'))
 const MINUTES = ['00', '15', '30', '45']
 
-function TimeSelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+function TimeSelect({
+  label,
+  value,
+  onChange,
+}: {
+  label: string
+  value: string
+  onChange: (v: string) => void
+}) {
   const [h, m] = value.split(':')
   return (
-    <div className="flex items-center gap-1">
-      <Select
-        label="Time"
-        hideLabel
-        options={HOURS.map((hour) => ({ value: hour, label: hour }))}
-        value={h}
-        onChange={(value) => onChange(`${value}:${m}`)}
-        className="flex-1"
-      />
-      <span className="text-gray-400 font-medium">:</span>
-      <Select
-        label="Minut"
-        hideLabel
-        options={MINUTES.map((min) => ({ value: min, label: min }))}
-        value={m}
-        onChange={(value) => onChange(`${h}:${value}`)}
-        className="flex-1"
-      />
-    </div>
+    <fieldset className="min-w-0">
+      <legend className="block text-sm font-medium text-gray-700 mb-1">{label}</legend>
+      <div className="flex items-center gap-1">
+        <Select
+          label="Time"
+          hideLabel
+          options={HOURS.map((hour) => ({ value: hour, label: hour }))}
+          value={h}
+          onChange={(value) => onChange(`${value}:${m}`)}
+          className="flex-1"
+        />
+        <span className="text-gray-400 font-medium">:</span>
+        <Select
+          label="Minut"
+          hideLabel
+          options={MINUTES.map((min) => ({ value: min, label: min }))}
+          value={m}
+          onChange={(value) => onChange(`${h}:${value}`)}
+          className="flex-1"
+        />
+      </div>
+    </fieldset>
   )
 }
 
@@ -704,9 +715,11 @@ function CellModal({
           </div>
           <button
             onClick={onClose}
+            aria-label="Luk"
             className="p-1 text-gray-400 hover:text-gray-600 rounded-sm transition-colors shrink-0"
           >
             <svg
+              aria-hidden="true"
               width="16"
               height="16"
               viewBox="0 0 24 24"
@@ -735,10 +748,12 @@ function CellModal({
                   key={s.id}
                   data-testid={`sfo-staff-chip-${s.id}`}
                   onClick={() => onRemoveStaff(s.id)}
+                  aria-label={`Fjern ${s.name ?? 'medarbejder'}`}
                   className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-sm bg-brand-600 text-white hover:bg-brand-700 transition-colors"
                 >
                   {s.name}
                   <svg
+                    aria-hidden="true"
                     width="10"
                     height="10"
                     viewBox="0 0 24 24"
@@ -777,6 +792,7 @@ function CellModal({
                   }}
                   onFocus={() => setStaffOpen(true)}
                   placeholder="Tilføj medarbejder…"
+                  aria-label="Tilføj medarbejder"
                   data-testid="sfo-staff-input"
                   className="flex-1 text-sm outline-hidden placeholder-gray-400 bg-transparent"
                 />
