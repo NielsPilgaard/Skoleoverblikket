@@ -12,6 +12,17 @@ interface ChangelogEntry {
  */
 export const changelog: ChangelogEntry[] = [
   {
+    date: '2026-12-14',
+    title: 'Ny menu og søgning på telefonen',
+    changes: [
+      'På telefonen har menuen fået faste knapper i bunden af skærmen til de sider, du bruger mest. Under "Mere" finder du resten, de sider du senest har besøgt, og et søgefelt lige ved tommelfingeren.',
+      'Medarbejdere kan søge efter klasser, elever, medarbejdere og lokaler fra "Mere" og åbne fx en lærers skema eller en klasses skema direkte.',
+      'Hver elev har fået et kontaktkort med forældrenes telefon og e-mail, som du åbner fra søgningen eller fra listen over elever. Er en familie adressebeskyttet, vises deres kontaktoplysninger ikke.',
+      'Mangler der fremmøde i dag, får klassen, du har nu eller som den næste, en stor knap øverst på forsiden. En vikar kan notere fremmøde i den klasse, vedkommende dækker.',
+      'På telefonen viser lister tydeligt "Sortér efter" og om der sorteres stigende eller faldende.',
+    ],
+  },
+  {
     date: '2026-12-07',
     title: 'Min konto og tofaktor-login',
     changes: [
