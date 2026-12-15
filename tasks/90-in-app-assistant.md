@@ -124,14 +124,20 @@ Only when all of this is true. Otherwise it fills in the form as usual:
 ### Undo
 
 - The box says what it did, with **Fortryd**: "Frank Mortensen er meldt fraværende i dag." The message stays until she closes it or types something new, and undo is in the log afterwards.
-- **Absence**: undo calls `StaffAbsenceService.DeleteAsync`. Two things it needs: admins were already notified and deleting doesn't notify them, so undo must. And deleting removes vikarer booked since, so when there are any, undo says who and asks first.
+- **Absence**: undo is its own method, `StaffAbsenceService.UndoAssistantReportAsync`, not `DeleteAsync`. It needs four things `DeleteAsync` doesn't do:
+  - **Staff can undo "jeg er syg i dag".** `DeleteAsync` refuses staff once the absence has started, which today is from the first day. Undo allows the person who reported it to take it back until the end of the day it was reported, and only an absence the assistant created (it has a log row). After that it is an ordinary absence, and only admins can delete it. The normal delete rules don't change.
+  - **Admins are told.** They were notified of the absence, and deleting doesn't notify them.
+  - **Vikarer booked since are named first.** Deleting removes them, so when there are any, undo says who and asks first.
+  - **Released bookings come back.** Reporting the absence freed the lessons where the person was vikar. The log row records which bookings were released, and undo books the person again where the lesson still has no vikar. Where someone else was booked since, it leaves that booking and says which lessons stay with them.
 - **Messages can't be called back**: today the e-mails go out while the request runs. So a message waits 60 seconds on the server, with a countdown and **Fortryd**. It is stored with a send time, so it survives a restart and goes out even if she closes the browser. After that the log says "Sendt", without undo.
 
 ### The log: Udført af assistenten
 
 - What was done, for whom, when, by whom, and whether and by whom it was undone, with a link to the record. Each person sees their own under Min konto. Admins see the whole school's.
 - Only what the assistant did by itself. When she presses the button, it is an ordinary absence or message.
-- It never holds what she typed (D7), and it says "fravær", not "syg". Rows are deleted with the absence or message they point to, and with the school.
+- It never holds what she typed (D7), and it says "fravær", not "syg".
+- An undo keeps the row: the absence is gone, so the row loses its link and shows "Fortrudt af Hanne Thomsen kl. 10.22". The row holds only the person, the dates and the action, so nothing about the absence is left that the person couldn't see in the log.
+- Rows go with the school, and with the absence or message when it is deleted in other ways than undo. Undone rows go with the retention job.
 
 ## Decisions
 
@@ -221,12 +227,13 @@ Ships together with Phase 3 or right after it, because the first weeks of use te
 
 After Phases 3 and 4, so we know how often it misunderstands before it acts alone.
 
-- [ ] `AssistantAction` (`/add-migration`): person, action, record, time, undone by and when, and a send time for waiting messages. Owned by `AssistantActionService`.
+- [ ] `AssistantAction` (`/add-migration`): person, action, record, time, undone by and when, the vikar bookings an absence released, and a send time for waiting messages. The record link is nullable, so an undone row survives. Owned by `AssistantActionService`.
 - [ ] `POST /api/v1/assistant/actions` and `/actions/{id}/undo`. `interpret` still writes nothing. They call the owning services (`StaffAbsenceService`, the message service from Phase 3) with the same role and policy checks as the normal endpoints. Sending the same request twice acts once.
 - [ ] The server decides whether an order is clear enough. The browser can't ask for full auto on an unclear one.
 - [ ] Waiting messages: a background job sends them when due, exactly once. Check the sender's access again at that moment.
 - [ ] The setting on Min konto, the confirmation with **Fortryd**, and the log.
-- [ ] Deletion with the record, in `SchoolDeletionService` and in the retention job.
+- [ ] `StaffAbsenceService.UndoAssistantReportAsync`: the same-day staff rule, admin notice and restoring released bookings, as in [Undo](#undo).
+- [ ] Deletion with the record (not on undo), in `SchoolDeletionService` and in the retention job.
 
 ### Phase 6: voice (deferred)
 
@@ -284,6 +291,9 @@ API (`AssistantTests.cs`, stubbed `IChatClient` that records the prompt):
 - Interpreting creates no absence, message or vikar booking, also with full auto on.
 - Full auto: "meld Frank syg" creates one absence and one log row. Two called Frank, an unknown name, a question or a "not" creates none. Off by default, and one person's choice doesn't affect another's.
 - Undo removes the absence and tells the admins. With a vikar booked since, it asks first. Nobody can undo for another school.
+- Staff can undo their own "jeg er syg i dag" the same day, not the next day, and not someone else's. An ordinary absence still can't be deleted by staff once it starts.
+- Undo books the person again as vikar where the absence released them and the lesson is still uncovered. A vikar booked since is kept.
+- After undo the log row is still there, says who undid it, and has no link.
 - A message to parents is never sent by full auto.
 - An undone message is never sent. One that isn't undone is sent once, also after a restart.
 - Staff can't get the admin actions. Parents and board get 403. A person or class from another school is never returned.

@@ -1425,17 +1425,21 @@ const missing = () => S.abs.flatMap((a) => lessonsOf(a).filter((l) => !a.subs[l.
 const range = (a) => cap(dayLabel(a.from)) + (a.to > a.from ? ` til ${dayLabel(a.to)}` : '')
 
 /* ---------- pretend understanding ---------- */
-const nameRe = (n) => new RegExp(`(?<![\\wæøå])${n}(s)?(?![\\wæøå])`, 'i')
+const nameRe = (n, g = '') => new RegExp(`(?<![\\wæøå])${n}(s)?(?![\\wæøå])`, `i${g}`)
+// Each mention resolves on its own: "Frank Mortensen og Mette" is Frank plus both Mettes.
 function people(q) {
   const full = STAFF.filter((s) => nameRe(s.name).test(q))
-  return full.length ? full : STAFF.filter((s) => nameRe(first(s.name)).test(q))
+  const rest = full.reduce((t, s) => t.replace(nameRe(s.name, 'g'), ' '), q)
+  return [...full, ...STAFF.filter((s) => !full.includes(s) && nameRe(first(s.name)).test(rest))]
 }
 function redact(q) {
   let n = 0
   let out = q
   for (const s of people(q)) {
-    const re = nameRe(s.name).test(out) ? nameRe(s.name) : nameRe(first(s.name))
-    if (re.test(out)) out = out.replace(re, `[person ${++n}]`)
+    const forms = [s.name, first(s.name)].filter((f) => nameRe(f).test(out))
+    if (!forms.length) continue
+    const tag = `[person ${++n}]`
+    for (const f of forms) out = out.replace(nameRe(f, 'g'), tag)
   }
   return out
 }
@@ -1883,7 +1887,7 @@ function modal() {
   const body = conf
     ? `<div class="bg-gray-50 rounded-lg p-4 space-y-2 text-sm"><p><b>Modtagere:</b> ${m.aud}</p><p><b>Antal:</b> ${m.n}</p><p><b>Emne:</b> ${esc(m.subj)}</p><p><b>Besked:</b> ${esc(m.body)}</p></div>`
     : `${noteBox()}<div><label for="m-aud" class="${lab}">Modtagere</label><select id="m-aud" class="${inp}">${auds.map(([a, n]) => `<option value="${a}|${n}" ${a === m.aud ? 'selected' : ''}>${a} (${n})</option>`).join('')}</select></div><div><label for="m-subj" class="${lab}">Emne</label><input id="m-subj" required value="${esc(m.subj ?? '')}" class="${inp}"></div><div><label for="m-body" class="${lab}">Besked</label><textarea id="m-body" required rows="4" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm resize-none">${esc(m.body)}</textarea></div>`
-  return `<div class="absolute inset-0 z-50 flex items-center justify-center p-4 bg-black/40"><form id="msgform" role="dialog" aria-label="Gruppebesked" class="bg-white rounded-xl p-5 shadow-xl w-full max-w-lg max-h-full overflow-y-auto space-y-4"><div class="flex justify-between items-center"><h2 class="text-base font-semibold">Gruppebesked</h2><button type="button" aria-label="Luk" ${on(shut)} class="size-11 -m-2 flex items-center justify-center text-gray-500">${svg(I.x)}</button></div>${body}<div class="flex justify-end gap-3">${conf ? `<button type="button" ${on(back)} class="${sec}">Tilbage</button>` : ''}<button class="${prim}">${conf ? `Send til ${m.n}` : 'Fortsæt'}</button></div></form></div>`
+  return `<div class="absolute inset-0 z-50 flex items-center justify-center p-4 bg-black/40"><form id="msgform" role="dialog" aria-modal="true" aria-label="Gruppebesked" class="bg-white rounded-xl p-5 shadow-xl w-full max-w-lg max-h-full overflow-y-auto space-y-4"><div class="flex justify-between items-center"><h2 class="text-base font-semibold">Gruppebesked</h2><button type="button" aria-label="Luk" ${on(shut)} class="size-11 -m-2 flex items-center justify-center text-gray-500">${svg(I.x)}</button></div>${body}<div class="flex justify-end gap-3">${conf ? `<button type="button" ${on(back)} class="${sec}">Tilbage</button>` : ''}<button class="${prim}">${conf ? `Send til ${m.n}` : 'Fortsæt'}</button></div></form></div>`
 }
 
 /* ---------- shells ---------- */
@@ -1912,7 +1916,7 @@ function menu(dark, filter = '') {
 function laptop() {
   const boxA = S.place === 'A' ? `<div id="boxwrap" class="relative z-50 px-3 pt-3 pb-3 border-b border-brand-700"><p class="mb-1.5 text-sm font-bold">Hvad vil du?</p>${field('Fx: meld Frank syg')}${pop('left-3 top-full -mt-1.5 w-[30rem] max-h-[35rem]')}</div>` : ''
   const boxB = S.place === 'B' ? `<div class="shrink-0 h-16 px-8 flex items-center bg-white border-b border-gray-200"><div id="boxwrap" class="relative w-full max-w-2xl">${field(HINT)}${pop('inset-x-0 top-full mt-1.5 max-h-[37rem]')}</div></div>` : ''
-  return `<div class="flex h-full"><aside class="w-60 shrink-0 h-full flex flex-col bg-brand-900 text-white"><div class="flex items-center gap-2.5 pl-5 pr-2 py-3 border-b border-brand-700">${logo(28, 1)}<span class="min-w-0 flex-1"><span class="block font-display text-sm font-semibold">${SCHOOL}</span><span class="block text-xs text-brand-300">Skoleoverblikket</span></span>${bell('text-brand-200')}</div>${boxA}<nav class="flex-1 px-3 py-3 overflow-y-auto [scrollbar-width:thin] [scrollbar-color:var(--color-brand-700)_transparent]" aria-label="Hovedmenu">${menu(1)}</nav></aside><div class="flex-1 flex flex-col min-w-0">${boxB}<main id="main" class="flex-1 overflow-y-auto">${view()}</main></div></div>${modal()}`
+  return `<div class="flex h-full"><aside class="w-60 shrink-0 h-full flex flex-col bg-brand-900 text-white"><div class="flex items-center gap-2.5 pl-5 pr-2 py-3 border-b border-brand-700">${logo(28, 1)}<span class="min-w-0 flex-1"><span class="block font-display text-sm font-semibold">${SCHOOL}</span><span class="block text-xs text-brand-300">Skoleoverblikket</span></span>${bell('text-brand-200')}</div>${boxA}<nav class="flex-1 px-3 py-3 overflow-y-auto [scrollbar-width:thin] [scrollbar-color:var(--color-brand-700)_transparent]" aria-label="Hovedmenu">${menu(1)}</nav></aside><div class="flex-1 flex flex-col min-w-0">${boxB}<main id="main" tabindex="-1" class="flex-1 overflow-y-auto focus:outline-hidden">${view()}</main></div></div>${modal()}`
 }
 function phone() {
   const toggle = () => {
@@ -1928,7 +1932,7 @@ function phone() {
   const foot = S.place === 'A' ? `<div id="boxwrap" class="shrink-0 border-t border-gray-100 px-3 py-2.5">${field(HINT)}</div>` : S.place === 'C' ? `<div class="shrink-0 border-t border-gray-100 px-3 py-2.5"><input id="mq" aria-label="Søg" placeholder="Søg efter en side" class="${inp} text-base"></div>` : ''
   const sheet = S.more ? `<button type="button" aria-label="Luk Mere" ${on(shut)} class="absolute inset-x-0 top-0 bottom-16 z-40 bg-black/30"></button><div role="dialog" aria-label="Mere" class="absolute inset-x-0 bottom-16 z-40 flex flex-col max-h-[85%] bg-white rounded-t-2xl shadow-xl"><div class="flex-1 min-h-0 overflow-y-auto px-3 pt-3 pb-2">${S.place === 'A' ? '<div id="panel" data-sheet></div>' : ''}<div id="menu">${menu(0)}</div></div>${foot}</div>` : ''
   const boxB = S.place === 'B' ? `<div id="boxwrap" class="relative z-30 shrink-0 px-3 py-2 bg-white border-b border-gray-200">${field(HINT)}${pop('inset-x-2 top-full mt-1 max-h-[33rem]')}</div>` : ''
-  return `<div class="flex flex-col h-full"><header class="shrink-0 flex items-center gap-2.5 pl-4 pr-2 bg-white border-b border-gray-200">${logo(24)}<span class="flex-1 font-display text-lg font-semibold text-brand-800">${SCHOOL}</span>${bell('text-gray-600')}</header>${boxB}<main id="main" class="flex-1 min-h-0 overflow-y-auto">${view()}</main><nav class="shrink-0 grid grid-cols-5 h-16 bg-white border-t border-gray-200" aria-label="Hovedmenu">${tabs}</nav></div>${sheet}${modal()}`
+  return `<div class="flex flex-col h-full"><header class="shrink-0 flex items-center gap-2.5 pl-4 pr-2 bg-white border-b border-gray-200">${logo(24)}<span class="flex-1 font-display text-lg font-semibold text-brand-800">${SCHOOL}</span>${bell('text-gray-600')}</header>${boxB}<main id="main" tabindex="-1" class="flex-1 min-h-0 overflow-y-auto focus:outline-hidden">${view()}</main><nav class="shrink-0 grid grid-cols-5 h-16 bg-white border-t border-gray-200" aria-label="Hovedmenu">${tabs}</nav></div>${sheet}${modal()}`
 }
 
 /* ---------- drawing ---------- */
@@ -1954,11 +1958,16 @@ function controls() {
   $('#ctl').innerHTML = `${Object.entries(CTL).map(([k, [l, o]]) => `<fieldset><legend>${l}</legend><div class="seg">${Object.entries(o).map(([v, t]) => `<button type="button" data-set="${k}:${v}" aria-pressed="${S[k] === v}">${t}</button>`).join('')}</div></fieldset>`).join('')}<button type="button" id="reset">Start over</button>`
 }
 function render() {
+  const hadModal = !!$('#msgform')
   K.clear()
   frame.className = S.dev
   frame.innerHTML = S.dev === 'phone' ? phone() : laptop()
   paint()
   fit()
+  // The dialog is rebuilt on every render, so focus moves into it each time and back to the page when it closes.
+  const f = $('#msgform')
+  if (f) $('select, button:not([type])', f)?.focus()
+  else if (hadModal) $('#main')?.focus({ preventScroll: true })
 }
 const SAY = [
   ['Opens a form', ['meld Frank syg', 'meld mette syg til onsdag', 'find vikar til 1.a', "skriv til alle i SFO'en: vi mødes kl. 16", 'skriv til forældrene i 3.b: husk madpakke']],
@@ -2079,6 +2088,15 @@ document.addEventListener('keydown', (e) => {
     const h = hits(S.q)
     if (S.q.trim() && !isSentence(S.q) && h.length) h[0].run()
     else ask()
+  }
+  const f = $('#msgform')
+  if (f && e.key === 'Tab') {
+    const fs = [...f.querySelectorAll('button, select, input, textarea')]
+    const i = fs.indexOf(e.target)
+    if (i < 0 || (e.shiftKey ? i === 0 : i === fs.length - 1)) {
+      e.preventDefault()
+      fs.at(e.shiftKey ? -1 : 0).focus()
+    }
   }
   if (e.key === 'Escape') {
     if (S.modal) {
