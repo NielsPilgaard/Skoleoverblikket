@@ -124,9 +124,9 @@ SuperAdmin → "Tilbagemeldinger": table (date, school, role, route, status, cat
 ## Open questions
 
 - Is the redactor's name list loaded per request fast enough for a 300-student school? (Expected yes — a few hundred strings; cache per tenant for a minute if not.)
-- Which speech-to-text provider. The API hides it behind `ISpeechToText` (config `SpeechToText__Provider`). Before shipping the mic button, run a bake-off on ~10 real Danish dictations (casual, dialect, school vocabulary) and pick on accuracy, since cost is negligible at our volume. Candidates (checked 2026-10-01):
+- Which speech-to-text provider. The API hides it behind `ISpeechToText` (config `SpeechToText__Provider`). Before shipping the mic button, reuse the eval in [90, phase 6](../90-in-app-assistant.md#phase-6-voice-deferred) (deferred while we find out whether schools want voice), and add ~10 longer dictations (casual, dialect, school vocabulary). Cost is negligible at our volume. Candidates:
   - **Scaleway `whisper-large-v3`**: default; OpenAI-compatible, €0.003/min, 60 min free, EU (FR).
-  - **syv.ai Hviske** (Copenhagen): Danish-specialised, API offered, but pricing, hosting location and DPA aren't public. Contact them.
+  - **syv.ai Hviske** (Copenhagen): Danish-specialised. Since the check on 2026-10-01 it has a public API, hosting in Germany and a standard data processing agreement. Details in 90.
   - **Corti** (Danish): Danish "Premier" tier, $0.0065/min, $50 free credits, EU processing (Ireland). Medical-tuned and healthcare-positioned, so check that the terms allow non-medical use.
 
 ## Out of scope
