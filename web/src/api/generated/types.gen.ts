@@ -1821,6 +1821,7 @@ export type WeekPlanControllerWeekPlanDto = {
     notes?: string | null;
     notesUpdatedBy?: string | null;
     notesUpdatedAt?: string | null;
+    canSuggest: boolean;
 };
 
 export type WeekPlanControllerWeekPlanSlotDto = {
@@ -1865,6 +1866,26 @@ export type WeekPlanServiceWeekPlanSlotFileDto = {
     schoolFileId: string;
     fileName: string;
     url: string;
+};
+
+export type WeekPlanSuggestionServicePreviousSuggestion = {
+    description?: string | null;
+    lektier?: string | null;
+};
+
+export type WeekPlanSuggestionServiceSuggestRequest = {
+    isoYear: number;
+    isoWeek: number;
+    schemaSlotId: string;
+    currentDescription?: string | null;
+    currentLektier?: string | null;
+    previousSuggestion?: WeekPlanSuggestionServicePreviousSuggestion;
+};
+
+export type WeekPlanSuggestionServiceSuggestionResponse = {
+    description?: string | null;
+    lektier?: string | null;
+    limitedHistory: boolean;
 };
 
 export type GetApiV1AbsenceData = {
@@ -6156,6 +6177,24 @@ export type PostApiV1ClassesByClassIdWeekPlanSlotsBySlotIdFilesResponses = {
 };
 
 export type PostApiV1ClassesByClassIdWeekPlanSlotsBySlotIdFilesResponse = PostApiV1ClassesByClassIdWeekPlanSlotsBySlotIdFilesResponses[keyof PostApiV1ClassesByClassIdWeekPlanSlotsBySlotIdFilesResponses];
+
+export type PostApiV1ClassesByClassIdWeekPlanSuggestionsData = {
+    body?: WeekPlanSuggestionServiceSuggestRequest;
+    path: {
+        classId: string;
+    };
+    query?: never;
+    url: '/api/v1/classes/{classId}/week-plan/suggestions';
+};
+
+export type PostApiV1ClassesByClassIdWeekPlanSuggestionsResponses = {
+    /**
+     * OK
+     */
+    200: WeekPlanSuggestionServiceSuggestionResponse;
+};
+
+export type PostApiV1ClassesByClassIdWeekPlanSuggestionsResponse = PostApiV1ClassesByClassIdWeekPlanSuggestionsResponses[keyof PostApiV1ClassesByClassIdWeekPlanSuggestionsResponses];
 
 export type DeleteApiV1ClassesByClassIdWeekPlanSlotsBySlotIdFilesByFileIdData = {
     body?: never;

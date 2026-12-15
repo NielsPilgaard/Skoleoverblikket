@@ -77,7 +77,7 @@ export const features = [
     key: 'weekPlan',
     title: 'Ugeplan',
     description:
-      'Lærerne skriver ugeplanen pr. klasse og vedhæfter filer til lektionerne. Forældrene ser den med det samme.',
+      'Lærerne skriver ugeplanen pr. klasse og vedhæfter filer til lektionerne. Et klik foreslår næste lektion og lektier ud fra klassens seneste uger. Forældrene ser den med det samme.',
     icon: icon(
       <>
         <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
