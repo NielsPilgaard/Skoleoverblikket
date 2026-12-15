@@ -37,7 +37,8 @@ public sealed class SchemasController(AppDbContext db, ITenantContext tenant, Co
 		SchemaDto Schema,
 		IReadOnlyList<SlotDto> Slots,
 		IReadOnlyList<ConflictInfo> Conflicts,
-		bool CanEdit);
+		bool CanEdit,
+		bool CanImport);
 
 	public record SlotsAndConflictsDto(IReadOnlyList<SlotDto> Slots, IReadOnlyList<ConflictInfo> Conflicts);
 
@@ -86,7 +87,8 @@ public sealed class SchemasController(AppDbContext db, ITenantContext tenant, Co
 
 	[HttpGet("{schemaId:guid}")]
 	[Authorize(Roles = $"{Roles.Admin},{Roles.Staff},{Roles.Parent},{Roles.Board}")]
-	public async Task<ActionResult<SchemaDetailDto>> GetById(Guid classId, Guid schemaId, CancellationToken cancellationToken)
+	public async Task<ActionResult<SchemaDetailDto>> GetById(
+		Guid classId, Guid schemaId, [FromServices] SchemaImportService import, CancellationToken cancellationToken)
 	{
 		if (User.IsInRole(Roles.Board))
 		{
@@ -118,7 +120,8 @@ public sealed class SchemasController(AppDbContext db, ITenantContext tenant, Co
 					  new SchemaDto(schema.Id, schema.ClassId, schema.Name, schema.StartDate, schema.EndDate),
 					  slots,
 					  conflictList,
-					  canEdit));
+					  canEdit,
+					  CanImport: User.IsInRole(Roles.Admin) && await import.IsAvailableAsync(cancellationToken)));
 	}
 
 	[HttpPost]
@@ -522,6 +525,40 @@ public sealed class SchemasController(AppDbContext db, ITenantContext tenant, Co
 		var conflictList = await conflicts.DetectAsync(schemaId, cancellationToken);
 		return Ok(new SlotsAndConflictsDto(slots, conflictList));
 	}
+
+	/// <summary>Reads an old schedule (CSV, Excel, PDF) and suggests lessons. Saves nothing.</summary>
+	[HttpPost("{schemaId:guid}/import")]
+	[Authorize(Roles = Roles.Admin)]
+	[Consumes("multipart/form-data")]
+	// Room for the multipart headers, so a file just over the limit gets the message below.
+	[RequestSizeLimit(SchemaImportService.MaxFileBytes + 1024 * 1024)]
+	public async Task<ActionResult<SchemaImportSuggestionResponse>> Import(
+		Guid classId, Guid schemaId, IFormFile file, [FromServices] SchemaImportService import, CancellationToken cancellationToken)
+	{
+		await using var stream = file.OpenReadStream();
+		var (status, suggestions) = await import.SuggestAsync(classId, schemaId, file.FileName, file.Length, stream, cancellationToken);
+
+		return status switch
+		{
+			SchemaImportService.Status.Ok => Ok(suggestions),
+			SchemaImportService.Status.NotFound => NotFound(),
+			SchemaImportService.Status.NoTimeSlots => ImportProblem(422, "Opsæt skemaets lektionsstruktur først, så lektionerne kan placeres."),
+			SchemaImportService.Status.UnsupportedType => ImportProblem(422, "Vælg en fil af typen Excel (.xlsx), CSV eller PDF. En ældre Excel-fil (.xls) skal først gemmes som .xlsx."),
+			SchemaImportService.Status.TooLarge => ImportProblem(422, "Filen må højst fylde 10 MB."),
+			SchemaImportService.Status.Unreadable => ImportProblem(422, "Filen kunne ikke læses. Den kan være beskadiget eller beskyttet med adgangskode."),
+			SchemaImportService.Status.NoText => ImportProblem(422, "Der er ingen tekst i filen, som vi kan læse. Er skemaet scannet, så prøv en tydeligere scanning. Er det et billede, så gem det som PDF. Excel og CSV virker også."),
+			SchemaImportService.Status.TooMuchText => ImportProblem(422, "Filen er for lang. Prøv med en fil, der kun har klassens eget skema."),
+			SchemaImportService.Status.NoLessons => ImportProblem(422, "Vi fandt ingen lektioner til klassen i filen. Tjek, at det er det rigtige skema."),
+			SchemaImportService.Status.BudgetUsed => ImportProblem(429, "Skolen har brugt den AI, der er med i abonnementet denne måned. I kan importere igen fra den 1. i næste måned, eller tilføje lektionerne selv."),
+			// 402 makes the dialog link to Abonnement.
+			SchemaImportService.Status.FreeBudgetUsed => ImportProblem(402, "Skolen har brugt den AI, der er gratis hver måned. Med et abonnement kan I bruge mere."),
+			SchemaImportService.Status.Disabled => ImportProblem(403, "AI-funktioner er slået fra for skolen. En administrator kan slå dem til under Skoleindstillinger."),
+			_ => ImportProblem(503, "Skemaimport virker ikke lige nu. Prøv igen senere, eller tilføj lektionerne selv."),
+		};
+	}
+
+	private ObjectResult ImportProblem(int statusCode, string detail) =>
+		Problem(title: "Skemaet kunne ikke importeres", detail: detail, statusCode: statusCode);
 
 	[HttpGet("{schemaId:guid}/conflicts")]
 	[Authorize(Roles = $"{Roles.Admin},{Roles.Staff},{Roles.Parent},{Roles.Board}")]

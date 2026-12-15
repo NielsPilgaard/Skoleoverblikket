@@ -11,7 +11,7 @@ namespace Skoleoverblikket.Api.Controllers;
 [Authorize(Roles = Roles.Admin)]
 public sealed class SchoolsController(SchoolSettingsService settings) : ControllerBase
 {
-	public record SchoolSettingsDto(string Name, string? ContactEmail, string? ContactPhone, string? LogoUrl);
+	public record SchoolSettingsDto(string Name, string? ContactEmail, string? ContactPhone, string? LogoUrl, bool AllowAiFeatures);
 
 	public record OnboardingStatusDto(
 		bool HasLogo,
@@ -29,6 +29,8 @@ public sealed class SchoolsController(SchoolSettingsService settings) : Controll
 		[EmailAddress] string? ContactEmail,
 		[Phone] string? ContactPhone);
 
+	public record UpdateAiFeaturesRequest(bool Allowed);
+
 	[HttpGet("settings")]
 	public async Task<ActionResult<SchoolSettingsDto>> GetSettings(CancellationToken cancellationToken) =>
 		await settings.GetAsync(cancellationToken) is { } school ? Ok(school) : NotFound();
@@ -38,6 +40,13 @@ public sealed class SchoolsController(SchoolSettingsService settings) : Controll
 		[FromBody] UpdateSchoolSettingsRequest req,
 		CancellationToken cancellationToken) =>
 		await settings.UpdateAsync(req, cancellationToken) is { } school ? Ok(school) : NotFound();
+
+	// Its own endpoint, so turning AI on or off never writes the name or contact details back.
+	[HttpPut("settings/ai")]
+	public async Task<ActionResult<SchoolSettingsDto>> UpdateAiFeatures(
+		[FromBody] UpdateAiFeaturesRequest req,
+		CancellationToken cancellationToken) =>
+		await settings.SetAiFeaturesAsync(req.Allowed, cancellationToken) is { } school ? Ok(school) : NotFound();
 
 	internal static string OnboardingCacheKey(Guid tenantId) => $"onboarding:{tenantId}";
 

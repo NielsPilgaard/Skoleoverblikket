@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Assistant prototypes</title>
+<meta name="claude:search" content="Clickable prototype of a school admin app with an assistant box where staff type what they want to do. Switch between three places for the box, three ways of asking permission to keep a failed question, full auto with undo and a log, and laptop or phone. Green and white app mock-up with invented data and simulated understanding. Also: command bar, search box, UX options.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700&family=Playfair+Display:wght@600&display=swap">
+<style>/*TAILWIND*/</style>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#101612);--ink:light-dark(#14201a,#eaf2eb);--mute:light-dark(#4d5a52,#a9b8ad);--stage:light-dark(#b0d4b0,#24472a);--on:light-dark(#113b14,#d9ead9);--onink:light-dark(#fff,#0c2c0e);--line:light-dark(#c9d3cb,#36443a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Lato,sans-serif;overflow-x:clip}
+.band{padding:24px max(16px,calc((100vw - 1240px)/2))}
+.band h1{font:600 clamp(30px,4vw,40px)/1.05 "Playfair Display",Georgia,serif;margin:0 0 6px}
+.band h2{font:600 24px/1.15 "Playfair Display",Georgia,serif;margin:0 0 14px}
+.band p{max-width:70ch;color:var(--mute);margin:0}
+.ctl{display:flex;flex-wrap:wrap;gap:14px 26px;margin-top:18px;align-items:end}
+.ctl fieldset{border:0;margin:0;padding:0;max-width:100%}
+.ctl legend{font-size:14px;color:var(--mute);margin-bottom:4px}
+.seg{display:flex;flex-wrap:wrap;gap:4px}
+.seg button,.say button,#reset{min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font-size:15px;text-align:left}
+.seg button[aria-pressed=true]{background:var(--on);color:var(--onink);border-color:var(--on);font-weight:700}
+#review button:focus-visible,#notes button:focus-visible{outline:3px solid #4e9a4e;outline-offset:2px}
+.stage{background:var(--stage);padding:20px max(16px,calc((100vw - 1240px)/2)) 28px}
+.say{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:12px 20px;margin-bottom:20px}
+.say h3{font-size:14px;font-weight:700;margin:0 0 6px;color:var(--ink)}
+.say div div{display:flex;flex-wrap:wrap;gap:6px}
+.say button{padding:8px 12px;line-height:1.25;min-height:40px}
+#frame{margin:auto;overflow:hidden;position:relative;background:#f0f5f1;color:#111827;color-scheme:light;box-shadow:0 10px 40px #0c2c0e55;font-size:16px;line-height:1.5}
+#frame.laptop{width:1240px;height:760px;border-radius:12px}
+#frame.phone{width:376px;max-width:100%;height:740px;border-radius:30px;border:8px solid #14201a}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:24px 32px;margin-bottom:36px}
+.opts h3{font-size:18px;font-weight:700;margin:0 0 4px}
+.opts p,.ask li{font-size:16px;color:var(--ink)}
+.opts p+p{margin-top:8px}
+.opts em{font-style:normal;font-weight:700;background:var(--on);color:var(--onink);border-radius:4px;padding:1px 8px;font-size:14px;margin-left:6px}
+.ask{margin:0;padding-left:22px;list-style:decimal;max-width:75ch;display:grid;gap:8px}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header class="band" id="review">
+<h1>Assistant prototypes</h1>
+<p>Type in the box, or pick a sentence below. The people and the school are invented, the clock is stopped at Monday 14 December 10.20, and the understanding is simulated: no AI is called.</p>
+<div class="ctl" id="ctl"></div>
+</header>
+<section class="stage" aria-label="Prototype">
+<div class="say" id="say"></div>
+<div id="frame"></div>
+</section>
+<section class="band" id="notes" style="padding-block:36px 56px">
+<h2>Where the box sits</h2>
+<div class="opts">
+<div><h3>A. Top of the menu <em>Picked</em></h3><p>On every page, next to the menu she already uses when she looks for something. It takes no height from the schema builder. On the phone it is the search field Mere already has, so nothing new to find.</p><p>Weak spot: the menu is narrow, so "Hvad vil du?" has to stand above the field, and the field grows over the page while she types. On the phone she has to open Mere first.</p></div>
+<div><h3>B. Bar across the top</h3><p>The easiest to notice, with room for the whole hint. On the phone it is always visible without opening Mere.</p><p>Weak spot: it costs 64 px of height on every page. The laptop has no top bar today, and the schema builder needs the height.</p></div>
+<div><h3>C. Big on Oversigt</h3><p>Explains itself best, because the examples are always in view.</p><p>Weak spot: it is gone on every other page. Go to Elever and try to report Frank sick: she has to go back to Oversigt first.</p></div>
+</div>
+<h2>Asking permission to keep a failed question</h2>
+<div class="opts">
+<div><h3>1. One quiet line <em>Picked</em></h3><p>The help comes first. Below it is one line she can ignore. Only if she presses it does she see the exact text and the three choices. Ignoring it sends nothing.</p><p>Weak spot: we get fewer questions, because many never press it.</p></div>
+<div><h3>2. Ask right away</h3><p>The text and the three choices are open at once. Most answers, and nothing is hidden.</p><p>Weak spot: it asks for a favour in the moment we failed to help. This is the one closest to a cookie banner.</p></div>
+<div><h3>3. Wait until Oversigt</h3><p>Nothing is asked while she works. Next time she is on Oversigt, a card shows what couldn't be answered.</p><p>Weak spot: until she answers, the text has to wait in her browser, also on a shared office computer. It disappears when the browser closes.</p></div>
+</div>
+<h2>Full auto</h2>
+<div class="opts">
+<div><h3>When it acts by itself</h3><p>Turn on "Full auto" at the top and press "meld Frank syg". It only acts on a clear order where every name matches one person. "meld mette syg til onsdag" still asks which Mette.</p></div>
+<div><h3>Undo</h3><p>An absence can be taken back at any time. A message can't, because it goes out as e-mail. So it waits 60 seconds first.</p><p>If a vikar has been booked in the meantime, undo says who and asks. Try it: report Frank, open the absence, pick a vikar, then undo from Min konto.</p></div>
+<div><h3>The log</h3><p>Min konto shows everything it did by itself, with undo. The setting is there too, and it is off until she turns it on.</p></div>
+</div>
+<h2>Decided 14 December</h2>
+<ol class="ask">
+<li>A1: the box at the top of the menu, and one quiet line about permission.</li>
+<li>She presses the last button herself, unless she turns on full auto.</li>
+<li>Messages to parents always ask, also with full auto on. Messages to staff wait 60 seconds.</li>
+</ol>
+</section>
+<script>
+{
+/*APP*/
+}
+</script>
+</body>
+</html>

@@ -14,7 +14,8 @@ RUN dotnet publish api/Skoleoverblikket.Api/Skoleoverblikket.Api.csproj \
     -p:CI=true # Set CI=true to disable OpenAPI generation during publish, since it modifies source files
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
-RUN apt-get update && apt-get install -y --no-install-recommends libgssapi-krb5-2 && rm -rf /var/lib/apt/lists/*
+# Poppler and Tesseract read scanned schedules in skemaimport (ScheduleOcr).
+RUN apt-get update && apt-get install -y --no-install-recommends libgssapi-krb5-2 poppler-utils tesseract-ocr tesseract-ocr-dan && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build /app/publish .
 # Commit sha, set by CI. Read as App:Version (X-App-Version on /api/health, elmah.io message version).

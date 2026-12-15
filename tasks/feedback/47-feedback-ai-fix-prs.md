@@ -62,7 +62,7 @@ Setup:
 
 - Uses the bot app (§2).
 - `POST /repos/{repo}/dispatches` with `event_type: feedback-fix`, `client_payload: { feedbackId, spec }`.
-- Hard precondition, automatic **and** manual: the report's tenant has `AllowAiFeedbackProcessing = true` ([ai-data-boundary](../../docs/adr/ai-data-boundary.md) IMP-002). If false → neither queued nor dispatched; the backoffice shows why.
+- Hard precondition, automatic **and** manual: the report's tenant has `AllowAiFeatures = true` ([ai-data-boundary](../../docs/adr/ai-data-boundary.md) IMP-002). If false → neither queued nor dispatched; the backoffice shows why.
 - Other preconditions: category `bug:trivial` (or manual send), guard passed (else `BlockedByGuard`, §1), owner approved the spec in review (§1; else stays `AwaitingReview`), no open `deploy-freeze` issue, < `Feedback__MaxFixDispatchesPerDay` (start at 3) today. If the freeze or the daily cap blocks → queue and retry at the next eligible time (daily job; the retry re-checks the tenant setting).
 - Backoffice: editable spec + "Send til AI-fix" button on any report — same guard, same tenant-setting check and same review step, in the same `FeedbackService` method as the automatic path. Editing an approved spec resets it to `AwaitingReview` and re-runs the guard.
 - `FeedbackReport.FixStatus` (`None`, `AwaitingReview`, `Queued`, `Dispatched`, `PrOpened`, `GaveUp`, `BlockedByGuard`, `Merged`, `Deployed`), `FixPrUrl`. Migration by a human.
@@ -139,7 +139,7 @@ Suggested trust ramp (owner decides): raise to 1 after 20 AI PRs merged without 
 API integration (`FeedbackFixTests.cs`, GitHub HTTP calls stubbed):
 - guard rejects a spec containing a seeded student name, a phone number, or a 6-word quote from the description; accepts a clean one.
 - a guard-passing spec ends in `AwaitingReview` and is not dispatched, for both the automatic and the manual path; approval dispatches; editing after approval resets to `AwaitingReview`.
-- no dispatch and no queue entry when the tenant has `AllowAiFeedbackProcessing = false`, for both the automatic path and the manual "Send til AI-fix" endpoint.
+- no dispatch and no queue entry when the tenant has `AllowAiFeatures = false`, for both the automatic path and the manual "Send til AI-fix" endpoint.
 - no dispatch while a freeze is reported (stub GitHub issues API) and when the daily cap is hit.
 - `fix-status` with a wrong token → 401 ProblemDetails; with the right token → `PrOpened` event.
 - `fixed` marks the report and its duplicates `Fixed` and notifies reporters.

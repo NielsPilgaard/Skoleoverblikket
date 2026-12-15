@@ -33,5 +33,12 @@ public sealed class School : ITenantScoped, IEntityTypeConfiguration<School>
 	/// </summary>
 	public DateTimeOffset? WelcomeEmailDueAt { get; set; }
 
-	public void Configure(EntityTypeBuilder<School> builder) => builder.Property(s => s.CreatedAt).HasDefaultValueSql("now()");
+	/// <summary>"Tillad AI-funktioner": off, no AI feature sends anything to a language model.</summary>
+	public bool AllowAiFeatures { get; set; } = true;
+
+	public void Configure(EntityTypeBuilder<School> builder)
+	{
+		builder.Property(s => s.CreatedAt).HasDefaultValueSql("now()");
+		builder.Property(s => s.AllowAiFeatures).HasDefaultValue(true);
+	}
 }

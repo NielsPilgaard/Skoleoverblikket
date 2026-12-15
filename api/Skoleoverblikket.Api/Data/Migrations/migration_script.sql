@@ -278,7 +278,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20260403183219_Initial') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20260403183219_Initial', '10.0.7');
+    VALUES ('20260403183219_Initial', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -303,7 +303,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20260403205521_Remove_Slugs') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20260403205521_Remove_Slugs', '10.0.7');
+    VALUES ('20260403205521_Remove_Slugs', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -341,7 +341,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20260404051806_Add_SchoolFile') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20260404051806_Add_SchoolFile', '10.0.7');
+    VALUES ('20260404051806_Add_SchoolFile', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -352,7 +352,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20260404060432_Add_Subscription') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20260404060432_Add_Subscription', '10.0.7');
+    VALUES ('20260404060432_Add_Subscription', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -402,7 +402,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20260404065008_Transactions') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20260404065008_Transactions', '10.0.7');
+    VALUES ('20260404065008_Transactions', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -420,7 +420,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20260404223250_TimeSlot_IsBreak') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20260404223250_TimeSlot_IsBreak', '10.0.7');
+    VALUES ('20260404223250_TimeSlot_IsBreak', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -454,7 +454,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20260405115552_AddCalendarEntry') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20260405115552_AddCalendarEntry', '10.0.7');
+    VALUES ('20260405115552_AddCalendarEntry', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -565,7 +565,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20260405124740_Add_WeekPlan') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20260405124740_Add_WeekPlan', '10.0.7');
+    VALUES ('20260405124740_Add_WeekPlan', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -597,7 +597,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20260405204220_Add_TimeSlot_SchemaId') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20260405204220_Add_TimeSlot_SchemaId', '10.0.7');
+    VALUES ('20260405204220_Add_TimeSlot_SchemaId', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -615,7 +615,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20260412083208_Add_Course_Color') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20260412083208_Add_Course_Color', '10.0.7');
+    VALUES ('20260412083208_Add_Course_Color', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -654,7 +654,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20260412192147_AddSchemaDateRange') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20260412192147_AddSchemaDateRange', '10.0.7');
+    VALUES ('20260412192147_AddSchemaDateRange', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -672,7 +672,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20260419074357_Add_Staff_IsAdmin') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20260419074357_Add_Staff_IsAdmin', '10.0.7');
+    VALUES ('20260419074357_Add_Staff_IsAdmin', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -726,7 +726,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20260425064641_Add_SchoolFileFolder_And_Presign') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20260425064641_Add_SchoolFileFolder_And_Presign', '10.0.7');
+    VALUES ('20260425064641_Add_SchoolFileFolder_And_Presign', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -751,7 +751,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20260502101634_CalendarRecurrence') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20260502101634_CalendarRecurrence', '10.0.7');
+    VALUES ('20260502101634_CalendarRecurrence', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -769,7 +769,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20260504203750_AddCalendarEntryExcludedDates') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20260504203750_AddCalendarEntryExcludedDates', '10.0.7');
+    VALUES ('20260504203750_AddCalendarEntryExcludedDates', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -794,7 +794,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20260510060354_Add_Course_Category_And_Class_GradeLevel') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20260510060354_Add_Course_Category_And_Class_GradeLevel', '10.0.7');
+    VALUES ('20260510060354_Add_Course_Category_And_Class_GradeLevel', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -842,7 +842,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20260510203252_AddClassPermissions') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20260510203252_AddClassPermissions', '10.0.7');
+    VALUES ('20260510203252_AddClassPermissions', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -874,7 +874,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20260518034929_Add_CourseId_To_SchoolFileFolder') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20260518034929_Add_CourseId_To_SchoolFileFolder', '10.0.7');
+    VALUES ('20260518034929_Add_CourseId_To_SchoolFileFolder', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -1040,7 +1040,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20260520135716_AddArchivedAtToClass') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20260520135716_AddArchivedAtToClass', '10.0.7');
+    VALUES ('20260520135716_AddArchivedAtToClass', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -1074,7 +1074,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20260523103235_Add_SubscriptionModuleItems') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20260523103235_Add_SubscriptionModuleItems', '10.0.7');
+    VALUES ('20260523103235_Add_SubscriptionModuleItems', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -1137,7 +1137,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20260525061406_Add_SfoWeekPlan') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20260525061406_Add_SfoWeekPlan', '10.0.7');
+    VALUES ('20260525061406_Add_SfoWeekPlan', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -1155,7 +1155,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20260525194729_SfoWeekPlanShift_UpdatedAt_ValueGeneratedNever') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20260525194729_SfoWeekPlanShift_UpdatedAt_ValueGeneratedNever', '10.0.7');
+    VALUES ('20260525194729_SfoWeekPlanShift_UpdatedAt_ValueGeneratedNever', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -1187,7 +1187,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20260526041548_AddAvatarUrls') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20260526041548_AddAvatarUrls', '10.0.7');
+    VALUES ('20260526041548_AddAvatarUrls', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -1242,7 +1242,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20260526042355_AddAbsenceReport') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20260526042355_AddAbsenceReport', '10.0.7');
+    VALUES ('20260526042355_AddAbsenceReport', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -1287,7 +1287,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20260526043140_AddNotifications') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20260526043140_AddNotifications', '10.0.7');
+    VALUES ('20260526043140_AddNotifications', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -1351,7 +1351,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20260526044856_AddContactBook') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20260526044856_AddContactBook', '10.0.7');
+    VALUES ('20260526044856_AddContactBook', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -1397,7 +1397,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20260526045737_AddIndexesForAbsenceAndNotifications') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20260526045737_AddIndexesForAbsenceAndNotifications', '10.0.7');
+    VALUES ('20260526045737_AddIndexesForAbsenceAndNotifications', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -1427,7 +1427,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20260526050203_AddMessages') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20260526050203_AddMessages', '10.0.7');
+    VALUES ('20260526050203_AddMessages', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -1505,7 +1505,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20260528073412_AddVacationRegistration') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20260528073412_AddVacationRegistration', '10.0.7');
+    VALUES ('20260528073412_AddVacationRegistration', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -1534,7 +1534,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20260528185332_AddBroadcastEmail') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20260528185332_AddBroadcastEmail', '10.0.7');
+    VALUES ('20260528185332_AddBroadcastEmail', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -1552,7 +1552,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20260530040112_AddAdresseBeskyttelse') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20260530040112_AddAdresseBeskyttelse', '10.0.7');
+    VALUES ('20260530040112_AddAdresseBeskyttelse', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -1605,7 +1605,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20260605045206_AddSubstituteStaffToWeekPlanSlot') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20260605045206_AddSubstituteStaffToWeekPlanSlot', '10.0.7');
+    VALUES ('20260605045206_AddSubstituteStaffToWeekPlanSlot', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -1658,7 +1658,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20260606071047_AddIsEnrolledInSfoToStudent') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20260606071047_AddIsEnrolledInSfoToStudent', '10.0.7');
+    VALUES ('20260606071047_AddIsEnrolledInSfoToStudent', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -1683,7 +1683,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20260611033342_Add_GroupMessage_Index_And_Sender_Constraint') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20260611033342_Add_GroupMessage_Index_And_Sender_Constraint', '10.0.7');
+    VALUES ('20260611033342_Add_GroupMessage_Index_And_Sender_Constraint', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -1792,7 +1792,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20260611051652_AddBoardModule') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20260611051652_AddBoardModule', '10.0.7');
+    VALUES ('20260611051652_AddBoardModule', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -1817,7 +1817,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20260613041459_AddBoardMemberUniqueIndexes') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20260613041459_AddBoardMemberUniqueIndexes', '10.0.7');
+    VALUES ('20260613041459_AddBoardMemberUniqueIndexes', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -1835,7 +1835,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20260620075050_AddBoardMemberInvitation_CreatedAt_Default') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20260620075050_AddBoardMemberInvitation_CreatedAt_Default', '10.0.7');
+    VALUES ('20260620075050_AddBoardMemberInvitation_CreatedAt_Default', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -1867,7 +1867,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20260812195345_Add_Message_InReplyToId') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20260812195345_Add_Message_InReplyToId', '10.0.7');
+    VALUES ('20260812195345_Add_Message_InReplyToId', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -1885,7 +1885,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20260815055403_AddSubscriptionInterval') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20260815055403_AddSubscriptionInterval', '10.0.7');
+    VALUES ('20260815055403_AddSubscriptionInterval', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -1935,7 +1935,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20260825152626_AddStaaMaalMedSnapshot') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20260825152626_AddStaaMaalMedSnapshot', '10.0.7');
+    VALUES ('20260825152626_AddStaaMaalMedSnapshot', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -1960,7 +1960,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20260902141356_AddWeekPlanGenerelt') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20260902141356_AddWeekPlanGenerelt', '10.0.7');
+    VALUES ('20260902141356_AddWeekPlanGenerelt', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -2037,7 +2037,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20260909155347_Add_ClassChat') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20260909155347_Add_ClassChat', '10.0.7');
+    VALUES ('20260909155347_Add_ClassChat', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -2118,7 +2118,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20260925092313_RenameDanishColumnsToEnglish') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20260925092313_RenameDanishColumnsToEnglish', '10.0.7');
+    VALUES ('20260925092313_RenameDanishColumnsToEnglish', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -2157,7 +2157,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20260926180501_RenameFagSwapCourseToOverrideCourse') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20260926180501_RenameFagSwapCourseToOverrideCourse', '10.0.7');
+    VALUES ('20260926180501_RenameFagSwapCourseToOverrideCourse', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -2436,7 +2436,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261003152816_AbsenceRegisterAndStaffAbsence') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20261003152816_AbsenceRegisterAndStaffAbsence', '10.0.7');
+    VALUES ('20261003152816_AbsenceRegisterAndStaffAbsence', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -2491,7 +2491,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261003202052_SchoolRetentionAndDataProcessingAgreement') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20261003202052_SchoolRetentionAndDataProcessingAgreement', '10.0.7');
+    VALUES ('20261003202052_SchoolRetentionAndDataProcessingAgreement', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -2516,7 +2516,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261003205233_Add_StaffAbsence_TimeWindow') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20261003205233_Add_StaffAbsence_TimeWindow', '10.0.7');
+    VALUES ('20261003205233_Add_StaffAbsence_TimeWindow', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -2534,7 +2534,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261004180439_AddSchoolWelcomeEmailDueAt') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20261004180439_AddSchoolWelcomeEmailDueAt', '10.0.7');
+    VALUES ('20261004180439_AddSchoolWelcomeEmailDueAt', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -2577,7 +2577,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261007104115_AddSchoolDeletionRecords') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20261007104115_AddSchoolDeletionRecords', '10.0.7');
+    VALUES ('20261007104115_AddSchoolDeletionRecords', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -2602,7 +2602,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261025130759_AddFreeAccess') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20261025130759_AddFreeAccess', '10.0.7');
+    VALUES ('20261025130759_AddFreeAccess', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -2662,7 +2662,7 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261025130813_AddExternalLinks') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20261025130813_AddExternalLinks', '10.0.7');
+    VALUES ('20261025130813_AddExternalLinks', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;
@@ -2708,7 +2708,60 @@ DO $EF$
 BEGIN
     IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261102161954_Add_WeekPlan_NotesAuthor_And_SlotFile_AttachedBy') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20261102161954_Add_WeekPlan_NotesAuthor_And_SlotFile_AttachedBy', '10.0.7');
+    VALUES ('20261102161954_Add_WeekPlan_NotesAuthor_And_SlotFile_AttachedBy', '10.0.16');
+    END IF;
+END $EF$;
+COMMIT;
+
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261213073955_Add_LlmUsage') THEN
+    CREATE TABLE "LlmUsages" (
+        "Id" uuid NOT NULL,
+        "TenantId" uuid NOT NULL,
+        "Feature" character varying(50) NOT NULL,
+        "Model" character varying(100) NOT NULL,
+        "InputTokens" bigint NOT NULL,
+        "OutputTokens" bigint NOT NULL,
+        "CostEur" numeric(12,6) NOT NULL,
+        "CreatedAt" timestamp with time zone NOT NULL,
+        CONSTRAINT "PK_LlmUsages" PRIMARY KEY ("Id")
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261213073955_Add_LlmUsage') THEN
+    CREATE INDEX "IX_LlmUsages_CreatedAt" ON "LlmUsages" ("CreatedAt");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261213073955_Add_LlmUsage') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261213073955_Add_LlmUsage', '10.0.16');
+    END IF;
+END $EF$;
+COMMIT;
+
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261215063610_Add_School_AllowAiFeatures') THEN
+    ALTER TABLE "Schools" ADD "AllowAiFeatures" boolean NOT NULL DEFAULT TRUE;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261215063610_Add_School_AllowAiFeatures') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261215063610_Add_School_AllowAiFeatures', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;

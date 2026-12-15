@@ -7040,6 +7040,80 @@
         ]
       }
     },
+    "/api/v1/classes/{classId}/schemas/{schemaId}/import": {
+      "post": {
+        "tags": [
+          "Schemas"
+        ],
+        "parameters": [
+          {
+            "name": "classId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "schemaId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              },
+              "encoding": {
+                "file": {
+                  "style": "form"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaImportSuggestionResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaImportSuggestionResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchemaImportSuggestionResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": [ ]
+          }
+        ]
+      }
+    },
     "/api/v1/classes/{classId}/schemas/{schemaId}/conflicts": {
       "get": {
         "tags": [
@@ -7233,6 +7307,59 @@
             "application/*+json": {
               "schema": {
                 "$ref": "#/components/schemas/SchoolsController_UpdateSchoolSettingsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchoolsController_SchoolSettingsDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchoolsController_SchoolSettingsDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchoolsController_SchoolSettingsDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/schools/settings/ai": {
+      "put": {
+        "tags": [
+          "Schools"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SchoolsController_UpdateAiFeaturesRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SchoolsController_UpdateAiFeaturesRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/SchoolsController_UpdateAiFeaturesRequest"
               }
             }
           }
@@ -13931,6 +14058,54 @@
         },
         "additionalProperties": false
       },
+      "ImportedSlotSuggestion": {
+        "required": [
+          "courseName",
+          "fileTime",
+          "weekday"
+        ],
+        "type": "object",
+        "properties": {
+          "timeSlotId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "weekday": {
+            "$ref": "#/components/schemas/DayOfWeek"
+          },
+          "fileTime": {
+            "type": "string"
+          },
+          "courseId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "courseName": {
+            "type": "string"
+          },
+          "teacherId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "teacherName": {
+            "type": "string",
+            "nullable": true
+          },
+          "roomId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "roomName": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "ImportsController_ImportBoardMemberRow": {
         "type": "object",
         "properties": {
@@ -15745,6 +15920,18 @@
         },
         "additionalProperties": false
       },
+      "SchemaImportSuggestionResponse": {
+        "type": "object",
+        "properties": {
+          "slots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportedSlotSuggestion"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "SchemasController_CopySchemaRequest": {
         "required": [
           "name"
@@ -15788,7 +15975,8 @@
       },
       "SchemasController_SchemaDetailDto": {
         "required": [
-          "canEdit"
+          "canEdit",
+          "canImport"
         ],
         "type": "object",
         "properties": {
@@ -15808,6 +15996,9 @@
             }
           },
           "canEdit": {
+            "type": "boolean"
+          },
+          "canImport": {
             "type": "boolean"
           }
         },
@@ -16030,6 +16221,7 @@
       },
       "SchoolsController_SchoolSettingsDto": {
         "required": [
+          "allowAiFeatures",
           "name"
         ],
         "type": "object",
@@ -16048,6 +16240,21 @@
           "logoUrl": {
             "type": "string",
             "nullable": true
+          },
+          "allowAiFeatures": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SchoolsController_UpdateAiFeaturesRequest": {
+        "required": [
+          "allowed"
+        ],
+        "type": "object",
+        "properties": {
+          "allowed": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false

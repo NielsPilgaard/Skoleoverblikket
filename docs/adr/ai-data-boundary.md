@@ -91,8 +91,8 @@ Constraints:
 
 ## Implementation Notes
 
-- **IMP-001**: One shared `ILlmClient` (OpenAI NuGet, configurable base URL/model) — built for feedback triage, reused by [task 21](../../tasks/21-ai-suggestions-for-schema.md).
-- **IMP-002**: Per-tenant opt-out `AllowAiFeedbackProcessing` (default on). Off → no LLM call, no dispatch; report still reaches the backoffice.
+- **IMP-001**: One shared `LlmClient` (over `IChatClient` from Microsoft.Extensions.AI with the OpenAI NuGet, configurable base URL/model, monthly budget per school) — built for [skemaimport](../../tasks/25-schema-import.md), reused by [task 21](../../tasks/21-ai-suggestions-for-schema.md), [46](../../tasks/feedback/46-feedback-ai-triage.md) and [66](../../tasks/66-ai-weekplan-suggestions.md). Names and contact details go through `PiiRedactor` first: `LlmClient` only accepts `RedactedText` as input, so skipping it does not compile.
+- **IMP-002**: One per-tenant opt-out for every AI feature, `AllowAiFeatures` (default on). Off → no LLM call, no dispatch; report still reaches the backoffice.
 - **IMP-003**: Scaleway is already on the sub-processor list (email); its purpose grew to AI processing and transcription on 2026-10-31, before any customer, so no notice was sent — see [task 48](../../tasks/completed/48-databehandleraftale.md). GitHub and Anthropic do not go on the list, because they never receive personal data.
 - **IMP-004**: Any future AI feature must place itself in one of the two zones. A feature that needs personal data *and* code execution is not allowed under this ADR without superseding it.
 

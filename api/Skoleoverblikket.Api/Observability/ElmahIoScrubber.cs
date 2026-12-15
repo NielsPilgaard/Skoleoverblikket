@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Elmah.Io.Client;
+using Skoleoverblikket.Api.Llm;
 
 namespace Skoleoverblikket.Api.Observability;
 
@@ -61,10 +62,9 @@ public static partial class ElmahIoScrubber
 		text = PostgresFailingRow().Replace(text, "$1(" + Redacted + ")");
 		text = BearerToken().Replace(text, "Bearer " + Redacted);
 		text = Jwt().Replace(text, Redacted);
-		text = Email().Replace(text, Redacted);
-		text = Cpr().Replace(text, Redacted);
-		text = Phone().Replace(text, Redacted);
-		return text;
+		text = PiiRedactor.Email().Replace(text, Redacted);
+		text = PiiRedactor.Cpr().Replace(text, Redacted);
+		return PiiRedactor.MaskPhones(text);
 	}
 
 	// PostgreSQL unique/foreign key errors: Key ("Email")=(hanne@skole.dk) already exists.
@@ -80,14 +80,4 @@ public static partial class ElmahIoScrubber
 
 	[GeneratedRegex(@"\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")]
 	private static partial Regex Jwt();
-
-	[GeneratedRegex(@"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")]
-	private static partial Regex Email();
-
-	[GeneratedRegex(@"\b[0-3]\d[01]\d\d{2}-?\d{4}\b")]
-	private static partial Regex Cpr();
-
-	// Danish numbers: 8 digits, optionally +45/0045 and spaced in pairs or 4+4. Not part of a GUID or longer number.
-	[GeneratedRegex(@"(?<![\w-])(?:\+45|0045)?\s?(?:\d{2}\s?){3}\d{2}(?![\w-])")]
-	private static partial Regex Phone();
 }

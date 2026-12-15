@@ -30,6 +30,10 @@ public static class ServicesExtensions
 		services.AddScoped<SubstituteService>();
 		services.AddScoped<WeekPlanService>();
 		services.AddScoped<RoomService>();
+		services.AddScoped<TimeSlotService>();
+		services.AddScoped<SchemaImportService>();
+		// One for the whole API: it reads one file at a time.
+		services.AddSingleton<ScheduleOcr>();
 		services.AddScoped<CourseService>();
 		services.AddScoped<VacationRegistrationService>();
 		services.AddScoped<SchoolDeletionService>();

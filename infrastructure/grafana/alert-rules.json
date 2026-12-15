@@ -98,7 +98,7 @@
           "annotations": {
             "__dashboardUid__": "skoleoverblikket-errors",
             "__panelId__": "4",
-            "description": "Covers 500 responses as well as background jobs (retention, email, exports). See 'Distinct errors' on the Errors & logs dashboard for message and stack trace.",
+            "description": "Covers 500 responses as well as background jobs (retention, email, exports). Failed health checks are left out: Keycloak times out for a few seconds after every deploy, and the CD watch job and the uptime monitor already alert on /api/health. See 'Distinct errors' on the Errors & logs dashboard for message and stack trace.",
             "summary": "Skoleoverblikket API logged {{ $values.B.Value }} error line(s) in the last 10 minutes."
           },
           "condition": "C",
@@ -107,7 +107,7 @@
             {
               "datasourceUid": "grafanacloud-logs",
               "model": {
-                "expr": "sum(count_over_time({service_name=\"Skoleoverblikket.Api\"} | detected_level=~\"error|critical|fatal\" [10m]))",
+                "expr": "sum(count_over_time({service_name=\"Skoleoverblikket.Api\"} | detected_level=~\"error|critical|fatal\" | scope_name!=\"Microsoft.Extensions.Diagnostics.HealthChecks.DefaultHealthCheckService\" [10m]))",
                 "intervalMs": 1000,
                 "maxDataPoints": 43200,
                 "queryType": "instant",

@@ -5,6 +5,7 @@ import {
   getApiV1SchoolsSettingsOptions,
   getApiV1SchoolsSettingsQueryKey,
   putApiV1SchoolsSettingsMutation,
+  putApiV1SchoolsSettingsAiMutation,
   postApiV1SchoolsLogoMutation,
   getApiV1TimeSlotTemplateOptions,
   getApiV1TimeSlotTemplateQueryKey,
@@ -93,7 +94,7 @@ export default function SchoolSettingsPage() {
     <div className="p-6 lg:p-8 max-w-2xl mx-auto space-y-8">
       <div>
         <h1 className="font-display text-2xl font-semibold text-gray-900">Skoleindstillinger</h1>
-        <p className="mt-1 text-sm text-gray-500">Navn, kontaktoplysninger og logo</p>
+        <p className="mt-1 text-sm text-gray-500">Navn, kontaktoplysninger, logo og AI</p>
       </div>
 
       {/* General settings */}
@@ -205,8 +206,53 @@ export default function SchoolSettingsPage() {
         </div>
       </div>
 
+      {data && <AiCard allowAiFeatures={data.allowAiFeatures} />}
+
       {/* Skoledag */}
       <SkoledagCard />
+    </div>
+  )
+}
+
+/** Saves on click. Only the AI setting is sent, so unsaved edits above stay unsaved. */
+function AiCard({ allowAiFeatures }: { allowAiFeatures: boolean }) {
+  const qc = useQueryClient()
+  const [error, setError] = useState<string | null>(null)
+  const mutation = useMutation({
+    ...putApiV1SchoolsSettingsAiMutation(),
+    onSuccess: () => {
+      setError(null)
+      qc.invalidateQueries({ queryKey: getApiV1SchoolsSettingsQueryKey() })
+    },
+    onError: () => setError('Indstillingen kunne ikke gemmes. Prøv igen.'),
+  })
+
+  return (
+    <div className="bg-white rounded-xl border border-gray-200 divide-y divide-gray-100">
+      <div className="px-6 py-5">
+        <h2 className="text-sm font-semibold text-gray-700">AI</h2>
+      </div>
+      <div className="px-6 py-5 space-y-2">
+        <label className="flex items-start gap-3 cursor-pointer">
+          <input
+            type="checkbox"
+            data-testid="allow-ai-features"
+            checked={allowAiFeatures}
+            disabled={mutation.isPending}
+            onChange={(e) => mutation.mutate({ body: { allowed: e.target.checked } })}
+            className="mt-0.5 h-4 w-4 rounded-sm border-gray-300 text-brand-600 focus:ring-brand-500"
+          />
+          <span>
+            <span className="block text-sm font-medium text-gray-700">Tillad AI-funktioner</span>
+            <span className="block text-sm text-gray-500">
+              For eksempel skemaimport. Tekst sendes til en AI-model hos Scaleway i Frankrig (EU).
+              Først fjerner vi telefonnumre, e-mails og navne på de medarbejdere og elever, der er
+              oprettet her. Slået fra sendes intet.
+            </span>
+          </span>
+        </label>
+        {error && <p className="text-sm text-red-600">{error}</p>}
+      </div>
     </div>
   )
 }

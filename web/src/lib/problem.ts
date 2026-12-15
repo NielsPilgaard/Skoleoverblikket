@@ -6,3 +6,12 @@ export function problemDetail(err: unknown): string | null {
   }
   return null
 }
+
+/** The HTTP status in an API error (RFC 7807 ProblemDetails `status`), if any. */
+export function problemStatus(err: unknown): number | null {
+  if (err && typeof err === 'object' && 'status' in err) {
+    const status = (err as { status?: unknown }).status
+    if (typeof status === 'number') return status
+  }
+  return null
+}

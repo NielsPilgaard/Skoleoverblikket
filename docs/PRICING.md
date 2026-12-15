@@ -50,6 +50,17 @@ More modules may be added over time; check `ModulePriceIds` in Stripe config for
 
 ---
 
+## AI use
+
+AI features are included in Basis, with a monthly budget per school that covers what the calls cost us:
+
+| School | Per calendar month |
+|---|---|
+| Paying | €10 |
+| Trial or free access | €3 |
+
+When the budget is used, AI features pause until the next month. A school that doesn't pay yet is told that a subscription gives more, with a link to Abonnement. Reading one old schedule costs under €0.01. The amounts are settings (`Llm__PaidMonthlyBudgetEur`, `Llm__FreeMonthlyBudgetEur`, see [DEPLOYMENT.md](DEPLOYMENT.md)). There is no higher limit for a single school yet. `LlmClient` picks the budget, so that is where one would be added.
+
 ## Trial
 
 - **30-day free trial** with full Basis access.

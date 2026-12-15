@@ -1,3 +1,4 @@
+using Skoleoverblikket.Api.Llm;
 using Skoleoverblikket.Api.Tenancy;
 
 namespace Skoleoverblikket.Api.Services;
@@ -53,6 +54,7 @@ public sealed class SchoolRetentionJob(
 		{
 			var deletion = scope.ServiceProvider.GetRequiredService<SchoolDeletionService>();
 			await deletion.PruneDeletionRecordsAsync(now, cancellationToken);
+			await scope.ServiceProvider.GetRequiredService<LlmClient>().PruneUsageAsync(now, cancellationToken);
 			schoolIds = await deletion.ListSchoolsDueAsync(now, cancellationToken);
 		}
 

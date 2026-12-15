@@ -46,7 +46,13 @@ jobs:
       - name: Build tests
         run: dotnet build api/tests/Skoleoverblikket.Api.IntegrationTests/Skoleoverblikket.Api.IntegrationTests.csproj --no-restore --configuration Release
 
+      - name: Install the programs that read scanned schedules
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-dan
+
       - name: Test
+        env:
+          # Fail instead of skipping the test that needs them.
+          REQUIRE_OCR: "true"
         run: dotnet test --project api/tests/Skoleoverblikket.Api.IntegrationTests/Skoleoverblikket.Api.IntegrationTests.csproj --no-build --configuration Release
 
       - name: Check OpenAPI spec is up to date

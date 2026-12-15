@@ -50,6 +50,13 @@ public sealed class SubscriptionService(
 		sub.FreeAccessGrantedAt is not null
 		&& (sub.FreeAccessLastDay is not { } lastDay || SchoolDayCalendar.DanishDate(now) <= lastDay);
 
+	/// <summary>
+	/// True when the school pays for its subscription, also when it subscribed early and the first charge is
+	/// still ahead. False on a trial or free access.
+	/// </summary>
+	public Task<bool> IsPayingAsync(Guid schoolId, CancellationToken cancellationToken = default) =>
+		db.Subscriptions.AnyAsync(s => s.SchoolId == schoolId && s.Status == SubscriptionStatus.Active, cancellationToken);
+
 	// Midnight UTC after the last day: close enough for Stripe's first charge and a 90-day clock.
 	private static DateTimeOffset FreeAccessEnd(DateOnly lastDay) =>
 		new(lastDay.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);

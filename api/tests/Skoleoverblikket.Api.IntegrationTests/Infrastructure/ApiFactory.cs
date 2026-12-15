@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -56,6 +57,9 @@ public sealed class ApiFactory : TestWebApplicationFactory<Program>, IAsyncIniti
 
 	/// <summary>Every email the API sent during the test session. Filter by a per-test address.</summary>
 	public RecordingEmailSender Emails { get; } = new();
+
+	/// <summary>The language model. Set an answer before calling an AI endpoint.</summary>
+	public StubChatClient Llm { get; } = new();
 
 	// WebApplicationFactory tracks clients and derived factories in plain lists, and tests call these
 	// in parallel. A racing List.Add can leave a null slot, which makes DisposeAsync throw
@@ -116,6 +120,7 @@ public sealed class ApiFactory : TestWebApplicationFactory<Program>, IAsyncIniti
 				["BackupStatus:AccessKey"] = _silo.GetAccessKey(),
 				["BackupStatus:SecretKey"] = _silo.GetSecretKey(),
 				["BackupStatus:BucketName"] = OpsBucketName,
+				["Llm:ApiKey"] = "test",
 			});
 		});
 
@@ -140,6 +145,9 @@ public sealed class ApiFactory : TestWebApplicationFactory<Program>, IAsyncIniti
 			// Record email instead of sending it — there is no SMTP server in tests
 			services.RemoveAll<IEmailSender>();
 			services.AddSingleton<IEmailSender>(Emails);
+
+			services.RemoveAll<IChatClient>();
+			services.AddSingleton<IChatClient>(Llm);
 
 			// Point S3 client and S3Options at Silo
 			var siloUrl = _silo.GetConnectionString();

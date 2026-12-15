@@ -10,7 +10,7 @@ using static Skoleoverblikket.Api.Controllers.SchoolsController;
 namespace Skoleoverblikket.Api.Services;
 
 /// <summary>
-/// The school's own settings: name, contact details and logo.
+/// The school's own settings: name, contact details, logo and whether AI features may be used.
 /// </summary>
 public sealed class SchoolSettingsService(
 	AppDbContext db,
@@ -43,6 +43,20 @@ public sealed class SchoolSettingsService(
 		school.Name = req.Name;
 		school.ContactEmail = req.ContactEmail;
 		school.ContactPhone = req.ContactPhone;
+
+		await db.SaveChangesAsync(cancellationToken);
+		return ToDto(school);
+	}
+
+	public async Task<SchoolSettingsDto?> SetAiFeaturesAsync(bool allowed, CancellationToken cancellationToken)
+	{
+		var school = await CurrentSchool().FirstOrDefaultAsync(cancellationToken);
+		if (school is null)
+		{
+			return null;
+		}
+
+		school.AllowAiFeatures = allowed;
 
 		await db.SaveChangesAsync(cancellationToken);
 		return ToDto(school);
@@ -109,5 +123,5 @@ public sealed class SchoolSettingsService(
 	private IQueryable<School> CurrentSchool() =>
 		db.Schools.IgnoreQueryFilters().Where(s => s.Id == tenant.TenantId);
 
-	private SchoolSettingsDto ToDto(School s) => new(s.Name, s.ContactEmail, s.ContactPhone, storage.SignedUrl(s.LogoUrl));
+	private SchoolSettingsDto ToDto(School s) => new(s.Name, s.ContactEmail, s.ContactPhone, storage.SignedUrl(s.LogoUrl), s.AllowAiFeatures);
 }

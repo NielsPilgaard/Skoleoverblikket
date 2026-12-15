@@ -20,7 +20,7 @@ A background job in the API sends each new report (redacted text, DOM outline, a
 
 ## Context
 
-Builds on [task 45](45-feedback-capture.md), which moves report storage to Kupro task 047. Where reports and triage state live (section 4) follows that choice and the [ai-data-boundary](../../docs/adr/ai-data-boundary.md) amendment task 45 requires: either the triage fields move to Kupro's report store, or they stay in a local table keyed by the Kupro report id. Decide this before starting. Scaleway Generative APIs is the LLM provider for every AI feature ([ai-data-boundary](../../docs/adr/ai-data-boundary.md); switched from Alexandra Instituttet 2026-10-31 on price). No LLM client exists in the API yet. Whichever of this task and [task 25](../25-schema-import.md) lands first builds the shared one.
+Builds on [task 45](45-feedback-capture.md), which moves report storage to Kupro task 047. Where reports and triage state live (section 4) follows that choice and the [ai-data-boundary](../../docs/adr/ai-data-boundary.md) amendment task 45 requires: either the triage fields move to Kupro's report store, or they stay in a local table keyed by the Kupro report id. Decide this before starting. Scaleway Generative APIs is the LLM provider for every AI feature ([ai-data-boundary](../../docs/adr/ai-data-boundary.md); switched from Alexandra Instituttet 2026-10-31 on price). [Task 25](../25-schema-import.md) built the shared client (`LlmClient`, `LlmUsage`, budget, `PiiRedactor`), so scope 1 is done.
 
 **Provider facts (checked 2026-10-31):**
 
@@ -57,14 +57,16 @@ Triage sends the **masked screenshot** together with the masked **DOM outline**,
 | `spam` (incl. injection attempts) | Auto-close, neutral message |
 
 - **D4 — Duplicates**: the LLM proposes; the owner confirms with one click. Never auto-merged.
-- **D5 — Opt-out**: per-tenant `AllowAiFeedbackProcessing` (default **on**), admin settings toggle. Off → report stays in the backoffice untriaged.
-- **D6 — Budget**: `Llm__MonthlyBudgetEur` (start at 4). Over budget → `TriageStatus = SkippedBudget`, report still in the backoffice.
+- **D5 — Opt-out**: per-tenant `AllowAiFeatures` (default **on**), admin settings toggle. Off → report stays in the backoffice untriaged.
+- **D6 — Budget**: task 25 built a monthly budget per school, not one shared amount ([PRICING.md](../../docs/PRICING.md#ai-use)). Triage is our own use, so it shouldn't spend the school's budget: give it a separate limit when building this. Over budget → `TriageStatus = SkippedBudget`, report still in the backoffice.
 
 ## Scope
 
-### 1. Shared LLM client
+### 1. Shared LLM client (done in task 25)
 
-- `ILlmClient` over the `OpenAI` NuGet with custom base URL. Config: `Llm__BaseUrl` (`https://api.scaleway.ai/v1`), `Llm__ApiKey`, `Llm__Model` (default), `Llm__Models__<Feature>` (optional per-feature override, e.g. `Llm__Models__FeedbackTriage=deepseek-v4.1-flash`), `Llm__MonthlyBudgetEur`, `Llm__Prices__<model>__InputPerM` / `__OutputPerM` (EUR, from Scaleway's pricing page). Add to [DEPLOYMENT.md](../../docs/DEPLOYMENT.md) as optional (feature disabled when unset).
+Built as a concrete `LlmClient`. Tests stub `IChatClient` underneath it (`StubChatClient`), not an `ILlmClient`.
+
+- `ILlmClient` over the `OpenAI` NuGet with custom base URL. Config: `Llm__BaseUrl` (`https://api.scaleway.ai/v1`), `Llm__ApiKey`, `Llm__Model` (default), `Llm__Models__<Feature>` (optional per-feature override, e.g. `Llm__Models__FeedbackTriage=deepseek-v4.1-flash`), `Llm__PaidMonthlyBudgetEur` / `Llm__FreeMonthlyBudgetEur`, `Llm__Prices__<model>__InputPerM` / `__OutputPerM` (EUR, from Scaleway's pricing page). Add to [DEPLOYMENT.md](../../docs/DEPLOYMENT.md) as optional (feature disabled when unset).
 - No provider-specific code: switching model or provider is a config change.
 - `LlmUsage` table: per call `Feature` (`feedback-triage`, later `schema-suggest`, `schema-import`), `Model`, tokens in/out, estimated cost, timestamp. Budget check sums the current month.
 - Tasks 21 and 25 reuse this client — update their "LLM client" sections to point here when this lands.
@@ -137,7 +139,7 @@ Immediately for `bug:complex` and `bug:unclear` (summary + link). `how-to` draft
 
 API integration (`FeedbackTriageTests.cs`) with a stub `ILlmClient` registered in the `WebApplicationFactory` (an external HTTP dependency, not `DbContext` — allowed by [TESTING.md](../../docs/TESTING.md)):
 - report → triage → `Done` with category stored; the request sent to the stub contains only redacted fields (assert a seeded student name is absent).
-- tenant with `AllowAiFeedbackProcessing = false` → `SkippedOptOut`, stub never called.
+- tenant with `AllowAiFeatures = false` → `SkippedOptOut`, stub never called.
 - budget exhausted (seed `LlmUsage`) → `SkippedBudget`.
 - stub returns invalid JSON twice → `bug:unclear`, `needs-human`.
 - `school-matter` → report closed, reporter-visible neutral message created.
