@@ -7,7 +7,8 @@ description: >-
   one of three: a form to open filled in ("meld Frank syg"), a question about the
   school ("hvem har 1.a nu?") or a help article ("hvordan tilføjer jeg en
   lærer?"). The server writes the answers from our data and articles, never the
-  model. The assistant never saves or sends.
+  model. She presses the last button herself, unless she turns on full auto,
+  which has undo and a log.
 status: 'Draft'
 ---
 
@@ -16,7 +17,8 @@ status: 'Draft'
 ## TL;DR
 
 - Hanne types **meld Frank syg** and lands on Vikardækning with the absence form open: Frank, today. She checks it and presses **Meld fravær**, as she does today.
-- **The assistant never saves, sends or deletes.** It opens a page or fills in a form that already exists. Permissions, conflict checks, module gates and confirmations stay where they are.
+- **By default the assistant never saves, sends or deletes.** It opens a page or fills in a form that already exists. Permissions, conflict checks, module gates and confirmations stay where they are.
+- Each person can turn on [full auto](#full-auto): clear orders are carried out at once, with **Fortryd** and a log.
 - Plain lookups ("1.a", "Frank", "ferieindmelding") need no AI and answer while she types.
 - It also answers questions: about the school today ("hvem har 1.a nu?") and about how to do things ("hvordan afslutter vi skoleåret?", "kan jeg lægge et logo ind?").
 - **The model only sorts.** It picks the action, the question type or the help article. The server writes the answer from the database or shows the article, so the model can't invent a feature, a lesson or a step.
@@ -75,8 +77,9 @@ Everything the assistant can do is something we prepared, so the list of questio
 
 ### Asking for permission
 
-- **Two ways to fail.** It says "Det kan jeg ikke hjælpe med endnu", or it answers and she presses **Det var ikke det, jeg mente**. We can't detect the second kind ourselves.
-- **Off until she says yes.** The first time, the box asks "Må vi gemme spørgsmålet, så vi kan lære det?" and shows the exact text that will be sent, names already replaced. Choices: **Send denne**, **Send altid** and **Nej tak**. "Nej tak" isn't asked again.
+- **The help comes first, the question is one quiet line**: "Vil du hjælpe os med at lære det?" under the answer. Pressing it shows the text and the choices below. Ignoring it sends nothing. (Niels, 2026-12-14, over asking right away or waiting until Oversigt.)
+- **Two ways to fail.** It says "Det kan jeg ikke hjælpe med endnu", or it answers or opens a form and she presses **Det var ikke det, jeg mente**. We can't detect the second kind ourselves.
+- **Off until she says yes.** Behind the line, the box asks "Må vi gemme spørgsmålet, så vi kan lære det?" and shows the exact text that will be sent, names already replaced. Choices: **Send denne**, **Send altid** and **Nej tak**. "Nej tak" isn't asked again.
 - She can change it on Min konto. Turning it off also deletes what she has sent. The consent belongs to the person, not the school. With the school's AI switch off, nothing is sent.
 - Without consent we count the failure and its type, never the text. That also shows how much we don't see.
 
@@ -98,13 +101,45 @@ A to-do list, not a log. SuperAdmin only, next to the existing backoffice pages.
 - **It reopens itself.** A question marked Løst that fails again on a newer version goes back to Ny, marked "igen". Gør vi ikke stays closed.
 - **From question to fix**: choose the right action, question type or article, and **Kopiér som testsætning** gives a line for the corpus. It can't be copied until Niels has replaced anything personal with invented names, because the repo is public. A note field holds the task or PR link.
 
+## Full auto
+
+Off by default. A setting on Min konto, **Udfør uden at spørge**, that belongs to the person, as `voiceAutoApply` does in Kupro. Niels decided on 2026-12-14: undo and a log, messages to staff wait 60 seconds, and messages to parents always ask. The other details are proposed.
+
+### When it acts by itself
+
+Only when all of this is true. Otherwise it fills in the form as usual:
+
+- She gave an order ("meld Frank syg"). A statement ("Frank er syg"), a question or a "not" is never carried out.
+- Every person and class matches exactly one record, and every date is understood.
+- The existing checks pass: role, module, conflicts and overlapping absence.
+
+| Order | Full auto |
+|---|---|
+| "meld Frank syg", "jeg er syg i dag" | Reports the absence |
+| "skriv til alle i SFO'en: vi mødes kl. 16" | Sends after 60 seconds. The subject is the first words of her own text. |
+| Messages to parents | Always asks: hundreds of people outside the school. |
+| "find vikar til 1.a" | Opens the list. Choosing the person is hers. |
+| Deleting anything | Always asks |
+
+### Undo
+
+- The box says what it did, with **Fortryd**: "Frank Mortensen er meldt fraværende i dag." The message stays until she closes it or types something new, and undo is in the log afterwards.
+- **Absence**: undo calls `StaffAbsenceService.DeleteAsync`. Two things it needs: admins were already notified and deleting doesn't notify them, so undo must. And deleting removes vikarer booked since, so when there are any, undo says who and asks first.
+- **Messages can't be called back**: today the e-mails go out while the request runs. So a message waits 60 seconds on the server, with a countdown and **Fortryd**. It is stored with a send time, so it survives a restart and goes out even if she closes the browser. After that the log says "Sendt", without undo.
+
+### The log: Udført af assistenten
+
+- What was done, for whom, when, by whom, and whether and by whom it was undone, with a link to the record. Each person sees their own under Min konto. Admins see the whole school's.
+- Only what the assistant did by itself. When she presses the button, it is an ordinary absence or message.
+- It never holds what she typed (D7), and it says "fravær", not "syg". Rows are deleted with the absence or message they point to, and with the school.
+
 ## Decisions
 
-Niels decided on 2026-12-13: D10, D11, and that it answers questions about the school (D12) and how to do things (D13). D1–D9, and how D12 and D13 produce the answers, are proposed and confirmed in Phase 0.
+Niels decided on 2026-12-13: D10, D11, and that it answers questions about the school (D12) and how to do things (D13). On 2026-12-14: D1, D2, D14 and D15. D3–D9, how D12 and D13 produce the answers, and the other details of full auto are still proposed.
 
-- **D1. It fills in, she presses.** No "udfør uden at spørge" setting. A wrong guess costs one click on Annuller, not a sick note for the wrong Frank or a message to 300 parents.
+- **D1. It fills in, she presses, by default.** A wrong guess costs one click on Annuller, not a sick note for the wrong Frank or a message to 300 parents.
 - **D2. Never guess a person.** Two called Frank: show both and let her choose. No match: say so and open the form with the person empty.
-- **D3. A question or a "not" never opens a filled-in form.** "Er Frank syg?" gets an answer. "Frank er ikke syg alligevel" opens his absence and deletes nothing.
+- **D3. A question or a "not" never opens a filled-in form.** "Er Frank syg?" gets an answer. "Frank er ikke syg alligevel" opens his absence and deletes nothing. Also with full auto on.
 - **D4. Names never reach the model.** Registered names become `[person 1]`, and the server maps them back, so the model only sees "meld [person 1] syg". The input goes through `RedactedText`, which `LlmClient` requires. Two things `PiiRedactor` doesn't do today:
   - It only matches names that start with a capital letter, and people type "meld frank syg". The assistant must match any case, with care for names that are also words (Maj, Bo, Ask, Liv).
   - It needs numbered placeholders that can be mapped back, including first name only and genitive ("Franks").
@@ -120,6 +155,7 @@ Niels decided on 2026-12-13: D10, D11, and that it answers questions about the s
 - **D12. It answers questions about the school**, from a fixed list of question types. The data goes from the database to the screen and never to the model.
 - **D13. It answers how-to questions with articles shown word for word.** No generated text in v1. Kupro plans generated answers (its task 054), but a wrong step costs Hanne more than a slightly long article does. Revisit if the articles don't answer what people ask.
 - **D14. Failed questions are collected with opt-in and worked through in the backoffice**, not read from logs (Niels, 2026-12-14). See [Learning from what it can't answer](#learning-from-what-it-cant-answer). The details there are proposed.
+- **D15. Full auto is a choice per person**, with undo and a log. See [Full auto](#full-auto).
 
 ## What Kupro teaches
 
@@ -128,6 +164,7 @@ Code in `../Kupro`: `src/Kupro.Api/Features/Voice/`, `web/src/features/voice/`, 
 - **Copy**: reading a command changes nothing, and one JSON answer with a fixed list of actions is enough. No agent loop and no tool calls. Every target is checked against the tenant before it is returned. Several matches become choices.
 - **Copy**: the corpus is the spec. The owner's first real command failed ("Markér KCM-1 som færdig"), so they wrote 587 test sentences. We start with the corpus.
 - **Copy**: reasoning off. Their median went from 4.4 s to 0.5 s, and 1,000 commands cost about €1.31 with `deepseek-v4.1-flash`. Expect the same order of magnitude here, and measure it.
+- **Copy**: "apply without asking" is stored on the user, and unclear commands are still held back for a look. Undo sits in the confirmation.
 - **Plan for**: on bad days Scaleway took 4–9 s for any answer. Stop waiting after a few seconds and show search results instead.
 - **Skip**: their 1,150-line offline reader. Search already covers lookups without AI, and our cost per command doesn't justify it. Revisit if latency does.
 
@@ -135,11 +172,11 @@ Code in `../Kupro`: `src/Kupro.Api/Features/Voice/`, `web/src/features/voice/`, 
 
 ### Phase 0: prototypes and picks
 
-- [ ] Clickable prototypes at 360 px and laptop width: where the box sits (top of the sidebar, top bar, or on the dashboard), the list while typing, the "which Frank?" choice, and the "can't help" answer. Judge them as Hanne: the box must explain itself ("Hvad vil du? Fx: meld Frank syg").
-- [ ] Prototype the two kinds of answer too: one sentence about the school, and an article with steps.
-- [ ] Niels picks a layout and confirms the proposed decisions. Record it here.
+- [x] [Clickable prototypes](https://claude.ai/artifact/LEt3hzWxmZ6hBHdnEXjCvc) for laptop and phone: three places for the box, three ways of asking permission, the list while typing, "which Mette?", answers, articles, "can't help", slow AI and AI off. Source: [prototypes/90-assistant](../prototypes/90-assistant/app.js).
+- [x] Niels picks a layout.
+- [x] Niels decides on messages to parents and the 60 seconds (2026-12-14).
 
-**Pick**: _not made yet_.
+**Pick (2026-12-14): A1.** The box is at the top of the sidebar on every page, with "Hvad vil du?" above the field and "Fx: meld Frank syg" in it. The field grows over the page while she types, because the sidebar is too narrow for a sentence. On the phone it is the search field in Mere. Permission is asked with one quiet line.
 
 ### Phase 1: search on laptop, no AI
 
@@ -179,14 +216,58 @@ Ships together with Phase 3 or right after it, because the first weeks of use te
 - [ ] Deletion in the existing retention job, in `SchoolDeletionService` and when consent is withdrawn. Include the rows in the school export if the DPA work says so.
 - [ ] Backoffice page with list, filters, status, merge, retry and copy. It reads across schools, so `IgnoreQueryFilters()` needs a comment and a tenant-isolation test.
 - [ ] Retry needs a budget that isn't a school's: `LlmUsage.TenantId` is required today.
-- [ ] Prototype the question to the user in Phase 0. It mustn't feel like a cookie banner when she is busy.
 
-### Phase 5: later, each on its own
+### Phase 5: full auto
+
+After Phases 3 and 4, so we know how often it misunderstands before it acts alone.
+
+- [ ] `AssistantAction` (`/add-migration`): person, action, record, time, undone by and when, and a send time for waiting messages. Owned by `AssistantActionService`.
+- [ ] `POST /api/v1/assistant/actions` and `/actions/{id}/undo`. `interpret` still writes nothing. They call the owning services (`StaffAbsenceService`, the message service from Phase 3) with the same role and policy checks as the normal endpoints. Sending the same request twice acts once.
+- [ ] The server decides whether an order is clear enough. The browser can't ask for full auto on an unclear one.
+- [ ] Waiting messages: a background job sends them when due, exactly once. Check the sender's access again at that moment.
+- [ ] The setting on Min konto, the confirmation with **Fortryd**, and the log.
+- [ ] Deletion with the record, in `SchoolDeletionService` and in the retention job.
+
+### Phase 6: voice (deferred)
+
+**Deferred by Niels on 2026-12-15.** It isn't clear that schools want it, and sending recordings with staff names to a speech service may cost more trust than voice gains. First ask schools whether they want to talk to it. If they do, run the eval below before building anything.
+
+Hold to talk, and the words land in the box as if typed. Everything after that is the same. A Danish model is likely needed (Niels, 2026-12-14), so the eval decides. [45](feedback/45-feedback-capture.md) can use the same result for its mic button.
+
+**Speech to text, the candidates** (checked 2026-12-14):
+
+| | Scaleway `whisper-large-v3` | syv.ai Hviske |
+|---|---|---|
+| Danish, letters wrong on CoRal v3, read aloud / conversation | 10.1 % / 27.5 % | 3.6 % / 11.4 % (v5.3, [syv.ai's own figures](https://huggingface.co/syvai/hviske-v5.3)). v6 is newer. |
+| Access | API, OpenAI-compatible | [API](https://platform.syv.ai/docs), OpenAI-compatible. The weights are CC BY-NC, so running it ourselves needs a commercial licence and a GPU. |
+| Price | €0.003 per minute | Shown after login, with free monthly credits |
+| Data | France, already our sub-processor | Hetzner, Nürnberg. Says audio and text aren't stored or used for training. [Standard agreement](https://platform.syv.ai/compliance/databehandleraftale) ready to sign. New sub-processor for us. |
+
+The open Røst v3 model (CoRal) may be used commercially but needs our own GPU, which is over our infrastructure budget.
+
+**The eval**
+
+- [ ] Ask a few schools whether they would talk to it, and whether names in recordings worry them.
+- [ ] 60 sentences from the corpus, read by at least five people: different ages and dialects, laptop and phone, some with school noise. Invented names only. Include the hard ones: "1.a" and "3.b", Mette and Mads, "halv elleve", "SFO'en".
+- [ ] The readers agree to it. The recordings are personal data: they stay with Niels and the two providers, never in the repo, GitHub or Claude. Delete them when the choice is made.
+- [ ] **Measure what matters: did the right form open with the right person and date?** Then names right, word errors, and time from letting go to text (p50 and p95).
+- [ ] Test names two ways: Hviske's word list (`vocab`), and our own matching of what was heard against the school's names. Prefer ours if it is as good, because then no list of names is sent along.
+- [ ] Proposed rule: choose Hviske if it gets at least 5 percentage points more commands right. Otherwise stay on Scaleway and avoid another sub-processor.
+
+**Before it ships**
+
+- [ ] D4 changes: the language model still doesn't get names, but the speech model hears them. The audio is never stored by us or logged.
+- [ ] If syv.ai is chosen: sign the agreement, add it to the sub-processor list with the 30-day notice to schools ([89](89-dpa-v1-2.md)), and change the [AI data boundary ADR](../docs/adr/ai-data-boundary.md), which names Scaleway as the only EU AI.
+- [ ] The heard text is always shown in the box. Proposed: full auto only fills in forms for spoken orders, until the eval shows that names are heard correctly.
+- [ ] The cost counts towards the school's AI budget.
+
+**Reading answers aloud** is a separate question with its own eval. The candidate is syv.ai's Plapre 3: open weights (CC BY, commercial use allowed) or the same API at 1 kr. per 1,000 characters. Three to five Danes listen blind to 20 of our answers with names, times and classes, and say whether they'd want it. First settle whether anyone needs it: "Karen Bach er meldt fraværende" read aloud in an office can be heard by parents and pupils. Off by default if it is built.
+
+### Phase 7: later, each on its own
 
 - More actions, chosen from Ubesvarede spørgsmål and what schools ask for: "book ferie", "udskriv 2.b's skema", "tilføj elev".
 - More question types and articles, from the same list.
 - Tell the people who asked: "Nu kan jeg svare på det, du spurgte om."
-- Speech, hold to talk, once [45](feedback/45-feedback-capture.md) has built transcription.
 
 ## Tests
 
@@ -200,7 +281,11 @@ API (`AssistantTests.cs`, stubbed `IChatClient` that records the prompt):
 - Without consent, a failed question stores no text. With consent, the stored text has no registered names. Withdrawing deletes the person's rows.
 - The same question from two schools becomes one group with count 2. A solved group reopens when it fails on a newer version, and "Gør vi ikke" doesn't.
 - Only superadmins can read the misses.
-- Interpreting creates no absence, message or vikar booking.
+- Interpreting creates no absence, message or vikar booking, also with full auto on.
+- Full auto: "meld Frank syg" creates one absence and one log row. Two called Frank, an unknown name, a question or a "not" creates none. Off by default, and one person's choice doesn't affect another's.
+- Undo removes the absence and tells the admins. With a vikar booked since, it asks first. Nobody can undo for another school.
+- A message to parents is never sent by full auto.
+- An undone message is never sent. One that isn't undone is sent once, also after a restart.
 - Staff can't get the admin actions. Parents and board get 403. A person or class from another school is never returned.
 - Budget spent, timeout and invalid JSON each give a clear status, and search still works.
 
@@ -210,7 +295,7 @@ Corpus eval, run by hand against the real model when the prompt or model changes
 
 ## Out of scope
 
-- Saving, sending or deleting anything directly.
+- Deleting anything directly. Saving or sending directly, unless the person has turned on full auto.
 - Reading messages, kontaktbog, ugeplan or files, so nobody else's text can steer the model.
 - Questions about individual students, and parents or board as users.
 - Free-form questions about the data, such as "hvor mange timer har vi brugt på matematik i år?". Only the listed question types are answered.
@@ -220,7 +305,7 @@ Corpus eval, run by hand against the real model when the prompt or model changes
 
 - Hanne can do all three without knowing the menu: "meld Frank syg", "find vikar til 1.a" and "skriv til alle i SFO'en".
 - "Hvem har 1.a nu?" gets a correct answer, and so do the four how-to questions above.
-- Nothing is saved or sent until she presses the normal button.
+- Nothing is saved or sent until she presses the normal button, unless she turned on full auto. Then she can undo it and find it in the log.
 - No registered name reaches the model in tests.
 - Niels can open the backoffice, see the most asked question we fail on, fix it, retry it and mark it Løst.
 - With AI off, the box is still a working search that finds help articles.
