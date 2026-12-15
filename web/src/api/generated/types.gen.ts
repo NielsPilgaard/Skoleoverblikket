@@ -1248,12 +1248,14 @@ export type SchoolsControllerSchoolSettingsDto = {
     contactEmail?: string | null;
     contactPhone?: string | null;
     logoUrl?: string | null;
+    allowAiFeatures: boolean;
 };
 
 export type SchoolsControllerUpdateSchoolSettingsRequest = {
     name: string;
     contactEmail?: string | null;
     contactPhone?: string | null;
+    allowAiFeatures?: boolean | null;
 };
 
 export type SearchHitDto = {

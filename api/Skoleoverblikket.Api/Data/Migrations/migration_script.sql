@@ -2748,3 +2748,21 @@ BEGIN
 END $EF$;
 COMMIT;
 
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261215063610_Add_School_AllowAiFeatures') THEN
+    ALTER TABLE "Schools" ADD "AllowAiFeatures" boolean NOT NULL DEFAULT TRUE;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261215063610_Add_School_AllowAiFeatures') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261215063610_Add_School_AllowAiFeatures', '10.0.16');
+    END IF;
+END $EF$;
+COMMIT;
+

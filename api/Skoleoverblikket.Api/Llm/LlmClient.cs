@@ -14,6 +14,8 @@ public enum LlmStatus
 {
 	Ok,
 	NotConfigured,
+	/// <summary>The school has turned AI features off.</summary>
+	Disabled,
 	/// <summary>A paying school has used its month's budget.</summary>
 	BudgetExceeded,
 	/// <summary>A school without a paid subscription has used its smaller budget. Subscribing gives it more.</summary>
@@ -48,6 +50,10 @@ public sealed class LlmClient(
 
 	public bool IsConfigured => _options.ApiKey.Length > 0;
 
+	/// <summary>Whether this school can use AI features: the model is set up and the school hasn't turned them off.</summary>
+	public async Task<bool> IsAllowedAsync(CancellationToken cancellationToken) =>
+		IsConfigured && await SchoolAllowsAiAsync(cancellationToken);
+
 	/// <summary>One question, one typed answer. Asks again once if the answer isn't valid JSON.</summary>
 	public async Task<LlmResult<T>> CompleteAsync<T>(
 		string feature, string instructions, RedactedText input, CancellationToken cancellationToken)
@@ -56,6 +62,11 @@ public sealed class LlmClient(
 		if (!IsConfigured)
 		{
 			return new(LlmStatus.NotConfigured);
+		}
+
+		if (!await SchoolAllowsAiAsync(cancellationToken))
+		{
+			return new(LlmStatus.Disabled);
 		}
 
 		var isPaying = await subscriptions.IsPayingAsync(tenant.TenantId, cancellationToken);
@@ -117,6 +128,10 @@ public sealed class LlmClient(
 		// Cross-tenant on purpose: run by the retention job, which has no school, and only deletes by age.
 		return db.LlmUsages.IgnoreQueryFilters().Where(u => u.CreatedAt < cutoff).ExecuteDeleteAsync(cancellationToken);
 	}
+
+	// School.TenantId has no column, so the tenant filter can't run on School. Matching on Id scopes it to this tenant.
+	private Task<bool> SchoolAllowsAiAsync(CancellationToken cancellationToken) =>
+		db.Schools.IgnoreQueryFilters().Where(s => s.Id == tenant.TenantId).Select(s => s.AllowAiFeatures).SingleOrDefaultAsync(cancellationToken);
 
 	private Task<decimal> SpentThisMonthAsync(CancellationToken cancellationToken)
 	{

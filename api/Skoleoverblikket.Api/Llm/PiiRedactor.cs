@@ -33,12 +33,16 @@ public static partial class PiiRedactor
 	/// </summary>
 	public static Func<string, string> NameReplacer(IReadOnlyDictionary<string, string> replacementByName)
 	{
-		if (replacementByName.Count == 0)
+		// A name of only invisible signs is empty once normalized, and would match between any two words.
+		var lookup = replacementByName
+			.Select(x => (Name: string.Join(' ', SplitWords(x.Key)), x.Value))
+			.Where(x => x.Name.Length > 0)
+			.ToDictionary(x => x.Name, x => x.Value, StringComparer.OrdinalIgnoreCase);
+		if (lookup.Count == 0)
 		{
 			return text => text;
 		}
 
-		var lookup = replacementByName.ToDictionary(x => string.Join(' ', SplitWords(x.Key)), x => x.Value, StringComparer.OrdinalIgnoreCase);
 		var alternatives = lookup.Keys
 			.OrderByDescending(name => name.Length)
 			.Select(name => string.Join(@"\s+", SplitWords(name).Select(Regex.Escape)));

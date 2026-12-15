@@ -16168,6 +16168,7 @@
       },
       "SchoolsController_SchoolSettingsDto": {
         "required": [
+          "allowAiFeatures",
           "name"
         ],
         "type": "object",
@@ -16186,6 +16187,9 @@
           "logoUrl": {
             "type": "string",
             "nullable": true
+          },
+          "allowAiFeatures": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -16205,6 +16209,10 @@
           },
           "contactPhone": {
             "type": "string",
+            "nullable": true
+          },
+          "allowAiFeatures": {
+            "type": "boolean",
             "nullable": true
           }
         },

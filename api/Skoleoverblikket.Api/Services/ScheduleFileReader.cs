@@ -46,14 +46,21 @@ public static partial class ScheduleFileReader
 
 	/// <summary>
 	/// Every schedule names its weekdays. A PDF whose text doesn't is a picture, perhaps with a title or a footer
-	/// as text. Short forms need three letters, because "to" and "on" are words too.
+	/// as text. Short forms need three letters, because "to" and "on" are words too, unless the line is only weekdays:
+	/// "M T O T F" in a row, or a header of two days.
 	/// </summary>
 	public static bool NamesWeekdays(RedactedText text) => NamesWeekdays([text.Value]);
 
 	public static bool NamesWeekdays(IEnumerable<string> texts)
 	{
-		var words = texts.SelectMany(text => NotLetterOrDigit().Split(text.ToLowerInvariant())).Where(w => w.Length >= 3).ToHashSet();
-		return words.Select(DayOf).Where(day => day >= 0).Distinct().Count() >= 3;
+		var lines = texts.SelectMany(text => text.ToLowerInvariant().Split('\n'))
+			.Select(line => NotLetterOrDigit().Split(line).Where(w => w.Length > 0).ToList())
+			.ToList();
+		var initials = Weekdays.Select(day => day[..1]).ToList();
+		var words = lines.SelectMany(line => line).Where(w => w.Length >= 3).ToHashSet();
+		return words.Select(DayOf).Where(day => day >= 0).Distinct().Count() >= 3
+			|| lines.Any(line => line.Index().Any(x => line.Skip(x.Index).Take(initials.Count).SequenceEqual(initials)))
+			|| lines.Any(line => line.Count == 2 && line.All(w => w.Length >= 3 && DayOf(w) >= 0) && DayOf(line[0]) != DayOf(line[1]));
 	}
 
 	/// <summary>The same as reading a PDF with text, from words found in a picture of each page.</summary>
@@ -264,7 +271,8 @@ public static partial class ScheduleFileReader
 		int ColumnOf(PageWord word) => columnStarts.Count(start => word.Center >= start);
 
 		// A note or list of initials under the grid runs across the columns and must not be cut up by them.
-		var gridLines = lines.TakeWhile(line => !IsRunningText(line, ColumnOf)).ToList();
+		// Nor may a name or phone number that crosses a column: its halves would not be recognized.
+		var gridLines = lines.TakeWhile(line => !IsRunningText(line, ColumnOf) && !CutsAcrossColumns(line, ColumnOf, redact)).ToList();
 
 		var columns = Enumerable.Range(0, columnStarts.Length + 1)
 			.Select(column => string.Join('\n', gridLines.Select(line =>
@@ -290,13 +298,20 @@ public static partial class ScheduleFileReader
 	private static IEnumerable<Range> Rows(List<List<PageWord>> lines, double[] rowEnds, Func<List<PageWord>, string> label)
 	{
 		var labels = new List<int>();
+		var endTimeNext = false;
 		for (var i = 0; i < lines.Count; i++)
 		{
 			// "08:00 -" with "08:45" below it is one time.
-			var isEndTime = labels.Count > 0 && (label(lines[i]).StartsWith('-') || label(lines[labels[^1]]).EndsWith('-'));
-			if (RowLabel().IsMatch(label(lines[i])) && !isEndTime)
+			var text = label(lines[i]);
+			var isEndTime = labels.Count > 0 && (text.StartsWith('-') || endTimeNext);
+			if (RowLabel().IsMatch(text) && !isEndTime)
 			{
 				labels.Add(i);
+				endTimeNext = text.EndsWith('-');
+			}
+			else if (text.Length > 0)
+			{
+				endTimeNext = false;
 			}
 		}
 
@@ -368,6 +383,24 @@ public static partial class ScheduleFileReader
 	/// Only a normal space between most of the words that would land in different columns. One such place isn't
 	/// enough: a long course name can fill its cell right up to the next.
 	/// </summary>
+	/// <summary>True when the line, read whole, has a name or number removed that its cells, read one by one, don't.</summary>
+	private static bool CutsAcrossColumns(List<PageWord> line, Func<PageWord, int> columnOf, Func<string, RedactedText> redact)
+	{
+		var cells = new List<List<PageWord>>();
+		foreach (var word in line)
+		{
+			if (cells.Count == 0 || columnOf(cells[^1][0]) != columnOf(word))
+			{
+				cells.Add([]);
+			}
+
+			cells[^1].Add(word);
+		}
+
+		return redact(string.Join(' ', line.Select(w => w.Text))).Value
+			!= string.Join(' ', cells.Select(cell => redact(string.Join(' ', cell.Select(w => w.Text))).Value));
+	}
+
 	private static bool IsRunningText(List<PageWord> line, Func<PageWord, int> columnOf)
 	{
 		var crossings = line.Zip(line.Skip(1)).Where(pair => columnOf(pair.First) != columnOf(pair.Second)).ToList();

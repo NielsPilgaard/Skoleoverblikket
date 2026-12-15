@@ -74,6 +74,7 @@ One real schedule (ForældreIntra, saved with "Microsoft Print to PDF"), about 3
 - **"Tilføj alle" skips lessons that would replace an existing one.** Those are added one at a time.
 - **Response** has only `slots`; the unresolved name lists are derived from it in the browser.
 - **Limits:** 60,000 characters per file. AI budget per school per month: €10 when paying, €3 on trial or free access, with a link to Abonnement when it is used (decided by Niels 2026-12-13, see [PRICING.md](../docs/PRICING.md#ai-use)).
+- **AI switch:** **Tillad AI-funktioner** on Skoleindstillinger (`School.AllowAiFeatures`, on by default), the one switch for every AI feature ([90](90-in-app-assistant.md) D11). `LlmClient` refuses the call when it is off, so no feature can forget the check. The import button is hidden and the endpoint answers 403.
 - **Onboarding:** a note in the setup wizard and a prompt on an empty schema. No separate dashboard step.
 
 ## Context

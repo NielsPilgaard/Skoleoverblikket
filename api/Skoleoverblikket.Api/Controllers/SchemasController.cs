@@ -121,7 +121,7 @@ public sealed class SchemasController(AppDbContext db, ITenantContext tenant, Co
 					  slots,
 					  conflictList,
 					  canEdit,
-					  CanImport: import.IsAvailable && User.IsInRole(Roles.Admin)));
+					  CanImport: User.IsInRole(Roles.Admin) && await import.IsAvailableAsync(cancellationToken)));
 	}
 
 	[HttpPost]
@@ -552,6 +552,7 @@ public sealed class SchemasController(AppDbContext db, ITenantContext tenant, Co
 			SchemaImportService.Status.BudgetUsed => ImportProblem(429, "Skolen har brugt den AI, der er med i abonnementet denne måned. I kan importere igen fra den 1. i næste måned, eller tilføje lektionerne selv."),
 			// 402 makes the dialog link to Abonnement.
 			SchemaImportService.Status.FreeBudgetUsed => ImportProblem(402, "Skolen har brugt den AI, der er gratis hver måned. Med et abonnement kan I bruge mere."),
+			SchemaImportService.Status.Disabled => ImportProblem(403, "AI-funktioner er slået fra for skolen. En administrator kan slå dem til under Skoleindstillinger."),
 			_ => ImportProblem(503, "Skemaimport virker ikke lige nu. Prøv igen senere, eller tilføj lektionerne selv."),
 		};
 	}

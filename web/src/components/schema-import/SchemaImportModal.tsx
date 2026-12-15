@@ -90,8 +90,9 @@ export function SchemaImportModal({
           )}
           <p className="text-xs text-gray-500">
             Filens tekst læses af en AI-model hos Scaleway i Frankrig (EU). Først fjerner vi
-            telefonnumre, e-mails og navne på de medarbejdere og elever, der er oprettet her. Vi
-            gemmer ikke filen. AI kan lave fejl.
+            telefonnumre, e-mails og navne på de medarbejdere og elever, der er oprettet her. I en
+            scannet PDF kan et navn, der er svært at læse, slippe igennem. Vi gemmer ikke filen. AI
+            kan lave fejl.
           </p>
         </div>
         <div className="px-6 py-4 border-t border-gray-100 flex justify-end gap-3">

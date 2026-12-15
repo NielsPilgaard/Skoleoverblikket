@@ -567,12 +567,82 @@ public sealed class SchemaImportTests(ApiFactory factory)
 		await Assert.That((await ImportAsync("skema.csv", "x")).Count).IsEqualTo(1);
 	}
 
+	[Test]
+	public async Task Import_SameLessonWithoutATime_IsSuggestedEachTime()
+	{
+		var lesson = Lesson("Mandag", "Dansk", null, null);
+		Answer(lesson, lesson);
+
+		await Assert.That((await ImportAsync("skema.csv", "x")).Count).IsEqualTo(2);
+	}
+
+	[Test]
+	public async Task Import_StaffNameOfOnlyInvisibleSigns_DoesNotStopTheImport()
+	{
+		await TestDataBuilder.CreateStaffAsync(factory.Services, _tenantId, "\u00AD\u200B");
+		await TestDataBuilder.CreateStaffAsync(factory.Services, _tenantId, "Sofie Lund");
+		Answer(Lesson("Mandag", "Dansk", null, null, lesson: "1"));
+
+		// The empty cell is where an empty name would match.
+		await ImportAsync("skema.csv", "Mandag;;Dansk;Sofie Lund");
+
+		await Assert.That(factory.Llm.Prompts(_className).Single()).DoesNotContain("Sofie");
+	}
+
+	[Test]
+	public async Task Import_Pdf_WithTheEndTimeOnTheNextLine_KeepsEveryRow()
+	{
+		Answer(Lesson("Mandag", "Dansk", null, null, lesson: "1"));
+
+		var response = await PostAsync(_admin, SchemaUrl, "skema.pdf", Pdf(
+			[("Mandag", 110, 800), ("Tirsdag", 210, 800), ("Onsdag", 310, 800),
+			("08:00 -", 40, 780), ("Dansk", 110, 780), ("08:45", 40, 770), ("SL", 110, 770),
+			("09:00 -", 40, 740), ("Musik", 110, 740), ("09:45", 40, 730), ("BK", 110, 730)]));
+
+		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
+		var prompt = factory.Llm.Prompts(_className).Single();
+		await Assert.That(prompt).Contains("08:00 - / 08:45 | Dansk / SL |  | ");
+		await Assert.That(prompt).Contains("09:00 - / 09:45 | Musik / BK |  | ");
+	}
+
+	[Test]
+	public async Task Import_Pdf_NameAcrossAColumnLine_IsRemoved()
+	{
+		var (otherClass, _) = await TestDataBuilder.CreateClassWithSchemaAsync(factory.Services, _tenantId, $"6.{Guid.NewGuid():N}");
+		await _admin.PostAsJsonAsync("/api/v1/students", new { name = "Sofie Lundgaard", classId = otherClass.Id, isEnrolledInSfo = false });
+		Answer(Lesson("Mandag", "Dansk", null, null, lesson: "1"));
+
+		// The only gap between Mandag and Tirsdag that no word crosses is the space inside the name.
+		var response = await PostAsync(_admin, SchemaUrl, "skema.pdf", Pdf(
+			[("Mandag", 110, 800), ("Tirsdag", 210, 800), ("Onsdag", 310, 800),
+			("08:00", 40, 780), ("Dansk", 110, 780), ("Musik", 198, 780),
+			("Sofie Lundgaard", 130, 760), ("Fællessamling", 310, 760)]));
+
+		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
+		var prompt = factory.Llm.Prompts(_className).Single();
+		await Assert.That(prompt).DoesNotContain("Sofie");
+		await Assert.That(prompt).DoesNotContain("Lund");
+	}
+
+	[Test]
+	public async Task Import_PdfWithMorePagesThanAreScanned_SendsItsText()
+	{
+		Answer(Lesson("Mandag", "Dansk", null, null, lesson: "1"));
+		var page = new[] { ("Mandag: Dansk", 40.0, 800.0) };
+
+		var response = await PostAsync(_admin, SchemaUrl, "skema.pdf", Pdf(page, page, page, page));
+
+		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
+		await Assert.That(factory.Llm.Prompts(_className).Single()).Contains("Mandag: Dansk");
+	}
+
 	/// <summary>Made up, black table lines, slightly skewed and scanned sideways. Runs the real pdftoppm and Tesseract.</summary>
 	[Test]
 	public async Task Import_ScannedPdf_IsReadAndRedacted()
 	{
-		var hasPrograms = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator)
-			.Any(folder => File.Exists(Path.Combine(folder, "tesseract")) || File.Exists(Path.Combine(folder, "tesseract.exe")));
+		var folders = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator);
+		var hasPrograms = new[] { "tesseract", "pdftoppm" }.All(program =>
+			folders.Any(folder => File.Exists(Path.Combine(folder, program)) || File.Exists(Path.Combine(folder, program + ".exe"))));
 		Skip.Unless(hasPrograms || Environment.GetEnvironmentVariable("REQUIRE_OCR") == "true", "Tesseract and pdftoppm aren't installed. CI has them.");
 		await TestDataBuilder.CreateStaffAsync(factory.Services, _tenantId, "Sofie Lund");
 		Answer(Lesson("Mandag", "Dansk", null, null, lesson: "1"));
@@ -687,6 +757,27 @@ public sealed class SchemaImportTests(ApiFactory factory)
 		await using var app = WithLlmSetting("Llm:Prices:deepseek-v4.1-flash-1017:OutputPerM", price);
 
 		await Assert.That(() => app.CreateClient()).Throws<OptionsValidationException>();
+	}
+
+	[Test]
+	public async Task Import_WithAiTurnedOff_IsHiddenAndSendsNothing()
+	{
+		Answer(Lesson("Mandag", "Dansk", null, null, lesson: "1"));
+		var settings = await _admin.GetFromJsonAsync<SchoolsController.SchoolSettingsDto>("/api/v1/schools/settings", Json);
+		await _admin.PutAsJsonAsync("/api/v1/schools/settings", new { name = settings!.Name, allowAiFeatures = false });
+
+		var schema = await _admin.GetFromJsonAsync<SchemasController.SchemaDetailDto>(SchemaUrl, Json);
+		await Assert.That(schema!.CanImport).IsFalse();
+		var response = await PostAsync(_admin, SchemaUrl, "skema.csv", "Mandag;Dansk"u8.ToArray());
+		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.Forbidden);
+		await Assert.That((await response.Content.ReadFromJsonAsync<ProblemDetails>())!.Detail).Contains("Skoleindstillinger");
+		await Assert.That(factory.Llm.Prompts(_className)).IsEmpty();
+
+		// Saving the other settings without it doesn't turn it back on; turning it on does.
+		await _admin.PutAsJsonAsync("/api/v1/schools/settings", new { name = settings.Name });
+		await Assert.That((await PostAsync(_admin, SchemaUrl, "skema.csv", "Mandag;Dansk"u8.ToArray())).StatusCode).IsEqualTo(HttpStatusCode.Forbidden);
+		await _admin.PutAsJsonAsync("/api/v1/schools/settings", new { name = settings.Name, allowAiFeatures = true });
+		await Assert.That((await PostAsync(_admin, SchemaUrl, "skema.csv", "Mandag;Dansk"u8.ToArray())).StatusCode).IsEqualTo(HttpStatusCode.OK);
 	}
 
 	[Test]

@@ -62,6 +62,8 @@ public sealed partial class SchemaImportService(
 		NoLessons,
 		BudgetUsed,
 		FreeBudgetUsed,
+		/// <summary>The school has turned AI features off.</summary>
+		Disabled,
 		Unavailable,
 	}
 
@@ -93,7 +95,7 @@ public sealed partial class SchemaImportService(
 	/// <summary>What a code stands for: a name, and everyone on the staff who has it.</summary>
 	private sealed record CodedName(string Name, IReadOnlyList<StaffMember> Staff);
 
-	public bool IsAvailable => llm.IsConfigured;
+	public Task<bool> IsAvailableAsync(CancellationToken cancellationToken) => llm.IsAllowedAsync(cancellationToken);
 
 	public async Task<(Status Status, SchemaImportSuggestionResponse? Suggestions)> SuggestAsync(
 		Guid classId, Guid schemaId, string fileName, long sizeBytes, Stream content, CancellationToken cancellationToken)
@@ -138,6 +140,7 @@ public sealed partial class SchemaImportService(
 			{
 				LlmStatus.BudgetExceeded => Status.BudgetUsed,
 				LlmStatus.FreeBudgetExceeded => Status.FreeBudgetUsed,
+				LlmStatus.Disabled => Status.Disabled,
 				_ => Status.Unavailable,
 			}, null);
 		}
@@ -145,8 +148,11 @@ public sealed partial class SchemaImportService(
 		var teachers = staff.Where(s => s.Role == StaffRole.Teacher).Select(s => new ScheduleMatcher.Candidate(s.Id, s.Name)).ToList();
 		var taken = new HashSet<(Guid TimeSlot, Day Weekday)>();
 		var slots = new List<ImportedSlotSuggestion>();
-		// A file with several weeks has most lessons more than once.
-		foreach (var lesson in (answer.Value.Lessons ?? []).Distinct())
+		// A file with several weeks has most lessons more than once. Without a time or a lesson label, two equal
+		// lessons are two lessons.
+		var lessonsInFile = answer.Value.Lessons ?? [];
+		foreach (var lesson in lessonsInFile.Where(l => l is not { Start: null, End: null, Lesson: null }).Distinct()
+			.Concat(lessonsInFile.Where(l => l is { Start: null, End: null, Lesson: null })))
 		{
 			if (lesson is null || !Enum.IsDefined(lesson.Weekday) || string.IsNullOrWhiteSpace(lesson.Course))
 			{
@@ -223,7 +229,7 @@ public sealed partial class SchemaImportService(
 	/// <summary>
 	/// The schedule is a picture in the PDF. Keeps the text the file has, if any, when no weekdays are found in the
 	/// pictures: the model would have to guess which day each lesson is on.
-	/// Null when there are too many pages to read.
+	/// Null when there are too many pages to read and the file has no text.
 	/// </summary>
 	private async Task<RedactedText?> ReadPicturesAsync(
 		Stream content, RedactedText text, Func<string, RedactedText> redact, CancellationToken cancellationToken)
@@ -234,7 +240,7 @@ public sealed partial class SchemaImportService(
 		var pageCount = ScheduleFileReader.CountPages(pdf);
 		if (pageCount > ScheduleOcr.MaxPages)
 		{
-			return null;
+			return string.IsNullOrWhiteSpace(text.Value) ? null : text;
 		}
 
 		if (await ocr.ReadAsync(pdf, pageCount, cancellationToken) is not { } pages)

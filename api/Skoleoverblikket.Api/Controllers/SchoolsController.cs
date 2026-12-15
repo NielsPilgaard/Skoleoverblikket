@@ -11,7 +11,7 @@ namespace Skoleoverblikket.Api.Controllers;
 [Authorize(Roles = Roles.Admin)]
 public sealed class SchoolsController(SchoolSettingsService settings) : ControllerBase
 {
-	public record SchoolSettingsDto(string Name, string? ContactEmail, string? ContactPhone, string? LogoUrl);
+	public record SchoolSettingsDto(string Name, string? ContactEmail, string? ContactPhone, string? LogoUrl, bool AllowAiFeatures);
 
 	public record OnboardingStatusDto(
 		bool HasLogo,
@@ -27,7 +27,9 @@ public sealed class SchoolsController(SchoolSettingsService settings) : Controll
 		[StringLength(200, MinimumLength = 1)]
 		string Name,
 		[EmailAddress] string? ContactEmail,
-		[Phone] string? ContactPhone);
+		[Phone] string? ContactPhone,
+		// Left out, the setting stays as it is.
+		bool? AllowAiFeatures = null);
 
 	[HttpGet("settings")]
 	public async Task<ActionResult<SchoolSettingsDto>> GetSettings(CancellationToken cancellationToken) =>
