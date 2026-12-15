@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using ClosedXML.Excel;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
@@ -209,6 +210,36 @@ public sealed class SchemaImportTests(ApiFactory factory)
 	}
 
 	[Test]
+	[Arguments("2000\n2045\n2130;Dansk")]
+	[Arguments("20 00\r\n20 45;Dansk")]
+	[Arguments("2000\n\n2045;Dansk")]
+	[Arguments("Dansk;24\n08 45 09 30;Musik")]
+	[Arguments("Dansk;3104\n0800 - 0845;Musik")]
+	public async Task Import_TimesBelowEachOther_AreNotTakenForAPhoneNumber(string file)
+	{
+		Answer(Lesson("Mandag", "Dansk", null, null, lesson: "1"));
+
+		await ImportAsync("skema.csv", file);
+
+		await Assert.That(factory.Llm.Prompts(_className).Single()).Contains(file);
+	}
+
+	[Test]
+	[Arguments("2030\n4050", "\n")]
+	[Arguments("20\r\n30 40 50", "\r\n")]
+	[Arguments("20 30 \n 40 50", "\n")]
+	[Arguments("20 30 40\n\n50", "\n\n")]
+	[Arguments("+45 2000\n2045", "\n")]
+	public async Task Import_RedactsPhoneNumbersSplitOverLines_AndKeepsTheLineBreaks(string phone, string lineBreaks)
+	{
+		Answer(Lesson("Mandag", "Dansk", null, null, lesson: "1"));
+
+		await ImportAsync("skema.csv", $"Dansk;Ring {phone};Musik");
+
+		await Assert.That(factory.Llm.Prompts(_className).Single()).Contains($"Dansk;Ring [fjernet]{lineBreaks};Musik");
+	}
+
+	[Test]
 	public async Task Import_RedactsLowercaseFullNames_AndNamesSeveralStaffShare()
 	{
 		await TestDataBuilder.CreateStaffAsync(factory.Services, _tenantId, "Sofie Lund");
@@ -253,6 +284,43 @@ public sealed class SchemaImportTests(ApiFactory factory)
 	}
 
 	[Test]
+	public async Task Import_Csv_SavedAsUtf16_IsReadAndRedacted()
+	{
+		await TestDataBuilder.CreateStaffAsync(factory.Services, _tenantId, "Mette Kjær");
+		Answer(Lesson("Mandag", "Dansk", null, null, lesson: "1"));
+		const string File = "08:00;Idræt;Mette Kjær";
+
+		var response = await PostAsync(_admin, SchemaUrl, "skema.csv", [.. Encoding.Unicode.GetPreamble(), .. Encoding.Unicode.GetBytes(File)]);
+
+		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
+		var prompt = factory.Llm.Prompts(_className).Single();
+		await Assert.That(prompt).Contains("08:00;Idræt;Medarbejder-");
+
+		// Without its first bytes it can't be told apart from Windows-1252, and the name would be sent as "M e t t e".
+		response = await PostAsync(_admin, SchemaUrl, "skema.csv", Encoding.Unicode.GetBytes(File));
+		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.UnprocessableEntity);
+		await Assert.That(factory.Llm.Prompts(_className).Count).IsEqualTo(1);
+	}
+
+	[Test]
+	public async Task Import_RedactsNames_HoweverTheFileWritesTheirLetters()
+	{
+		await TestDataBuilder.CreateStaffAsync(factory.Services, _tenantId, "Sofie Lund");
+		await TestDataBuilder.CreateStaffAsync(factory.Services, _tenantId, "Åse Holm");
+		await TestDataBuilder.CreateStaffAsync(factory.Services, _tenantId, "Magdalene Friis");
+		Answer(Lesson("Mandag", "Dansk", null, null, lesson: "1"));
+
+		// "fi" as one sign, "Å" as an "A" and a ring, and an invisible hyphen.
+		await ImportAsync("skema.csv", "Dansk;So\uFB01e\nMusik;A\u030Ase\nTysk;Magda\u00ADlene");
+
+		var prompt = factory.Llm.Prompts(_className).Single();
+		foreach (var course in new[] { "Dansk", "Musik", "Tysk" })
+		{
+			await Assert.That(prompt).Contains($"{course};Medarbejder-");
+		}
+	}
+
+	[Test]
 	public async Task Import_Excel_ReadsOnlyTheClassSheet_AndFillsMergedCells()
 	{
 		Answer(Lesson("Mandag", "Dansk", null, null, lesson: "1"));
@@ -277,6 +345,32 @@ public sealed class SchemaImportTests(ApiFactory factory)
 		await Assert.That(prompt).Contains("1. | Dansk / MHJ");
 		await Assert.That(prompt).Contains("2. | Dansk / MHJ");
 		await Assert.That(prompt).DoesNotContain("Andet skema");
+	}
+
+	[Test]
+	public async Task Import_Excel_LeavesOutWhatIsHidden()
+	{
+		Answer(Lesson("Mandag", "Dansk", null, null, lesson: "1"));
+		using var workbook = new XLWorkbook();
+		var sheet = workbook.AddWorksheet("Skema");
+		sheet.Cell(1, 1).Value = "Dansk";
+		sheet.Cell(1, 2).Value = "Skjult kolonne";
+		sheet.Cell(1, 3).Value = "Musik";
+		sheet.Cell(2, 1).Value = "Skjult række";
+		sheet.Column(2).Hide();
+		sheet.Row(2).Hide();
+		var old = workbook.AddWorksheet("Sidste år");
+		old.Cell(1, 1).Value = "Skjult ark";
+		old.Hide();
+		using var file = new MemoryStream();
+		workbook.SaveAs(file);
+
+		var response = await PostAsync(_admin, SchemaUrl, "skema.xlsx", file.ToArray());
+
+		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
+		var prompt = factory.Llm.Prompts(_className).Single();
+		await Assert.That(prompt).Contains("Dansk | Musik");
+		await Assert.That(prompt).DoesNotContain("Skjult");
 	}
 
 	[Test]
@@ -348,6 +442,11 @@ public sealed class SchemaImportTests(ApiFactory factory)
 		Write("0845", 40, 760);
 		Write("Musik", 110, 760);
 		Write("Ring 20 30 40 50", 210, 760);
+		Write("2000", 40, 740);
+		Write("Ring 2030", 210, 740);
+		Write("4050", 210, 728);
+		Write("2045", 40, 710);
+		Write("Idræt", 110, 710);
 
 		var response = await PostAsync(_admin, SchemaUrl, "skema.pdf", pdf.Build());
 
@@ -356,6 +455,151 @@ public sealed class SchemaImportTests(ApiFactory factory)
 		await Assert.That(prompt).Contains("0800 | Dansk");
 		await Assert.That(prompt).Contains("0845 | Musik");
 		await Assert.That(prompt).DoesNotContain("20 30 40 50");
+		await Assert.That(prompt).Contains("2000 | ");
+		await Assert.That(prompt).Contains("2045 | Idræt");
+		await Assert.That(prompt).DoesNotContain("2030");
+		await Assert.That(prompt).DoesNotContain("4050");
+	}
+
+	[Test]
+	[Arguments("M", "T", "O", "T", "F")]
+	[Arguments("Man.", "Tir.", "Ons.", "Tors.", "Fre.")]
+	// Read by a scanner that took the O for a zero.
+	[Arguments("Mandag", "Tirsdag", "0nsdag", "Torsdag", "Fredag")]
+	public async Task Import_Pdf_FindsTheWeekdays_HoweverTheyAreWritten(string mon, string tue, string wed, string thu, string fri)
+	{
+		Answer(Lesson("Mandag", "Dansk", null, null, lesson: "1"));
+
+		var response = await PostAsync(_admin, SchemaUrl, "skema.pdf", Pdf(
+			[(mon, 110, 800), (tue, 210, 800), (wed, 310, 800), (thu, 410, 800), (fri, 510, 800),
+			("08:00", 40, 780), ("Dansk", 110, 780), ("Musik", 410, 780)]));
+
+		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
+		await Assert.That(factory.Llm.Prompts(_className).Single()).Contains("08:00 | Dansk |  |  | Musik | ");
+	}
+
+	[Test]
+	public async Task Import_Pdf_ContinuedOnTheNextPage_KeepsItsColumns()
+	{
+		Answer(Lesson("Mandag", "Dansk", null, null, lesson: "1"));
+
+		var response = await PostAsync(_admin, SchemaUrl, "skema.pdf", Pdf(
+			[("Mandag", 110, 800), ("Tirsdag", 210, 800), ("Onsdag", 310, 800), ("08:00", 40, 780), ("Dansk", 110, 780)],
+			[("08:45", 40, 800), ("Musik", 310, 800)],
+			[("MH underviser kun i Musik", 40, 800)]));
+
+		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
+		var prompt = factory.Llm.Prompts(_className).Single();
+		await Assert.That(prompt).Contains("08:45 |  |  | Musik");
+		await Assert.That(prompt).Contains("MH underviser kun i Musik");
+	}
+
+	[Test]
+	public async Task Import_Pdf_WithTheLastWeekdaysOnAnotherPage_KeepsThemApart()
+	{
+		Answer(Lesson("Mandag", "Dansk", null, null, lesson: "1"));
+
+		var response = await PostAsync(_admin, SchemaUrl, "skema.pdf", Pdf(
+			[("Mandag", 110, 800), ("Tirsdag", 210, 800), ("Onsdag", 310, 800), ("08:00", 40, 780), ("Dansk", 110, 780)],
+			[("Torsdag", 40, 800), ("Fredag", 140, 800), ("17. dec.", 40, 790), ("Musik", 140, 780)]));
+
+		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
+		var prompt = factory.Llm.Prompts(_className).Single();
+		await Assert.That(prompt).Contains(" | Torsdag | Fredag\n");
+		await Assert.That(prompt).Contains(" |  | Musik");
+	}
+
+	[Test]
+	public async Task Import_Pdf_TextOnItsSide_IsNotSent()
+	{
+		await TestDataBuilder.CreateStaffAsync(factory.Services, _tenantId, "Sofie Lund");
+		var pdf = new PdfDocumentBuilder();
+		var page = pdf.AddPage(PageSize.A4);
+		page.SetRotation(new PageRotationDegrees(90));
+		page.AddText("Dansk Sofie Lund", 10, new PdfPoint(40, 700), pdf.AddStandard14Font(Standard14Font.Helvetica));
+
+		var response = await PostAsync(_admin, SchemaUrl, "skema.pdf", pdf.Build());
+
+		// Its letters are read apart or backwards, so the name would not be found and removed.
+		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.UnprocessableEntity);
+		await Assert.That(factory.Llm.Prompts(_className)).IsEmpty();
+	}
+
+	[Test]
+	public async Task Import_Pdf_TextAboveTheTime_StaysInItsRow()
+	{
+		Answer(Lesson("Mandag", "Dansk", null, null, lesson: "1"));
+
+		// The times are in the middle of their rows, and the rows are too close to tell apart without the table line.
+		var response = await PostAsync(_admin, SchemaUrl, "skema.pdf", Pdf(
+			page => page.DrawLine(new PdfPoint(30, 756), new PdfPoint(400, 756)),
+			[("Mandag", 110, 800), ("Tirsdag", 210, 800), ("Onsdag", 310, 800),
+			("Dansk", 110, 784), ("08:00", 40, 772), ("SL", 110, 772), ("Engelsk", 210, 772), ("Lokale 1", 110, 760),
+			("Musik", 110, 748), ("08:45", 40, 736), ("BK", 110, 736), ("Lokale 2", 110, 724)]));
+
+		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
+		var prompt = factory.Llm.Prompts(_className).Single();
+		await Assert.That(prompt).Contains("08:00 | Dansk / SL / Lokale 1 | Engelsk | ");
+		await Assert.That(prompt).Contains("08:45 | Musik / BK / Lokale 2 |  | ");
+	}
+
+	[Test]
+	public async Task Import_Pdf_WithAnUnreadableWeekday_KeepsItsLessonsApart()
+	{
+		Answer(Lesson("Mandag", "Dansk", null, null, lesson: "1"));
+
+		var response = await PostAsync(_admin, SchemaUrl, "skema.pdf", Pdf(
+			[("Mandag", 110, 800), ("Tirsdag", 210, 800), ("Gnxdxg", 310, 800), ("Torsdag", 410, 800), ("Fredag", 510, 800),
+			("08:00", 40, 780), ("Musik", 210, 780), ("Dansk", 310, 780), ("Engelsk", 410, 780)]));
+
+		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
+		var prompt = factory.Llm.Prompts(_className).Single();
+		await Assert.That(prompt).Contains("Tirsdag | onsdag | Torsdag");
+		await Assert.That(prompt).Contains("08:00 |  | Musik | Dansk | Engelsk | ");
+	}
+
+	[Test]
+	public async Task Import_SameLessonInSeveralWeeks_IsSuggestedOnce()
+	{
+		var lesson = Lesson("Mandag", "Dansk", null, null, start: "08:00", end: "08:45");
+		Answer(lesson, lesson);
+
+		await Assert.That((await ImportAsync("skema.csv", "x")).Count).IsEqualTo(1);
+	}
+
+	/// <summary>Made up, black table lines, slightly skewed and scanned sideways. Runs the real pdftoppm and Tesseract.</summary>
+	[Test]
+	public async Task Import_ScannedPdf_IsReadAndRedacted()
+	{
+		var hasPrograms = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator)
+			.Any(folder => File.Exists(Path.Combine(folder, "tesseract")) || File.Exists(Path.Combine(folder, "tesseract.exe")));
+		Skip.Unless(hasPrograms || Environment.GetEnvironmentVariable("REQUIRE_OCR") == "true", "Tesseract and pdftoppm aren't installed. CI has them.");
+		await TestDataBuilder.CreateStaffAsync(factory.Services, _tenantId, "Sofie Lund");
+		Answer(Lesson("Mandag", "Dansk", null, null, lesson: "1"));
+
+		var response = await PostAsync(
+			_admin, SchemaUrl, "skema.pdf", await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", "scannet-skema.pdf")));
+
+		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
+		var prompt = Regex.Replace(factory.Llm.Prompts(_className).Single(), @"Medarbejder-\d+", "KODE");
+		await Assert.That(prompt).Contains("08:00 - 08:45 | Dansk / KODE / Lokale 1 | Matematik / Bo Krag / Lokale 1 |  | Engelsk / Bo Krag / Lokale 2 | Dansk / KODE / Lokale 1");
+		await Assert.That(prompt).Contains("08:45 - 09:30 | Musik / Bo Krag / Musiklokale |  | Historie / KODE / Lokale 1 | Dansk / KODE / Lokale 1 | ");
+		await Assert.That(prompt).DoesNotContain("Sofie");
+	}
+
+	[Test]
+	public async Task Import_Pdf_WithAPictureThatIsNoSchedule_SaysWhatToDo()
+	{
+		var pdf = new PdfDocumentBuilder();
+		pdf.AddPage(PageSize.A4).AddPng(
+			Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="),
+			new PdfRectangle(40, 40, 500, 800));
+
+		var response = await PostAsync(_admin, SchemaUrl, "skema.pdf", pdf.Build());
+
+		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.UnprocessableEntity);
+		await Assert.That((await response.Content.ReadFromJsonAsync<ProblemDetails>())!.Detail).Contains("tydeligere scanning");
+		await Assert.That(factory.Llm.Prompts(_className)).IsEmpty();
 	}
 
 	[Test]
@@ -539,6 +783,25 @@ public sealed class SchemaImportTests(ApiFactory factory)
 		var response = await PostAsync(_admin, SchemaUrl, fileName, Encoding.UTF8.GetBytes(content));
 		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
 		return (await response.Content.ReadFromJsonAsync<SchemaImportSuggestionResponse>(Json))!.Slots;
+	}
+
+	private static byte[] Pdf(params (string Text, double X, double Y)[][] pages) => Pdf(_ => { }, pages);
+
+	private static byte[] Pdf(Action<PdfPageBuilder> draw, params (string Text, double X, double Y)[][] pages)
+	{
+		var pdf = new PdfDocumentBuilder();
+		var font = pdf.AddStandard14Font(Standard14Font.Helvetica);
+		foreach (var texts in pages)
+		{
+			var page = pdf.AddPage(PageSize.A4);
+			draw(page);
+			foreach (var (text, x, y) in texts)
+			{
+				page.AddText(text, 10, new PdfPoint(x, y), font);
+			}
+		}
+
+		return pdf.Build();
 	}
 
 	private static async Task<HttpResponseMessage> PostAsync(HttpClient client, string schemaUrl, string fileName, byte[] content)

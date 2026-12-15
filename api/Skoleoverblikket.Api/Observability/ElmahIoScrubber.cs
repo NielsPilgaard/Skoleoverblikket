@@ -64,8 +64,7 @@ public static partial class ElmahIoScrubber
 		text = Jwt().Replace(text, Redacted);
 		text = PiiRedactor.Email().Replace(text, Redacted);
 		text = PiiRedactor.Cpr().Replace(text, Redacted);
-		text = PiiRedactor.Phone().Replace(text, Redacted);
-		return text;
+		return PiiRedactor.MaskPhones(text);
 	}
 
 	// PostgreSQL unique/foreign key errors: Key ("Email")=(hanne@skole.dk) already exists.

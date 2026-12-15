@@ -546,7 +546,7 @@ public sealed class SchemasController(AppDbContext db, ITenantContext tenant, Co
 			SchemaImportService.Status.UnsupportedType => ImportProblem(422, "Vælg en fil af typen Excel (.xlsx), CSV eller PDF. En ældre Excel-fil (.xls) skal først gemmes som .xlsx."),
 			SchemaImportService.Status.TooLarge => ImportProblem(422, "Filen må højst fylde 10 MB."),
 			SchemaImportService.Status.Unreadable => ImportProblem(422, "Filen kunne ikke læses. Den kan være beskadiget eller beskyttet med adgangskode."),
-			SchemaImportService.Status.NoText => ImportProblem(422, "Der er ingen tekst i filen. Er den scannet eller et billede, så prøv med skemaet som Excel, CSV eller en PDF gemt direkte fra det gamle system."),
+			SchemaImportService.Status.NoText => ImportProblem(422, "Der er ingen tekst i filen, som vi kan læse. Er skemaet scannet, så prøv en tydeligere scanning. Er det et billede, så gem det som PDF. Excel og CSV virker også."),
 			SchemaImportService.Status.TooMuchText => ImportProblem(422, "Filen er for lang. Prøv med en fil, der kun har klassens eget skema."),
 			SchemaImportService.Status.NoLessons => ImportProblem(422, "Vi fandt ingen lektioner til klassen i filen. Tjek, at det er det rigtige skema."),
 			SchemaImportService.Status.BudgetUsed => ImportProblem(429, "Skolen har brugt den AI, der er med i abonnementet denne måned. I kan importere igen fra den 1. i næste måned, eller tilføje lektionerne selv."),

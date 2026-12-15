@@ -19,7 +19,7 @@ public sealed class RedactedText
 	public static Func<string, RedactedText> Redactor(IReadOnlyDictionary<string, string> replacementByName)
 	{
 		var replaceNames = PiiRedactor.NameReplacer(replacementByName);
-		return text => new(replaceNames(PiiRedactor.MaskPatterns(text)));
+		return text => new(replaceNames(PiiRedactor.MaskPatterns(PiiRedactor.Normalize(text))));
 	}
 
 	/// <summary>The separator isn't redacted, so it must be a constant; the build warns (CA1857) if it isn't.</summary>

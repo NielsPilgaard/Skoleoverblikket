@@ -41,7 +41,7 @@ public sealed class LlmClient(
 {
 	private const int Attempts = 2;
 
-	/// <summary>For all attempts and their retries together: nginx waits 60 seconds for the API.</summary>
+	/// <summary>For all attempts and their retries together: nginx waits 90 seconds for the API, and reading a scanned schedule comes first.</summary>
 	private static readonly TimeSpan Deadline = TimeSpan.FromSeconds(50);
 
 	private readonly LlmOptions _options = options.Value;

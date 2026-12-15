@@ -6,7 +6,7 @@ description: >-
   API extracts the text, redacts names, has the EU language model read it, and
   matches the answer to the school's fag, lærere, lokaler and lesson times. The
   lessons show as suggestions the admin adds. Also built the shared LlmClient.
-status: 'Built, waiting for the production key and a test on real schedules'
+status: 'Built, with OCR. Waiting for the production key and more real schedules'
 ---
 
 # Task 25: Schema Import via AI
@@ -19,7 +19,7 @@ status: 'Built, waiting for the production key and a test on real schedules'
 
 1. Set `Llm_ApiKey` in Dokploy **before merging**: the landing page card and the setup wizard mention the import as soon as this deploys, but the button is hidden without a key. Use a new Scaleway key limited to Generative APIs, not the local test key.
 2. Set the `migration-reviewed` label (`Add_LlmUsage`: one new table).
-3. Try 3–5 real schedule exports. The eval used made-up files.
+3. Try 2–4 more real schedules from other systems. The first one works.
 4. Check the model's price on [Scaleway's price list](https://www.scaleway.com/en/pricing/model-as-a-service/). €0.60 / €1.80 per million tokens came from search results, because the page blocks automated reads.
 
 **Model eval** (5 synthetic files: list CSV, merged Excel grid, Excel with a sheet per class, PDF grid, whole-school PDF with initials; 29 lessons each; correct = day, time, fag, lærer and lokale):
@@ -35,6 +35,36 @@ status: 'Built, waiting for the production key and a test on real schedules'
 | `mistral-small-3.2-24b` | 417/435 | Leaves out lessons |
 
 The other models ran with reasoning on. Only the chosen model was rerun after a fix to how text under a PDF grid is read (3 lessons per run in the whole-school PDF). GLM 5.3 Flash isn't offered by Scaleway.
+
+### Test with a real schedule and problem files (2026-12-14)
+
+One real schedule (ForældreIntra, saved with "Microsoft Print to PDF"), about 35 made-up files with one problem each, and the 5 files from the eval above. All went through the real endpoint and the chosen model.
+
+| Files | Before | After |
+|---|---|---|
+| The real schedule | Refused, no text | **30/30 lessons** |
+| The same page as a PDF with text | 18/30 | **30/30** |
+| Scans: skewed up to 3°, sideways, upside down, 100 dpi, noisy, black lines, dark header, two weeks | Refused | **All lessons** |
+| The 5 eval files | 145/145 | 145/145, and 58/58 for the two PDFs as scans |
+
+**OCR** (`ScheduleOcr`): Microsoft Print to PDF draws the letters as shapes and pictures, so the PDF has no text. When a PDF's text doesn't name at least three weekdays, the API runs pdftoppm and Tesseract (Danish) on it. Both are installed in the API image. The picture never leaves the server, and the words go through the same grid reader and redaction as a PDF with text. Limits: 3 pages, one file at a time, 30 seconds. About 5 seconds per page with the model. A scan where no weekdays can be read is refused, because the days would be guesses.
+
+**Other fixes from the test:**
+
+- Notes like "KH er vikar for AM" gave the lesson to the substitute. The prompt now says to ignore them.
+- Text above a time that is centered in its row ended up in the lesson before. Rows are now split by the drawn table lines, or else by the widest gap.
+- UTF-16 CSV and PDF text on its side let registered names past the redaction. So did names with "ﬁ" as one sign, a separate ring over the å or an invisible hyphen.
+- Hidden Excel sheets, rows and columns were read.
+- Lessons in PDFs lost their weekday when the header was "M T O T F", had a misread day, or the schedule ran over two pages.
+- A lesson that is the same in several weeks was suggested once per week.
+
+**Known limits:**
+
+- A name that Tesseract misreads isn't recognized, so it reaches the model like any name that isn't registered.
+- A schedule for another klasse is usually refused, but in about one in four runs the model returned its lessons anyway.
+- A PDF with the weekdays as rows loses its columns where cells are empty, and lessons get wrong times.
+- A file with only start times fills one lesson, not two, for a double lesson.
+- Pictures (.png, .jpg) and pictures inside Excel aren't read.
 
 **Choices made that differ from the spec below:**
 
@@ -64,7 +94,7 @@ Schools switching to Skoleoverblikket have existing schedules in other tools —
 | Excel (.xlsx / .xls) | **ClosedXML** (already in csproj) | Read cells as text table → LLM |
 | PDF | **PdfPig** (add to csproj, Apache 2.0) | Extract text per page → LLM |
 
-Images NOT supported in v1. `deepseek-v4.1-flash` on Scaleway does take images, so photos or scanned PDFs are possible later if schools ask.
+Scanned PDFs are read with Tesseract in the API. Image files are not supported. The model takes images, but a picture can't be redacted.
 
 ---
 
