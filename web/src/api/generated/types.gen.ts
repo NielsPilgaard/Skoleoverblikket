@@ -1251,11 +1251,14 @@ export type SchoolsControllerSchoolSettingsDto = {
     allowAiFeatures: boolean;
 };
 
+export type SchoolsControllerUpdateAiFeaturesRequest = {
+    allowed: boolean;
+};
+
 export type SchoolsControllerUpdateSchoolSettingsRequest = {
     name: string;
     contactEmail?: string | null;
     contactPhone?: string | null;
-    allowAiFeatures?: boolean | null;
 };
 
 export type SearchHitDto = {
@@ -4655,6 +4658,22 @@ export type PutApiV1SchoolsSettingsResponses = {
 };
 
 export type PutApiV1SchoolsSettingsResponse = PutApiV1SchoolsSettingsResponses[keyof PutApiV1SchoolsSettingsResponses];
+
+export type PutApiV1SchoolsSettingsAiData = {
+    body?: SchoolsControllerUpdateAiFeaturesRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/schools/settings/ai';
+};
+
+export type PutApiV1SchoolsSettingsAiResponses = {
+    /**
+     * OK
+     */
+    200: SchoolsControllerSchoolSettingsDto;
+};
+
+export type PutApiV1SchoolsSettingsAiResponse = PutApiV1SchoolsSettingsAiResponses[keyof PutApiV1SchoolsSettingsAiResponses];
 
 export type GetApiV1SchoolsOnboardingStatusData = {
     body?: never;

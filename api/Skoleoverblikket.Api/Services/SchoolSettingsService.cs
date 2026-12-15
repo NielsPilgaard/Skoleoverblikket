@@ -43,7 +43,20 @@ public sealed class SchoolSettingsService(
 		school.Name = req.Name;
 		school.ContactEmail = req.ContactEmail;
 		school.ContactPhone = req.ContactPhone;
-		school.AllowAiFeatures = req.AllowAiFeatures ?? school.AllowAiFeatures;
+
+		await db.SaveChangesAsync(cancellationToken);
+		return ToDto(school);
+	}
+
+	public async Task<SchoolSettingsDto?> SetAiFeaturesAsync(bool allowed, CancellationToken cancellationToken)
+	{
+		var school = await CurrentSchool().FirstOrDefaultAsync(cancellationToken);
+		if (school is null)
+		{
+			return null;
+		}
+
+		school.AllowAiFeatures = allowed;
 
 		await db.SaveChangesAsync(cancellationToken);
 		return ToDto(school);

@@ -27,9 +27,9 @@ public sealed class SchoolsController(SchoolSettingsService settings) : Controll
 		[StringLength(200, MinimumLength = 1)]
 		string Name,
 		[EmailAddress] string? ContactEmail,
-		[Phone] string? ContactPhone,
-		// Left out, the setting stays as it is.
-		bool? AllowAiFeatures = null);
+		[Phone] string? ContactPhone);
+
+	public record UpdateAiFeaturesRequest(bool Allowed);
 
 	[HttpGet("settings")]
 	public async Task<ActionResult<SchoolSettingsDto>> GetSettings(CancellationToken cancellationToken) =>
@@ -40,6 +40,13 @@ public sealed class SchoolsController(SchoolSettingsService settings) : Controll
 		[FromBody] UpdateSchoolSettingsRequest req,
 		CancellationToken cancellationToken) =>
 		await settings.UpdateAsync(req, cancellationToken) is { } school ? Ok(school) : NotFound();
+
+	// Its own endpoint, so turning AI on or off never writes the name or contact details back.
+	[HttpPut("settings/ai")]
+	public async Task<ActionResult<SchoolSettingsDto>> UpdateAiFeatures(
+		[FromBody] UpdateAiFeaturesRequest req,
+		CancellationToken cancellationToken) =>
+		await settings.SetAiFeaturesAsync(req.Allowed, cancellationToken) is { } school ? Ok(school) : NotFound();
 
 	internal static string OnboardingCacheKey(Guid tenantId) => $"onboarding:{tenantId}";
 

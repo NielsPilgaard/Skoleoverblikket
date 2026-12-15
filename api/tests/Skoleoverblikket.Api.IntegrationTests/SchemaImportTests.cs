@@ -764,7 +764,8 @@ public sealed class SchemaImportTests(ApiFactory factory)
 	{
 		Answer(Lesson("Mandag", "Dansk", null, null, lesson: "1"));
 		var settings = await _admin.GetFromJsonAsync<SchoolsController.SchoolSettingsDto>("/api/v1/schools/settings", Json);
-		await _admin.PutAsJsonAsync("/api/v1/schools/settings", new { name = settings!.Name, allowAiFeatures = false });
+		var off = await _admin.PutAsJsonAsync("/api/v1/schools/settings/ai", new { allowed = false });
+		await Assert.That((await off.Content.ReadFromJsonAsync<SchoolsController.SchoolSettingsDto>(Json))!.Name).IsEqualTo(settings!.Name);
 
 		var schema = await _admin.GetFromJsonAsync<SchemasController.SchemaDetailDto>(SchemaUrl, Json);
 		await Assert.That(schema!.CanImport).IsFalse();
@@ -773,10 +774,10 @@ public sealed class SchemaImportTests(ApiFactory factory)
 		await Assert.That((await response.Content.ReadFromJsonAsync<ProblemDetails>())!.Detail).Contains("Skoleindstillinger");
 		await Assert.That(factory.Llm.Prompts(_className)).IsEmpty();
 
-		// Saving the other settings without it doesn't turn it back on; turning it on does.
+		// Saving the other settings doesn't turn it back on; turning it on does.
 		await _admin.PutAsJsonAsync("/api/v1/schools/settings", new { name = settings.Name });
 		await Assert.That((await PostAsync(_admin, SchemaUrl, "skema.csv", "Mandag;Dansk"u8.ToArray())).StatusCode).IsEqualTo(HttpStatusCode.Forbidden);
-		await _admin.PutAsJsonAsync("/api/v1/schools/settings", new { name = settings.Name, allowAiFeatures = true });
+		await _admin.PutAsJsonAsync("/api/v1/schools/settings/ai", new { allowed = true });
 		await Assert.That((await PostAsync(_admin, SchemaUrl, "skema.csv", "Mandag;Dansk"u8.ToArray())).StatusCode).IsEqualTo(HttpStatusCode.OK);
 	}
 

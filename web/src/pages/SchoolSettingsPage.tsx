@@ -5,6 +5,7 @@ import {
   getApiV1SchoolsSettingsOptions,
   getApiV1SchoolsSettingsQueryKey,
   putApiV1SchoolsSettingsMutation,
+  putApiV1SchoolsSettingsAiMutation,
   postApiV1SchoolsLogoMutation,
   getApiV1TimeSlotTemplateOptions,
   getApiV1TimeSlotTemplateQueryKey,
@@ -205,7 +206,7 @@ export default function SchoolSettingsPage() {
         </div>
       </div>
 
-      {data && <AiCard settings={data} />}
+      {data && <AiCard allowAiFeatures={data.allowAiFeatures} />}
 
       {/* Skoledag */}
       <SkoledagCard />
@@ -213,21 +214,12 @@ export default function SchoolSettingsPage() {
   )
 }
 
-/** Saves on click, with the saved name and contact details, so unsaved edits above stay unsaved. */
-function AiCard({
-  settings,
-}: {
-  settings: {
-    name: string
-    contactEmail?: string | null
-    contactPhone?: string | null
-    allowAiFeatures: boolean
-  }
-}) {
+/** Saves on click. Only the AI setting is sent, so unsaved edits above stay unsaved. */
+function AiCard({ allowAiFeatures }: { allowAiFeatures: boolean }) {
   const qc = useQueryClient()
   const [error, setError] = useState<string | null>(null)
   const mutation = useMutation({
-    ...putApiV1SchoolsSettingsMutation(),
+    ...putApiV1SchoolsSettingsAiMutation(),
     onSuccess: () => {
       setError(null)
       qc.invalidateQueries({ queryKey: getApiV1SchoolsSettingsQueryKey() })
@@ -245,25 +237,17 @@ function AiCard({
           <input
             type="checkbox"
             data-testid="allow-ai-features"
-            checked={settings.allowAiFeatures}
+            checked={allowAiFeatures}
             disabled={mutation.isPending}
-            onChange={(e) =>
-              mutation.mutate({
-                body: {
-                  name: settings.name,
-                  contactEmail: settings.contactEmail ?? null,
-                  contactPhone: settings.contactPhone ?? null,
-                  allowAiFeatures: e.target.checked,
-                },
-              })
-            }
+            onChange={(e) => mutation.mutate({ body: { allowed: e.target.checked } })}
             className="mt-0.5 h-4 w-4 rounded-sm border-gray-300 text-brand-600 focus:ring-brand-500"
           />
           <span>
             <span className="block text-sm font-medium text-gray-700">Tillad AI-funktioner</span>
             <span className="block text-sm text-gray-500">
-              For eksempel skemaimport. Tekst sendes til en AI-model hos Scaleway i Frankrig (EU),
-              efter at navne, telefonnumre og e-mails er fjernet. Slået fra sendes intet.
+              For eksempel skemaimport. Tekst sendes til en AI-model hos Scaleway i Frankrig (EU).
+              Først fjerner vi telefonnumre, e-mails og navne på de medarbejdere og elever, der er
+              oprettet her. Slået fra sendes intet.
             </span>
           </span>
         </label>

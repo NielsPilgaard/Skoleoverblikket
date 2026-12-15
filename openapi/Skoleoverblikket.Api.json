@@ -7340,6 +7340,59 @@
         ]
       }
     },
+    "/api/v1/schools/settings/ai": {
+      "put": {
+        "tags": [
+          "Schools"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SchoolsController_UpdateAiFeaturesRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SchoolsController_UpdateAiFeaturesRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/SchoolsController_UpdateAiFeaturesRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchoolsController_SchoolSettingsDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchoolsController_SchoolSettingsDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SchoolsController_SchoolSettingsDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": [ ]
+          }
+        ]
+      }
+    },
     "/api/v1/schools/onboarding-status": {
       "get": {
         "tags": [
@@ -16194,6 +16247,18 @@
         },
         "additionalProperties": false
       },
+      "SchoolsController_UpdateAiFeaturesRequest": {
+        "required": [
+          "allowed"
+        ],
+        "type": "object",
+        "properties": {
+          "allowed": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
       "SchoolsController_UpdateSchoolSettingsRequest": {
         "required": [
           "name"
@@ -16209,10 +16274,6 @@
           },
           "contactPhone": {
             "type": "string",
-            "nullable": true
-          },
-          "allowAiFeatures": {
-            "type": "boolean",
             "nullable": true
           }
         },
