@@ -3,7 +3,7 @@
 Built features beyond the core schema planner, with the controllers and services that own them. The product is the full admin backbone for a small school, not just a schema grid.
 
 - SFO week plan (`SfoWeekPlanController`, `SfoController`) — weekly SFO schedule with print view
-- Ugeplan / weekplan (`WeekPlanController`, `WeekPlanService`) — per-class weekly plan with file attachments per slot, shown to parents. "Foreslå indhold" (`WeekPlanSuggestionService`) drafts one lesson's Beskrivelse and Lektier with the EU language model from the klasse's latest lessons in the fag, names removed; 30 a day per person
+- Ugeplan / weekplan (`WeekPlanController`, `WeekPlanService`) — per-class weekly plan with file attachments per slot, shown to parents
 - Vikar overview (`SubstituteController`, `SubstituteService`) — free/busy staff lookup per time slot and one-click substitute assignment when a teacher or aide is out
 - Staff absence + vikardækning (`StaffAbsenceController`, `StaffAbsenceService`, `SubstituteService`) — staff report themselves absent (or the office does it for them); admin sees each affected lektion with ranked free candidates and assigns a vikar per lektion, or one vikar to every uncovered lektion they are free for (stored on `WeekPlanSlot`, shown in ugeplan and on the staff dashboard)
 - Staff and admin access (`StaffController`, `StaffService`, `StaffInvitationsController`, `StaffInvitationService`) — staff members, invitations and the admin flag (`Staff.IsAdmin`)

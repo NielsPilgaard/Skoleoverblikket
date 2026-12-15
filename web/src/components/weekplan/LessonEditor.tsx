@@ -4,7 +4,6 @@ import {
   deleteApiV1ClassesByClassIdWeekPlanSlotsBySlotIdFilesByFileIdMutation,
   getApiV1ClassesByClassIdWeekPlanQueryKey,
   postApiV1ClassesByClassIdWeekPlanSlotsBySlotIdFilesMutation,
-  postApiV1ClassesByClassIdWeekPlanSuggestionsMutation,
   putApiV1ClassesByClassIdWeekPlanSlotsMutation,
 } from '../../api/generated/@tanstack/react-query.gen'
 import { FilePicker } from '../files/FilePicker'
@@ -16,7 +15,6 @@ import {
   ChevronRightIcon,
   CloseIcon,
   PaperclipIcon,
-  SparkleIcon,
   SpinnerIcon,
   SwapIcon,
   UndoIcon,
@@ -26,7 +24,6 @@ import { Select } from '../ui/select'
 import { WEEKDAY_KEYS, WEEKDAY_LABELS } from '../../lib/weekdays'
 import { capitalizeFirst } from '../../lib/absence'
 import { formatDayDate } from '../../utils/isoWeek'
-import { problemDetail } from '../../lib/problem'
 
 const AUTOSAVE_DELAY_MS = 800
 const EMPTY_ID = '00000000-0000-0000-0000-000000000000'
@@ -59,8 +56,6 @@ interface LessonEditorProps {
   schemaId: string | null
   weekStartDate: string
   courses: { id: string; name: string }[]
-  /** The school allows AI and it is set up: show "Foreslå indhold". */
-  canSuggest: boolean
   onGoToLesson: (schemaSlotId: string) => void
   onOpenSubstitute: () => void
   onClose: () => void
@@ -132,7 +127,6 @@ export function LessonEditor({
   schemaId,
   weekStartDate,
   courses,
-  canSuggest,
   onGoToLesson,
   onOpenSubstitute,
   onClose,
@@ -340,50 +334,6 @@ export function LessonEditor({
     }
   }
 
-  // "Nyt forslag" sends what the fields held before the first suggestion, plus that suggestion.
-  const [suggested, setSuggested] = useState<{
-    before: { description: string; lektier: string }
-    shown: { description: string; lektier: string }
-    limitedHistory: boolean
-  } | null>(null)
-  const suggestMutation = useMutation(postApiV1ClassesByClassIdWeekPlanSuggestionsMutation())
-
-  function suggest() {
-    const now = { description: latest.current.description, lektier: latest.current.lektier }
-    const before = suggested?.before ?? now
-    // Replacing a suggestion untouched needs no question; replacing the teacher's own text does.
-    const ownText = suggested
-      ? now.description !== suggested.shown.description || now.lektier !== suggested.shown.lektier
-      : now.description.trim() !== '' && now.lektier.trim() !== ''
-    if (ownText && !window.confirm('Erstat det du har skrevet?')) return
-    suggestMutation.mutate(
-      {
-        path: { classId },
-        body: {
-          isoYear,
-          isoWeek,
-          schemaSlotId: slot.schemaSlotId,
-          currentDescription: before.description || null,
-          currentLektier: before.lektier || null,
-          previousSuggestion: suggested?.shown,
-        },
-      },
-      {
-        onSuccess: (result) => {
-          const patch: Partial<Values> = {}
-          if (result.description != null) patch.description = result.description
-          if (result.lektier != null) patch.lektier = result.lektier
-          change(patch)
-          setSuggested({
-            before,
-            shown: { ...now, ...patch },
-            limitedHistory: result.limitedHistory,
-          })
-        },
-      }
-    )
-  }
-
   async function handleOpenSubstitute() {
     if ((await saveNow({ force: true })) && (await saveAll())) onOpenSubstitute()
   }
@@ -538,7 +488,6 @@ export function LessonEditor({
               id="lesson-description"
               autoFocus
               rows={3}
-              disabled={suggestMutation.isPending}
               value={values.description}
               onChange={(description) => change({ description })}
               onBlur={() => void saveNow()}
@@ -554,7 +503,6 @@ export function LessonEditor({
             <MarkdownTextarea
               id="lesson-lektier"
               rows={2}
-              disabled={suggestMutation.isPending}
               value={values.lektier}
               onChange={(lektier) => change({ lektier })}
               onBlur={() => void saveNow()}
@@ -564,42 +512,6 @@ export function LessonEditor({
               className="w-full px-3 py-2 rounded-lg border border-gray-300 text-base placeholder:text-gray-500 focus:outline-hidden focus:ring-2 focus:ring-brand-500"
             />
           </div>
-          {canSuggest && (
-            <div className="space-y-1">
-              <button
-                type="button"
-                onClick={suggest}
-                disabled={suggestMutation.isPending}
-                data-testid="weekplan-suggest"
-                className="h-11 px-4 rounded-lg border border-brand-300 bg-brand-50 text-brand-800 font-semibold hover:bg-brand-100 disabled:opacity-60 disabled:cursor-wait inline-flex items-center gap-2"
-              >
-                {suggestMutation.isPending ? <SpinnerIcon /> : <SparkleIcon />}
-                {suggestMutation.isPending
-                  ? 'Laver forslag …'
-                  : suggested
-                    ? 'Nyt forslag'
-                    : 'Foreslå indhold'}
-              </button>
-              {suggestMutation.isError && (
-                <p
-                  role="alert"
-                  data-testid="weekplan-suggest-error"
-                  className="text-sm text-red-700"
-                >
-                  {problemDetail(suggestMutation.error) ?? 'Kunne ikke lave et forslag, prøv igen.'}
-                </p>
-              )}
-              {suggested?.limitedHistory && !suggestMutation.isError && (
-                <p className="text-sm text-gray-700" data-testid="weekplan-suggest-limited">
-                  Få tidligere lektioner at bygge på — forslaget er generelt.
-                </p>
-              )}
-              <p className="text-xs text-gray-600">
-                Forslaget laves af AI ud fra klassens seneste ugeplaner. Læs det igennem: det gemmes
-                som din egen tekst.
-              </p>
-            </div>
-          )}
           {changedSinceOpened && (
             <button
               type="button"

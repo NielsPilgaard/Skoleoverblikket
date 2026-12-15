@@ -43,8 +43,6 @@ public sealed class LlmClient(
 {
 	private const int Attempts = 2;
 
-	private static readonly TimeZoneInfo DanishTimeZone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Copenhagen");
-
 	/// <summary>For all attempts and their retries together: nginx waits 90 seconds for the API, and reading a scanned schedule comes first.</summary>
 	private static readonly TimeSpan Deadline = TimeSpan.FromSeconds(50);
 
@@ -57,17 +55,8 @@ public sealed class LlmClient(
 		IsConfigured && await SchoolAllowsAiAsync(cancellationToken);
 
 	/// <summary>One question, one typed answer. Asks again once if the answer isn't valid JSON.</summary>
-	public Task<LlmResult<T>> CompleteAsync<T>(
-		string feature, string instructions, RedactedText input, CancellationToken cancellationToken)
-		where T : class =>
-		CompleteAsync<T>(feature, instructions, input, userId: null, temperature: 0, cancellationToken);
-
-	/// <summary>
-	/// As above, recording who asked, for a limit per person (<see cref="CallsTodayAsync"/>). A higher
-	/// <paramref name="temperature"/> gives a different answer to the same question.
-	/// </summary>
 	public async Task<LlmResult<T>> CompleteAsync<T>(
-		string feature, string instructions, RedactedText input, string? userId, float temperature, CancellationToken cancellationToken)
+		string feature, string instructions, RedactedText input, CancellationToken cancellationToken)
 		where T : class
 	{
 		if (!IsConfigured)
@@ -87,7 +76,7 @@ public sealed class LlmClient(
 		var chatOptions = new ChatOptions
 		{
 			ModelId = model,
-			Temperature = temperature,
+			Temperature = 0,
 			MaxOutputTokens = 16_000,
 			// Copying text into JSON needs no thinking. In the task 25 eval it was as accurate without, 3 times faster and under half the price.
 			Reasoning = new ReasoningOptions { Effort = ReasoningEffort.None },
@@ -118,7 +107,7 @@ public sealed class LlmClient(
 				return new(LlmStatus.Failed);
 			}
 
-			await RecordUsageAsync(feature, model, userId, response.Usage);
+			await RecordUsageAsync(feature, model, response.Usage);
 
 			if (TryGetResult(response, out var value))
 			{
@@ -130,15 +119,6 @@ public sealed class LlmClient(
 		}
 
 		return new(LlmStatus.Failed);
-	}
-
-	/// <summary>How many calls this person has made to the feature since midnight, Danish time. A retry counts too.</summary>
-	public Task<int> CallsTodayAsync(string feature, string userId, CancellationToken cancellationToken)
-	{
-		var danishToday = SchoolDayCalendar.DanishDate(time.GetUtcNow());
-		var midnight = TimeZoneInfo.ConvertTimeToUtc(danishToday.ToDateTime(TimeOnly.MinValue), DanishTimeZone);
-		var since = new DateTimeOffset(midnight, TimeSpan.Zero);
-		return db.LlmUsages.CountAsync(u => u.UserId == userId && u.Feature == feature && u.CreatedAt >= since, cancellationToken);
 	}
 
 	/// <summary>Deletes usage rows older than <see cref="LlmUsage.Retention"/> for every school.</summary>
@@ -161,7 +141,7 @@ public sealed class LlmClient(
 	}
 
 	// No cancellation: the call is paid for even when the user has left the page.
-	private async Task RecordUsageAsync(string feature, string model, string? userId, UsageDetails? usage)
+	private async Task RecordUsageAsync(string feature, string model, UsageDetails? usage)
 	{
 		var input = usage?.InputTokenCount ?? 0;
 		var output = usage?.OutputTokenCount ?? 0;
@@ -169,7 +149,6 @@ public sealed class LlmClient(
 		{
 			Id = Guid.NewGuid(),
 			TenantId = tenant.TenantId,
-			UserId = userId,
 			Feature = feature,
 			Model = model,
 			InputTokens = input,

@@ -16,10 +16,6 @@ public sealed class LlmUsage : ITenantScoped
 	public Guid Id { get; set; }
 	public Guid TenantId { get; set; }
 
-	/// <summary>Keycloak subject of who asked, for features with a limit per person per day. Null when there is none.</summary>
-	[StringLength(100)]
-	public string? UserId { get; set; }
-
 	/// <summary>Which feature made the call, e.g. "SchemaImport". Same key as in <c>Llm:Models</c>.</summary>
 	[StringLength(50)]
 	public required string Feature { get; set; }

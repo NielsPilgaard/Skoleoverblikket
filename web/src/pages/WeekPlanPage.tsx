@@ -76,7 +76,6 @@ interface WeekPlanDto {
   notes: string | null
   notesUpdatedBy: string | null
   notesUpdatedAt: string | null
-  canSuggest?: boolean
 }
 
 interface CourseDto {
@@ -630,7 +629,6 @@ export default function WeekPlanPage() {
           schemaId={schemaId}
           weekStartDate={weekPlanData.weekStartDate}
           courses={courses}
-          canSuggest={weekPlanData.canSuggest ?? false}
           onGoToLesson={setEditingSchemaSlotId}
           onOpenSubstitute={() => setSubstituteSchemaSlotId(editingSlot.schemaSlotId)}
           onClose={() => setEditingSchemaSlotId(null)}

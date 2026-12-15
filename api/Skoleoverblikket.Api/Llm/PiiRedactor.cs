@@ -28,11 +28,10 @@ public static partial class PiiRedactor
 
 	/// <summary>
 	/// Returns a function that replaces each name with its replacement, ignoring case. A single word must start
-	/// with a capital letter, so a pupil called Maj doesn't remove the month "maj", unless <paramref name="anyCase"/>
-	/// is set for text people type by hand, where "lukas" is as likely as "Lukas". Longer names win over names
+	/// with a capital letter, so a pupil called Maj doesn't remove the month "maj". Longer names win over names
 	/// inside them. A name broken over two lines is replaced too, and the line break is kept.
 	/// </summary>
-	public static Func<string, string> NameReplacer(IReadOnlyDictionary<string, string> replacementByName, bool anyCase = false)
+	public static Func<string, string> NameReplacer(IReadOnlyDictionary<string, string> replacementByName)
 	{
 		// A name of only invisible signs is empty once normalized, and would match between any two words.
 		var lookup = replacementByName
@@ -54,7 +53,7 @@ public static partial class PiiRedactor
 		return text => names.Replace(text, m =>
 		{
 			var words = SplitWords(m.Value);
-			return (anyCase || words.Length > 1 || char.IsUpper(m.Value[0])) && lookup.TryGetValue(string.Join(' ', words), out var replacement)
+			return (words.Length > 1 || char.IsUpper(m.Value[0])) && lookup.TryGetValue(string.Join(' ', words), out var replacement)
 				? replacement + new string('\n', m.Value.Count(c => c == '\n'))
 				: m.Value;
 		});

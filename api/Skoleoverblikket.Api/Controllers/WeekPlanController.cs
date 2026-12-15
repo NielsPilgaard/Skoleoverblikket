@@ -57,8 +57,7 @@ public sealed class WeekPlanController(AppDbContext db, ITenantContext tenant, I
 		IReadOnlyList<WeekPlanSlotDto> Slots,
 		string? Notes,
 		string? NotesUpdatedBy,
-		DateTimeOffset? NotesUpdatedAt,
-		bool CanSuggest = false);
+		DateTimeOffset? NotesUpdatedAt);
 
 	public record UpsertWeekPlanSlotRequest(
 		Guid SchemaSlotId,
@@ -77,7 +76,6 @@ public sealed class WeekPlanController(AppDbContext db, ITenantContext tenant, I
 		[FromQuery] int? isoYear,
 		[FromQuery] int? isoWeek,
 		[FromQuery] Guid? schemaId,
-		[FromServices] WeekPlanSuggestionService suggestions,
 		CancellationToken cancellationToken)
 	{
 		if (isoYear is null || isoWeek is null)
@@ -225,8 +223,7 @@ public sealed class WeekPlanController(AppDbContext db, ITenantContext tenant, I
 			Slots: slotDtos,
 			Notes: weekPlan?.Notes,
 			NotesUpdatedBy: weekPlan?.NotesUpdatedBy,
-			NotesUpdatedAt: weekPlan?.NotesUpdatedAt,
-			CanSuggest: User.IsInRole(Roles.Staff) && await suggestions.IsAvailableAsync(cancellationToken)));
+			NotesUpdatedAt: weekPlan?.NotesUpdatedAt));
 	}
 
 	[HttpPut("slots")]
@@ -403,45 +400,6 @@ public sealed class WeekPlanController(AppDbContext db, ITenantContext tenant, I
 			_ => CreatedAtAction(nameof(AddFile), new { classId, slotId }, result.File),
 		};
 	}
-
-	/// <summary>"Foreslå indhold": drafts one lesson's Beskrivelse and Lektier with AI. Saves nothing on the lesson.</summary>
-	[HttpPost("suggestions")]
-	[Authorize(Roles = Roles.Staff)]
-	public async Task<ActionResult<WeekPlanSuggestionService.SuggestionResponse>> Suggest(
-		Guid classId,
-		[FromBody] WeekPlanSuggestionService.SuggestRequest req,
-		[FromServices] WeekPlanSuggestionService suggestions,
-		CancellationToken cancellationToken)
-	{
-		if (!IsoWeekValidation.IsValid(req.IsoYear, req.IsoWeek))
-		{
-			return Problem("Ugyldigt årstal eller ugenummer", statusCode: 400);
-		}
-
-		// The subject counts the calls toward the daily limit per person.
-		var authResult = await authz.AuthorizeAsync(User, (classId, req.SchemaSlotId), Policies.EditWeekPlan);
-		if (!authResult.Succeeded || User.GetKeycloakSubject() is not { } subject)
-		{
-			return Forbid();
-		}
-
-		var (status, suggestion) = await suggestions.SuggestAsync(classId, req, subject, cancellationToken);
-		return status switch
-		{
-			WeekPlanSuggestionService.Status.Ok => Ok(suggestion),
-			WeekPlanSuggestionService.Status.NotFound => NotFound(),
-			WeekPlanSuggestionService.Status.DailyLimit => SuggestProblem(429, "Du har brugt dagens AI-forslag. Prøv igen i morgen."),
-			WeekPlanSuggestionService.Status.BudgetExceeded => SuggestProblem(429, "Skolen har brugt den AI, der er med i abonnementet denne måned. Forslag virker igen fra den 1. i næste måned."),
-			// A teacher can't open Abonnement, so no link: the office can.
-			WeekPlanSuggestionService.Status.FreeBudgetExceeded => SuggestProblem(402, "Skolen har brugt den AI, der er gratis hver måned. Kontakt kontoret, hvis I vil bruge mere."),
-			WeekPlanSuggestionService.Status.Disabled => SuggestProblem(403, "AI-funktioner er slået fra for skolen. En administrator kan slå dem til under Skoleindstillinger."),
-			WeekPlanSuggestionService.Status.NotConfigured => SuggestProblem(503, "Forslag virker ikke lige nu. Prøv igen senere."),
-			_ => SuggestProblem(503, "Kunne ikke lave et forslag, prøv igen."),
-		};
-	}
-
-	private ObjectResult SuggestProblem(int statusCode, string detail) =>
-		Problem(title: "Intet forslag", detail: detail, statusCode: statusCode);
 
 	private static bool IsFullWeekCovered(IEnumerable<CalendarEntry> holidays, DateOnly weekStart, DateOnly weekEnd)
 	{

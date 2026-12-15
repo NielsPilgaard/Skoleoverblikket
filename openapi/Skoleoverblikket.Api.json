@@ -11450,70 +11450,6 @@
         ]
       }
     },
-    "/api/v1/classes/{classId}/week-plan/suggestions": {
-      "post": {
-        "tags": [
-          "WeekPlan"
-        ],
-        "parameters": [
-          {
-            "name": "classId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/WeekPlanSuggestionService_SuggestRequest"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/WeekPlanSuggestionService_SuggestRequest"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/WeekPlanSuggestionService_SuggestRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/WeekPlanSuggestionService_SuggestionResponse"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WeekPlanSuggestionService_SuggestionResponse"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WeekPlanSuggestionService_SuggestionResponse"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "Bearer": [ ]
-          }
-        ]
-      }
-    },
     "/api/v1/classes/{classId}/week-plan/slots/{slotId}/files/{fileId}": {
       "delete": {
         "tags": [
@@ -18449,7 +18385,6 @@
       },
       "WeekPlanController_WeekPlanDto": {
         "required": [
-          "canSuggest",
           "classId",
           "id",
           "isHolidayWeek",
@@ -18521,9 +18456,6 @@
             "type": "string",
             "format": "date-time",
             "nullable": true
-          },
-          "canSuggest": {
-            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -18700,74 +18632,6 @@
           },
           "url": {
             "type": "string"
-          }
-        },
-        "additionalProperties": false
-      },
-      "WeekPlanSuggestionService_PreviousSuggestion": {
-        "type": "object",
-        "properties": {
-          "description": {
-            "type": "string",
-            "nullable": true
-          },
-          "lektier": {
-            "type": "string",
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "WeekPlanSuggestionService_SuggestRequest": {
-        "required": [
-          "isoWeek",
-          "isoYear",
-          "schemaSlotId"
-        ],
-        "type": "object",
-        "properties": {
-          "isoYear": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "isoWeek": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "schemaSlotId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "currentDescription": {
-            "type": "string",
-            "nullable": true
-          },
-          "currentLektier": {
-            "type": "string",
-            "nullable": true
-          },
-          "previousSuggestion": {
-            "$ref": "#/components/schemas/WeekPlanSuggestionService_PreviousSuggestion"
-          }
-        },
-        "additionalProperties": false
-      },
-      "WeekPlanSuggestionService_SuggestionResponse": {
-        "required": [
-          "limitedHistory"
-        ],
-        "type": "object",
-        "properties": {
-          "description": {
-            "type": "string",
-            "nullable": true
-          },
-          "lektier": {
-            "type": "string",
-            "nullable": true
-          },
-          "limitedHistory": {
-            "type": "boolean"
           }
         },
         "additionalProperties": false
