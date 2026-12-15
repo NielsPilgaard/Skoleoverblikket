@@ -8,7 +8,7 @@ description: >-
   (Scaleway) and fills Beskrivelse and Lektier as an editable draft. Button
   only, no chat. Included in Basis, school-level switch default on, 30 calls per
   user per day, the school's monthly AI budget. Suggestion text is never stored.
-status: 'Ready'
+status: 'Built 2026-12-15 (branch feat/66-ai-weekplan-suggestions). Waiting for the migration label and the production key'
 ---
 
 # AI suggestions for lesson content and lektier in the ugeplan
@@ -16,6 +16,40 @@ status: 'Ready'
 ## TL;DR
 
 In the ugeplan edit modal, a teacher clicks **Foreslå indhold**. The API collects this class's most recent lessons in the same course (up to ~12 lessons with content, max 6 weeks back), the week notes for those weeks and the target week, replaces student and staff names with placeholders, and asks the EU LLM ([ai-data-boundary](../docs/adr/ai-data-boundary.md)) for the natural next lesson. The answer fills Beskrivelse and/or Lektier as an unsaved draft; the teacher edits and presses Gem as usual. **Nyt forslag** regenerates. No chat, no free-text prompt. Included in Basis, admin can turn it off per school, 30 calls per user per day, shared monthly LLM budget. Only usage counts are stored, never the prompt or the suggestion.
+
+## Built so far / Next
+
+Built 2026-12-15 on `feat/66-ai-weekplan-suggestions`:
+
+- `WeekPlanSuggestionService` and `POST /api/v1/classes/{classId}/week-plan/suggestions`, authorized with `EditWeekPlan`. `WeekPlanDto.CanSuggest` shows the button to staff when the model is set up and the school allows AI.
+- `LlmUsage.UserId` (Keycloak subject) and migration `Add_LlmUsage_UserId`. `LlmClient.CompleteAsync` takes a user id and a temperature, and `CallsTodayAsync` counts a person's calls since Danish midnight.
+- **Foreslå indhold** / **Nyt forslag** in `LessonEditor`, with the disclosure line, the cold-start hint and the error text.
+- `WeekPlanSuggestionTests` (16 tests) and one e2e test in `weekplan-lesson-editor.spec.ts` with the endpoint stubbed, like skemaimport's.
+- Eval (D12), below. `Llm:Models:WeekPlanSuggestion` is `deepseek-v4.1-flash-1017`.
+
+Choices made while building:
+
+- **Feature key** is `WeekPlanSuggestion`, not `weekplan-suggest`: `LlmUsage.Feature` is the same key as `Llm:Models`, and skemaimport uses `SchemaImport`.
+- **Names in lowercase are removed too** (D4). The shared `PiiRedactor` only removes a single-word name that starts with a capital letter, so skemaimport keeps "maj". Ugeplan text is typed by hand, so this feature passes `anyCase: true`: "lukas" goes, and so does the month "maj" when a pupil is called Maj, as D4 accepts. The test list's "'maj' lowercase survives" holds only when no pupil has that name.
+- **Staff first names** (3+ letters) become `[lærer]` too, not only full names: ugeplaner say "Mette".
+- **Autosave**: the editor has no Gem button. A suggestion goes into the fields and saves like typed text, and "Fortryd mine ændringer" brings back what was there. So the D11 line reads "Læs det igennem: det gemmes som din egen tekst." instead of "før du gemmer".
+- **Nyt forslag** sends what the fields held before the first suggestion, plus the last suggestion, at temperature 0.9 (first suggestion 0.3). It asks "Erstat det du har skrevet?" only if the teacher changed the suggestion since.
+- **Both fields filled**: the confirmed replace sends neither field's text, as both get replaced.
+- Each history field and week note is cut at 1,500 characters to keep the prompt small. A retry after invalid JSON counts toward the 30 a day.
+- The sub-processor list (`dataProcessing.ts`) already names "forslag i ugeplanen", so no notice is needed.
+- Status codes: day limit and paid budget 429, free budget 402 (asks the teacher to contact the office), AI off 403, not configured or failed 503.
+
+Next (Niels): set the `migration-reviewed` label, merge, and try it on a real class once `Llm_ApiKey` is in Dokploy.
+
+### Eval (D12), 2026-12-15
+
+Ten synthetic histories (dansk 2. and 8., matematik 5. and 9. with a påske gap, engelsk 4. and 7. with a given Beskrivelse, natur/teknologi 3., idræt 1. without lektier, cold start in historie 6. and in musik with no klassetrin), the service's prompt, JSON schema output, no reasoning. "GLM 5.3 Flash" isn't listed on Scaleway; `mistral-small-3.2` was added as a cheap extra.
+
+| Model | Valid JSON first try | Time | Tokens in/out | Verdict |
+|---|---|---|---|---|
+| `deepseek-v4.1-flash-1017` | 10/10 | ~1.2 s | ~480/143 | Picked. Same shape every time (goal + 3-4 bullets), sensible next step (sk → sk/st, brøker → forskellige nævnere, page numbers carry on), lektier left empty where the history had none. ~€0.0005 a call, ~€0.0012 with a full 12-lesson history. |
+| `glm-5.3` | 10/10 | ~1.3 s | ~480/118 | Good Danish and progression, but invents book pages on a cold start ("grundbogen s. 4-7") and drifts from the format. |
+| `mistral-small-3.2` | 10/10 | ~1.0 s | ~480/100 | Weaker Danish ("slutttet", "smide bolden"), vaguer goals. |
 
 ## Why
 
