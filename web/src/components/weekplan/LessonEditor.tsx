@@ -347,8 +347,17 @@ export function LessonEditor({
     limitedHistory: boolean
   } | null>(null)
   const suggestMutation = useMutation(postApiV1ClassesByClassIdWeekPlanSuggestionsMutation())
+  // From the click until the answer, saving first included: a second click must not ask again.
+  const [suggesting, setSuggesting] = useState(false)
+  const suggestingRef = useRef(false)
+
+  function setSuggestingBoth(value: boolean) {
+    suggestingRef.current = value
+    setSuggesting(value)
+  }
 
   async function suggest() {
+    if (suggestingRef.current) return
     const now = { description: latest.current.description, lektier: latest.current.lektier }
     const before = suggested?.before ?? now
     // Replacing a suggestion untouched needs no question; replacing the teacher's own text does.
@@ -356,9 +365,14 @@ export function LessonEditor({
       ? now.description !== suggested.shown.description || now.lektier !== suggested.shown.lektier
       : now.description.trim() !== '' && now.lektier.trim() !== ''
     if (ownText && !window.confirm('Erstat det du har skrevet?')) return
-    // The API reads the fag from the saved lesson, so a fag just swapped has to be saved first.
-    if (!(await saveAll())) return
+    setSuggestingBoth(true)
+    // Before saving: text typed during the save isn't in the request, so it must discard the answer.
     const asked = JSON.stringify(latest.current)
+    // The API reads the fag from the saved lesson, so a fag just swapped has to be saved first.
+    if (!(await saveAll())) {
+      setSuggestingBoth(false)
+      return
+    }
     suggestMutation.mutate(
       {
         path: { classId },
@@ -385,6 +399,7 @@ export function LessonEditor({
             limitedHistory: result.limitedHistory,
           })
         },
+        onSettled: () => setSuggestingBoth(false),
       }
     )
   }
@@ -574,16 +589,12 @@ export function LessonEditor({
               <button
                 type="button"
                 onClick={() => void suggest()}
-                disabled={suggestMutation.isPending}
+                disabled={suggesting}
                 data-testid="weekplan-suggest"
                 className="h-11 px-4 rounded-lg border border-brand-300 bg-brand-50 text-brand-800 font-semibold hover:bg-brand-100 disabled:opacity-60 disabled:cursor-wait inline-flex items-center gap-2"
               >
-                {suggestMutation.isPending ? <SpinnerIcon /> : <SparkleIcon />}
-                {suggestMutation.isPending
-                  ? 'Laver forslag …'
-                  : suggested
-                    ? 'Nyt forslag'
-                    : 'Foreslå indhold'}
+                {suggesting ? <SpinnerIcon /> : <SparkleIcon />}
+                {suggesting ? 'Laver forslag …' : suggested ? 'Nyt forslag' : 'Foreslå indhold'}
               </button>
               {suggestMutation.isError && (
                 <p
