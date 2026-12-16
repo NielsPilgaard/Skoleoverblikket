@@ -111,12 +111,41 @@ docker exec -it $(docker ps -qf label=com.docker.compose.service=keycloak) \
 
 Keycloak imports `infrastructure/keycloak/realms/Skoleoverblikket-realm.json` only when the realm doesn't exist yet. A change to realm settings in that file reaches a fresh database, not production.
 
-Login settings (password, OTP and WebAuthn policy, required actions, event listeners, our own authentication flows and their bindings) are synced by a script. Given the VPS, it opens the tunnel above for the run and closes it after. It only lists the differences until you add `-Apply`:
+Login settings (password, OTP and WebAuthn policy, required actions, event listeners, our own authentication flows and their bindings) are synced by a script. So are SMTP and the `skoleoverblikket-admin` client secret when their variables are set, and with `-Superadmin` your superadmin login. Given the VPS, it opens the tunnel above for the run and closes it after. It only lists the differences until you add `-Apply`:
 
 ```bash
 pwsh scripts/sync-keycloak-auth.ps1 ubuntu@<vps> -AdminUser <your master admin>
 pwsh scripts/sync-keycloak-auth.ps1 ubuntu@<vps> -AdminUser <your master admin> -Apply
 ```
+
+### A new server or an empty Keycloak database
+
+A restore that brings back the Keycloak database needs none of this. Without it, Keycloak imports the realm from its image: dev SMTP (Mailpit), a new random admin client secret that doesn't match Dokploy, so signup and invitations fail with 502, and no logins. Then, in this order:
+
+1. Your master realm admin, by hand: `kc.sh bootstrap-admin user` (above), log in through the tunnel, create your personal admin with OTP, delete the temporary one.
+2. Realm settings and your superadmin. Copy the values from Dokploy's environment and the password manager without typing them into the command line:
+
+   ```powershell
+   $env:Smtp_Username = Read-Host
+   $env:Smtp_Password = Read-Host -MaskInput
+   $env:Keycloak_AdminClientSecret = Read-Host -MaskInput
+   pwsh scripts/sync-keycloak-auth.ps1 debian@<vps> -AdminUser <your master admin> -Superadmin <your email>
+   pwsh scripts/sync-keycloak-auth.ps1 debian@<vps> -AdminUser <your master admin> -Superadmin <your email> -Apply
+   ```
+
+   A new superadmin gets a temporary password the script asks for, and sets a new password and an authenticator app on first login. Log in once at skoleoverblikket.dk before step 3. The script never changes an existing user's password. After rotating the SMTP password, add `-ResetSmtpPassword`: Keycloak doesn't show the stored one, so the script can't tell it changed.
+3. The smoke school, through the public API, with the GitHub `production` secrets' values:
+
+   ```powershell
+   $env:SMOKE_USER = Read-Host
+   $env:SMOKE_PASSWORD = Read-Host -MaskInput
+   pwsh scripts/seed-smoke-school.ps1 -Superadmin <your email>
+   pwsh scripts/seed-smoke-school.ps1 -Superadmin <your email> -Apply
+   ```
+
+   It signs up "Smoketest Friskole" with the smoke login, gives it free access, and adds two lokaler, two lærere without email, two klasser and one schema with lektioner. If the app database came back but Keycloak's didn't, the school exists while its login doesn't: delete the school in the backoffice first, or recreate the login by hand.
+
+Both scripts can run again at any time: a second run reports everything as `ok`. Rehearse on the local fake prod ([`prod-db.ps1 local-up`](#moving-prod-onto-it-scriptsprod-dbps1)): Keycloak on `http://localhost:18180` with master admin `admin` (`PRODTEST_KC_ADMIN_PASSWORD` in the env file it writes), the site on `http://localhost:18081`, and `Keycloak_AdminClientSecret` = `prodtest`.
 
 Anything else, apply by hand on the server, with the `admin` user (`KEYCLOAK_ADMIN_PASSWORD`). `kcadm.sh` asks for the password:
 

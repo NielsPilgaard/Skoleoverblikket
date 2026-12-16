@@ -15,8 +15,18 @@
       - our own authentication flows (the ones the file has that Keycloak doesn't ship): created when
         missing, rebuilt when they differ
       - which flow is bound as browser flow, direct grant flow and so on
+      - SMTP: Scaleway TEM, with the API's SMTP login ($env:Smtp_Username, $env:Smtp_Password)
+      - the skoleoverblikket-admin client's secret: the API's value ($env:Keycloak_AdminClientSecret)
+      - with -Superadmin: that login exists, has the superadmin role, and a new one must set a password
+        and an authenticator app on first login
 
-    Everything else (SMTP, clients, users, themes) is left alone.
+    SMTP and the client secret are skipped when their variables aren't set. Set them from the password
+    manager without typing the value into the command line: $env:Smtp_Password = Read-Host -MaskInput
+    Never prints a secret. Keycloak won't show the SMTP password, so a new one is only written when
+    another SMTP setting changes too, or with -ResetSmtpPassword.
+
+    Everything else (other clients, other users, themes) is left alone. Existing users keep their
+    password; only the superadmin role is checked.
 
     Without -Apply it only prints what it would change. Run it once without, read the list, then run
     it again with -Apply. A second run should report everything as ok.
@@ -45,6 +55,13 @@
 .PARAMETER RealmFile
     Default: the realm file in this repo.
 
+.PARAMETER Superadmin
+    Email of the person who runs the backoffice. Created if missing (the script asks for a name and a
+    temporary password), given the superadmin role if it lacks it.
+
+.PARAMETER ResetSmtpPassword
+    Write $env:Smtp_Password even when nothing else in SMTP differs, after rotating it.
+
 .PARAMETER Apply
     Make the changes. Without it, nothing is changed.
 #>
@@ -58,6 +75,14 @@ param(
     [string]$Otp,
     [string]$Realm = "Skoleoverblikket",
     [string]$RealmFile = (Join-Path $PSScriptRoot ".." "infrastructure" "keycloak" "realms" "Skoleoverblikket-realm.json"),
+    [string]$Superadmin,
+    # Asked for when a new superadmin is created. Only for tests against a scratch Keycloak, like -Password.
+    [string]$SuperadminName,
+    [string]$SuperadminTemporaryPassword,
+    # Same values as the API's Smtp settings (appsettings.json); the login comes from the environment.
+    [string]$SmtpHost = "smtp.tem.scaleway.com",
+    [int]$SmtpPort = 587,
+    [switch]$ResetSmtpPassword,
     [switch]$Apply
 )
 
@@ -182,8 +207,8 @@ function Test-SubFlow($e) { [bool]($e.PSObject.Properties['authenticationFlow'] 
 
 $pending = 0
 function Report([string]$State, [string]$What, [string]$Detail = "") {
-    if ($State -ne "ok") { $script:pending++ }
-    $color = @{ ok = "DarkGray"; change = "Yellow"; create = "Yellow"; rebuild = "Yellow"; register = "Yellow" }[$State]
+    if ($State -notin "ok", "skip") { $script:pending++ }
+    $color = @{ ok = "DarkGray"; skip = "DarkGray"; change = "Yellow"; create = "Yellow"; rebuild = "Yellow"; register = "Yellow" }[$State]
     $line = "  [{0,-8}] {1}" -f $State, $What
     if ($Detail) { $line += " - $Detail" }
     Write-Host $line -ForegroundColor $color
@@ -491,6 +516,106 @@ foreach ($key in $builtInBinding.Keys | Sort-Object) {
     $bind[$key] = $file[$key]
 }
 if ($Apply -and $bind.Count) { Invoke-Admin PUT "" $bind | Out-Null }
+
+# ── SMTP ────────────────────────────────────────────────────────────────────────
+# Login emails (password reset, two-factor changes) go through Scaleway TEM like the API's. The realm
+# file points at Mailpit for dev; a fresh prod import keeps that until this runs.
+
+Write-Host "SMTP"
+if (-not $env:Smtp_Username -or -not $env:Smtp_Password) {
+    Report skip "smtpServer" "set `$env:Smtp_Username and `$env:Smtp_Password to check it"
+}
+else {
+    $wantSmtp = [ordered]@{
+        host = $SmtpHost; port = "$SmtpPort"; from = $file.smtpServer.from; fromDisplayName = $file.smtpServer.fromDisplayName
+        auth = "true"; starttls = "true"; ssl = "false"; user = $env:Smtp_Username
+    }
+    $liveSmtp = @{}
+    $live = Invoke-Admin GET ""
+    if ($live.PSObject.Properties['smtpServer'] -and $live.smtpServer) {
+        $live.smtpServer.PSObject.Properties | ForEach-Object { $liveSmtp[$_.Name] = "$($_.Value)" }
+    }
+    $differs = @($wantSmtp.Keys | Where-Object { $liveSmtp[$_] -cne $wantSmtp[$_] })
+    $noPassword = -not $liveSmtp['password']
+    if ($differs.Count -or $noPassword -or $ResetSmtpPassword) {
+        $details = @($differs | ForEach-Object { if ($_ -eq "user") { "user differs" } else { "$_ '$($liveSmtp[$_])' -> '$($wantSmtp[$_])'" } })
+        if ($noPassword) { $details += "no password set" } elseif ($ResetSmtpPassword) { $details += "password reset" }
+        Report change "smtpServer" ($details -join ", ")
+        if ($Apply) {
+            $smtp = @{} + $wantSmtp
+            $smtp.password = $env:Smtp_Password
+            Invoke-Admin PUT "" @{ smtpServer = $smtp } | Out-Null
+        }
+    }
+    else {
+        Report ok "smtpServer"
+    }
+}
+
+# ── Admin client secret ─────────────────────────────────────────────────────────
+# A fresh import generates a new secret, so the API's calls (signup, invitations) fail until it matches.
+
+Write-Host "Clients"
+if (-not $env:Keycloak_AdminClientSecret) {
+    Report skip "skoleoverblikket-admin secret" "set `$env:Keycloak_AdminClientSecret to check it"
+}
+else {
+    $client = @(Invoke-Admin GET "clients?clientId=skoleoverblikket-admin") | Select-Object -First 1
+    if (-not $client) { throw "The skoleoverblikket-admin client is missing. It comes from the realm file on import." }
+    $secret = Invoke-Admin GET "clients/$($client.id)/client-secret"
+    if ($secret.value -ceq $env:Keycloak_AdminClientSecret) {
+        Report ok "skoleoverblikket-admin secret"
+    }
+    else {
+        Report change "skoleoverblikket-admin secret" "differs from `$env:Keycloak_AdminClientSecret"
+        if ($Apply) {
+            $client.secret = $env:Keycloak_AdminClientSecret
+            Invoke-Admin PUT "clients/$($client.id)" $client | Out-Null
+        }
+    }
+}
+
+# ── Superadmin ──────────────────────────────────────────────────────────────────
+# Never resets an existing user's password: that would lock out whoever uses it.
+
+Write-Host "Logins"
+if (-not $Superadmin) {
+    Report skip "superadmin" "pass -Superadmin <email> to check it"
+}
+else {
+    $user = @(Invoke-Admin GET "users?email=$(Enc $Superadmin)&exact=true") | Select-Object -First 1
+    $created = $false
+    if (-not $user) {
+        Report create "superadmin $Superadmin" "temporary password, authenticator app on first login"
+        if ($Apply) {
+            $name = if ($SuperadminName) { $SuperadminName } else { Read-Host "Full name for $Superadmin" }
+            $first, $last = $name.Trim() -split '\s+', 2
+            $temporary = if ($SuperadminTemporaryPassword) { $SuperadminTemporaryPassword } else { Read-Host "Temporary password for $Superadmin" -MaskInput }
+            Invoke-Admin POST "users" @{
+                username = $Superadmin; email = $Superadmin; firstName = $first; lastName = "$last"
+                enabled = $true; emailVerified = $true; requiredActions = @("UPDATE_PASSWORD", "CONFIGURE_TOTP")
+                credentials = @(@{ type = "password"; value = $temporary; temporary = $true })
+            } | Out-Null
+            $temporary = $null
+            $created = $true
+            $user = @(Invoke-Admin GET "users?email=$(Enc $Superadmin)&exact=true") | Select-Object -First 1
+        }
+    }
+    if ($user) {
+        $roles = @(Invoke-Admin GET "users/$($user.id)/role-mappings/realm")
+        if ($roles | Where-Object { $_.name -eq "superadmin" }) {
+            Report ok "superadmin $Superadmin"
+        }
+        else {
+            # A user created just now was reported above; the role is part of that.
+            if (-not $created) { Report change "superadmin $Superadmin" "add the superadmin role" }
+            if ($Apply) {
+                $role = Invoke-Admin GET "roles/superadmin"
+                Invoke-Admin POST "users/$($user.id)/role-mappings/realm" @(@{ id = $role.id; name = $role.name }) | Out-Null
+            }
+        }
+    }
+}
 
 Write-Host ""
 if ($pending -eq 0) {
