@@ -98,8 +98,10 @@ public sealed partial class WeekPlanSuggestionService(AppDbContext db, LlmClient
 		};
 
 		var redact = await RedactorAsync(classId, cancellationToken);
-		var input = redact(Input(history, notes, targetDate, mode, request));
-		var instructions = Instructions(courseName, klass.GradeLevel, targetDate, mode, request.PreviousSuggestion is not null);
+		// Each field is redacted whole before it's cut, so a name across the cut can't leave its last name behind.
+		var input = redact(Input(text => redact(text).Value, history, notes, targetDate, mode, request));
+		// A course can be named after a pupil, e.g. a support course.
+		var instructions = Instructions(redact(courseName).Value, klass.GradeLevel, targetDate, mode, request.PreviousSuggestion is not null);
 		// A new suggestion for the same input should differ from the last.
 		var temperature = request.PreviousSuggestion is null ? 0.3f : 0.9f;
 
@@ -136,7 +138,7 @@ public sealed partial class WeekPlanSuggestionService(AppDbContext db, LlmClient
 		var rows = await db.WeekPlanSlots.AsNoTracking()
 			.Where(s => s.WeekPlan.ClassId == classId
 				&& (s.OverrideCourseId ?? s.SchemaSlot.CourseId) == courseId
-				&& ((s.Description != null && s.Description != "") || (s.Lektier != null && s.Lektier != ""))
+				&& (!string.IsNullOrWhiteSpace(s.Description) || !string.IsNullOrWhiteSpace(s.Lektier))
 				&& s.WeekPlan.IsoYear * 100 + s.WeekPlan.IsoWeek >= firstKey
 				&& s.WeekPlan.IsoYear * 100 + s.WeekPlan.IsoWeek <= lastKey)
 			.Select(s => new
@@ -199,7 +201,8 @@ public sealed partial class WeekPlanSuggestionService(AppDbContext db, LlmClient
 		{
 			var words = PiiRedactor.SplitWords(student.Name);
 			replacements.TryAdd(string.Join(' ', words), Pupil);
-			if (student.ClassId == classId && words is [{ Length: >= 3 } firstName, ..])
+			// Any length, unlike staff: a pupil called Bo is named in the ugeplan. One letter is an initial, not a name.
+			if (student.ClassId == classId && words is [{ Length: >= 2 } firstName, ..])
 			{
 				replacements.TryAdd(firstName, Pupil);
 				if (words.Length > 1)
@@ -215,7 +218,7 @@ public sealed partial class WeekPlanSuggestionService(AppDbContext db, LlmClient
 	}
 
 	private static string Input(
-		List<Lesson> history, List<(DateOnly Monday, string Notes)> notes, DateOnly targetDate, FillMode mode, SuggestRequest request)
+		Func<string, string> redact, List<Lesson> history, List<(DateOnly Monday, string Notes)> notes, DateOnly targetDate, FillMode mode, SuggestRequest request)
 	{
 		var text = new StringBuilder();
 		text.AppendLine("# Tidligere lektioner i faget");
@@ -227,8 +230,8 @@ public sealed partial class WeekPlanSuggestionService(AppDbContext db, LlmClient
 		foreach (var lesson in history)
 		{
 			text.AppendLine(CultureInfo.InvariantCulture, $"## {Day(lesson.Date)}");
-			text.AppendLine(CultureInfo.InvariantCulture, $"Beskrivelse: {Field(lesson.Description)}");
-			text.AppendLine(CultureInfo.InvariantCulture, $"Lektier: {Field(lesson.Lektier)}");
+			text.AppendLine(CultureInfo.InvariantCulture, $"Beskrivelse: {Field(redact, lesson.Description)}");
+			text.AppendLine(CultureInfo.InvariantCulture, $"Lektier: {Field(redact, lesson.Lektier)}");
 		}
 
 		if (notes.Count > 0)
@@ -237,7 +240,7 @@ public sealed partial class WeekPlanSuggestionService(AppDbContext db, LlmClient
 			foreach (var (monday, weekNotes) in notes)
 			{
 				text.AppendLine(CultureInfo.InvariantCulture, $"## Uge {ISOWeek.GetWeekOfYear(monday.ToDateTime(TimeOnly.MinValue))}");
-				text.AppendLine(Field(weekNotes));
+				text.AppendLine(Field(redact, weekNotes));
 			}
 		}
 
@@ -255,8 +258,8 @@ public sealed partial class WeekPlanSuggestionService(AppDbContext db, LlmClient
 		if (request.PreviousSuggestion is { } previous)
 		{
 			text.AppendLine().AppendLine("# Dit forrige forslag, som læreren vil have et alternativ til");
-			text.AppendLine(CultureInfo.InvariantCulture, $"Beskrivelse: {Field(previous.Description)}");
-			text.AppendLine(CultureInfo.InvariantCulture, $"Lektier: {Field(previous.Lektier)}");
+			text.AppendLine(CultureInfo.InvariantCulture, $"Beskrivelse: {Field(redact, previous.Description)}");
+			text.AppendLine(CultureInfo.InvariantCulture, $"Lektier: {Field(redact, previous.Lektier)}");
 		}
 
 		return text.ToString();
@@ -292,9 +295,9 @@ public sealed partial class WeekPlanSuggestionService(AppDbContext db, LlmClient
 	private static string Day(DateOnly date) =>
 		$"{WeekdayNames[(int)date.DayOfWeek]} {date.ToString("d. MMMM yyyy", CultureInfo.GetCultureInfo("da-DK"))}";
 
-	private static string Field(string? text)
+	private static string Field(Func<string, string> redact, string? text)
 	{
-		var trimmed = text?.Trim() ?? "";
+		var trimmed = redact(text ?? "").Trim();
 		return trimmed.Length == 0 ? "(tom)" : trimmed.Length > MaxFieldChars ? trimmed[..MaxFieldChars] + " …" : trimmed;
 	}
 

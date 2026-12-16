@@ -139,6 +139,21 @@ public sealed class WeekPlanSuggestionTests(ApiFactory factory)
 	}
 
 	[Test]
+	public async Task Suggest_SkipsLessonsWithOnlySpaces()
+	{
+		var monday = await SlotAsync(DayOfWeek.Monday);
+		var tuesday = await SlotAsync(DayOfWeek.Tuesday);
+		await WriteAsync(monday, 18, "Vi læste kapitel 2.");
+		await WriteAsync(monday, 19, "   ");
+		await WriteAsync(tuesday, 19, "   ");
+
+		var suggestion = await SuggestOkAsync(monday);
+
+		await Assert.That(factory.Llm.Prompts(_courseName).Single()).DoesNotContain("Beskrivelse: (tom)");
+		await Assert.That(suggestion.LimitedHistory).IsTrue();
+	}
+
+	[Test]
 	public async Task Suggest_WithoutEarlierLessons_StillSuggests()
 	{
 		var monday = await SlotAsync(DayOfWeek.Monday);
@@ -152,17 +167,23 @@ public sealed class WeekPlanSuggestionTests(ApiFactory factory)
 	[Test]
 	public async Task Suggest_NeverSendsANameTheSchoolHasRegistered()
 	{
-		var monday = await SlotAsync(DayOfWeek.Monday);
+		// A support course named after a pupil.
+		var supportCourse = (await TestDataBuilder.CreateCourseAsync(factory.Services, _tenantId, $"{_courseName} Lukas Holm Berg")).Id;
+		var monday = await SlotAsync(DayOfWeek.Monday, supportCourse);
+		var tuesday = await SlotAsync(DayOfWeek.Tuesday, supportCourse);
 		await StudentAsync("Lukas Holm Berg", _classId);
+		await StudentAsync("Bo Jensen", _classId);
 		var (otherClass, _) = await TestDataBuilder.CreateClassWithSchemaAsync(factory.Services, _tenantId, "7.c");
 		await StudentAsync("Viktor Sand", otherClass.Id);
-		await WriteAsync(monday, 19, "Lukas læste højt, og lukas og Lukas H. hjalp Mette. Viktor Sand kom på besøg i maj.");
+		await WriteAsync(monday, 19, "Lukas læste højt, og lukas og Lukas H. hjalp Mette. Viktor Sand kom på besøg i maj. Bo og Bo J. sang.");
+		// The 1,500-character cut falls inside the name.
+		await WriteAsync(tuesday, 18, string.Concat(Enumerable.Repeat("x ", 745)) + "Lukas Holm Berg");
 		await NotesAsync(19, "Mette Holm Jensen er på kursus. Ring på 22 33 44 55.");
 
 		await SuggestOkAsync(monday, currentLektier: "Spørg Lukas B. om bogen");
 
 		var prompt = factory.Llm.Prompts(_courseName).Single();
-		foreach (var name in new[] { "Lukas", "lukas", "Mette", "Viktor", "Holm", "22 33 44 55" })
+		foreach (var name in new[] { "Lukas", "lukas", "Mette", "Viktor", "Holm", "Bo ", "22 33 44 55" })
 		{
 			await Assert.That(prompt).DoesNotContain(name);
 		}

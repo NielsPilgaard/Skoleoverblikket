@@ -348,7 +348,7 @@ export function LessonEditor({
   } | null>(null)
   const suggestMutation = useMutation(postApiV1ClassesByClassIdWeekPlanSuggestionsMutation())
 
-  function suggest() {
+  async function suggest() {
     const now = { description: latest.current.description, lektier: latest.current.lektier }
     const before = suggested?.before ?? now
     // Replacing a suggestion untouched needs no question; replacing the teacher's own text does.
@@ -356,6 +356,9 @@ export function LessonEditor({
       ? now.description !== suggested.shown.description || now.lektier !== suggested.shown.lektier
       : now.description.trim() !== '' && now.lektier.trim() !== ''
     if (ownText && !window.confirm('Erstat det du har skrevet?')) return
+    // The API reads the fag from the saved lesson, so a fag just swapped has to be saved first.
+    if (!(await saveAll())) return
+    const asked = JSON.stringify(latest.current)
     suggestMutation.mutate(
       {
         path: { classId },
@@ -370,6 +373,8 @@ export function LessonEditor({
       },
       {
         onSuccess: (result) => {
+          // Undo, a fag swap or typing while waiting: the answer is for a draft that's gone.
+          if (JSON.stringify(latest.current) !== asked) return
           const patch: Partial<Values> = {}
           if (result.description != null) patch.description = result.description
           if (result.lektier != null) patch.lektier = result.lektier
@@ -568,7 +573,7 @@ export function LessonEditor({
             <div className="space-y-1">
               <button
                 type="button"
-                onClick={suggest}
+                onClick={() => void suggest()}
                 disabled={suggestMutation.isPending}
                 data-testid="weekplan-suggest"
                 className="h-11 px-4 rounded-lg border border-brand-300 bg-brand-50 text-brand-800 font-semibold hover:bg-brand-100 disabled:opacity-60 disabled:cursor-wait inline-flex items-center gap-2"
