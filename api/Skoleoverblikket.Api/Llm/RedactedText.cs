@@ -14,11 +14,11 @@ public sealed class RedactedText
 
 	/// <summary>
 	/// Returns a function that masks contact details and CPR numbers, and replaces the names. Build it once per
-	/// request: the names are compiled into one pattern.
+	/// request: the names are compiled into one pattern. <paramref name="anyCase"/>: see <see cref="PiiRedactor.NameReplacer"/>.
 	/// </summary>
-	public static Func<string, RedactedText> Redactor(IReadOnlyDictionary<string, string> replacementByName)
+	public static Func<string, RedactedText> Redactor(IReadOnlyDictionary<string, string> replacementByName, bool anyCase = false)
 	{
-		var replaceNames = PiiRedactor.NameReplacer(replacementByName);
+		var replaceNames = PiiRedactor.NameReplacer(replacementByName, anyCase);
 		return text => new(replaceNames(PiiRedactor.MaskPatterns(PiiRedactor.Normalize(text))));
 	}
 
