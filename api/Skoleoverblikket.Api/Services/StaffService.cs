@@ -4,9 +4,11 @@ using Skoleoverblikket.Api.Auth;
 using Skoleoverblikket.Api.Controllers;
 using Skoleoverblikket.Api.Data;
 using Skoleoverblikket.Api.Models;
+using Skoleoverblikket.Api.Storage;
 using Skoleoverblikket.Api.Tenancy;
 using ZiggyCreatures.Caching.Fusion;
 using static Skoleoverblikket.Api.Controllers.StaffController;
+using static Skoleoverblikket.Api.Controllers.StaffMeController;
 
 namespace Skoleoverblikket.Api.Services;
 
@@ -18,6 +20,7 @@ public sealed class StaffService(
 	AppDbContext db,
 	ITenantContext tenant,
 	SchoolLoginService logins,
+	IObjectStorage storage,
 	IFusionCache cache,
 	ILogger<StaffService> logger)
 {
@@ -40,6 +43,17 @@ public sealed class StaffService(
 		Self,
 		HasLessons,
 	}
+
+	public enum AvatarResult
+	{
+		Done,
+		NotFound,
+		InvalidContentType,
+		InvalidSize,
+		InvalidKey,
+	}
+
+	private const long MaxAvatarBytes = 5 * 1024 * 1024;
 
 	public Task<List<StaffDto>> GetAllAsync(CancellationToken cancellationToken) =>
 		db.Staff.AsNoTracking()
@@ -180,6 +194,68 @@ public sealed class StaffService(
 		await cache.RemoveAsync(SchoolsController.OnboardingCacheKey(tenant.TenantId), token: cancellationToken);
 		return DeleteResult.Deleted;
 	}
+
+	/// <summary>A presigned upload URL for the signed-in staff member's own profile picture.</summary>
+	public async Task<(AvatarResult Result, AvatarPresignResponse? Upload)> PresignAvatarAsync(
+		string? subject, AvatarPresignRequest req, CancellationToken cancellationToken)
+	{
+		if (AvatarExtension(req.ContentType) is not { } ext)
+		{
+			return (AvatarResult.InvalidContentType, null);
+		}
+
+		if (req.FileSizeBytes is <= 0 or > MaxAvatarBytes)
+		{
+			return (AvatarResult.InvalidSize, null);
+		}
+
+		var staff = await db.Staff.AsNoTracking()
+			.Where(s => s.KeycloakSubject == subject)
+			.Select(s => new { s.Id, s.TenantId })
+			.FirstOrDefaultAsync(cancellationToken);
+		if (staff is null)
+		{
+			return (AvatarResult.NotFound, null);
+		}
+
+		var key = $"{AvatarKeyPrefix(staff.TenantId, staff.Id)}{ext}";
+		var (uploadUrl, _) = await storage.GeneratePresignedUploadUrlAsync(
+			key, req.ContentType, req.FileSizeBytes, TimeSpan.FromMinutes(15), cancellationToken);
+
+		return (AvatarResult.Done, new AvatarPresignResponse(uploadUrl, key));
+	}
+
+	/// <summary>Points the signed-in staff member's profile picture at an upload from <see cref="PresignAvatarAsync"/>.</summary>
+	public async Task<AvatarResult> SetAvatarAsync(string? subject, string objectKey, CancellationToken cancellationToken)
+	{
+		var staff = await db.Staff.FirstOrDefaultAsync(s => s.KeycloakSubject == subject, cancellationToken);
+		if (staff is null)
+		{
+			return AvatarResult.NotFound;
+		}
+
+		if (!objectKey.StartsWith(AvatarKeyPrefix(staff.TenantId, staff.Id), StringComparison.Ordinal))
+		{
+			return AvatarResult.InvalidKey;
+		}
+
+		var (_, publicUrl) = await storage.GeneratePresignedUploadUrlAsync(
+			objectKey, "image/jpeg", 1, TimeSpan.FromHours(24 * 365), cancellationToken);
+
+		staff.AvatarUrl = publicUrl;
+		await db.SaveChangesAsync(cancellationToken);
+		return AvatarResult.Done;
+	}
+
+	private static string AvatarKeyPrefix(Guid tenantId, Guid staffId) => $"avatars/{tenantId}/staff/{staffId}";
+
+	private static string? AvatarExtension(string contentType) => contentType switch
+	{
+		"image/jpeg" => ".jpg",
+		"image/png" => ".png",
+		"image/webp" => ".webp",
+		_ => null,
+	};
 
 	private async Task<ChangeResult?> CheckAdminChangeAsync(Staff staff, bool newIsAdmin, string? currentSubject, CancellationToken cancellationToken)
 	{
