@@ -358,7 +358,8 @@ function SchemaModal({ classId, onClose, onSaved }: SchemaModalProps) {
                   onClick={() => {
                     setStartDate(p.start)
                     setEndDate(p.end)
-                    if (!name.trim()) setName(p.label)
+                    // Replace the name unless the user typed their own
+                    if (!name.trim() || presets.some((x) => x.label === name)) setName(p.label)
                   }}
                   className={`px-2.5 py-1 rounded-md text-xs font-medium border transition-colors ${active ? 'bg-brand-600 text-white border-brand-600' : 'bg-white text-gray-600 border-gray-300 hover:border-brand-400 hover:text-brand-700'}`}
                 >
