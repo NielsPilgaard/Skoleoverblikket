@@ -289,7 +289,8 @@ public static class TestDataBuilder
 	{
 		await using var scope = services.CreateAsyncScope();
 		scope.ServiceProvider.GetRequiredService<HttpTenantContext>().UseBackgroundTenant(tenantId);
-		var today = DateOnly.FromDateTime(DateTime.UtcNow);
+		// The API compares deadlines with the Danish date, so "today" must be the Danish date too.
+		var today = SchoolDayCalendar.Today();
 		return await scope.ServiceProvider.GetRequiredService<VacationRegistrationService>()
 			.CreateWindowAsync(new VacationRegistrationController.CreateWindowRequest(
 				title,
