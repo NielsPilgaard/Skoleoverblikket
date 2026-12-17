@@ -169,6 +169,9 @@ else {
     }
     $token = $created.accessToken
     $tenantId = $created.id
+    # The backoffice lists only schools with a subscription, and signup starts none. Starting it now lets a
+    # later run that has lost the login still find this school, instead of signing up a second one.
+    Invoke-Api $token GET "billing/subscription" | Out-Null
 }
 
 # ── Free access ─────────────────────────────────────────────────────────────────
@@ -180,7 +183,7 @@ if (-not $Superadmin) {
 else {
     # By the smoke login's own school, not by name: another school could carry the name.
     if (-not $tenantId) { throw "Found no school id for $user." }
-    # Not found also means the school has no subscription yet: signup starts none, and the grant does.
+    # Not found also means the school has no subscription yet; the grant starts one.
     $school = $null
     try { $school = Invoke-Api $superToken GET "admin/tenants/$tenantId" }
     catch { if ("$_" -notmatch '\(NotFound\)') { throw } }
@@ -227,7 +230,6 @@ else {
             activeDays = "Monday,Tuesday,Wednesday,Thursday,Friday"
             breaks = @(@{ startTime = "09:30:00"; durationMinutes = 15 }, @{ startTime = "12:00:00"; durationMinutes = 30 })
         } | Out-Null
-        $slots = @(Invoke-Api $token GET "time-slots" | Where-Object { -not $_.isBreak } | Sort-Object startTime)
     }
 }
 
@@ -250,27 +252,31 @@ else {
 # by the next one, and lessons already there are left as they are.
 $days = "Monday", "Tuesday", "Wednesday", "Thursday", "Friday"
 $wantedCount = $days.Count * 3
+# The skema's own lessons per day: a klasse or skema can override the school's, and the grid shows only those.
+$lessonSlots = @(if ($schema) {
+        Invoke-Api $token GET "classes/$($class.id)/schemas/$($schema.id)/time-slots" | Where-Object { -not $_.isBreak } | Sort-Object sortOrder
+    })
 $lessons = @(if ($schema) { Invoke-Api $token GET "classes/$($class.id)/schemas/$($schema.id)/slots" })
 $have = @{}
 foreach ($l in $lessons) { $have["$($l.weekday)|$($l.timeSlotId)"] = $true }
 $missing = @(
     $i = 0
     foreach ($day in $days) {
-        foreach ($slot in @($slots | Select-Object -First 3)) {
+        foreach ($slot in @($lessonSlots | Select-Object -First 3)) {
             if (-not $have.ContainsKey("$day|$($slot.id)")) { [pscustomobject]@{ Index = $i; Day = $day; Slot = $slot } }
             $i++
         }
     }
 )
 # Before -Apply there may be no skema or time slots yet, so nothing to compare against.
-$missingCount = if ($schema -and $slots.Count -ge 3) { $missing.Count } else { $wantedCount }
+$missingCount = if ($schema -and $lessonSlots.Count -ge 3) { $missing.Count } else { $wantedCount }
 if ($missingCount -eq 0) {
     Report ok "lektioner in 1.a's skema" "$wantedCount"
 }
 else {
     Report create "lektioner in 1.a's skema" "$missingCount of the first three lessons Monday to Friday"
     if ($Apply) {
-        if ($slots.Count -lt 3) { throw "The time slot template has $($slots.Count) lessons a day, not three." }
+        if ($lessonSlots.Count -lt 3) { throw "1.a's skema has $($lessonSlots.Count) lessons a day, not three." }
         $courses = @(Invoke-Api $token GET "courses")
         $pick = @("Dansk", "Matematik", "Engelsk" | ForEach-Object { $n = $_; $courses | Where-Object { $_.name -eq $n } | Select-Object -First 1 })
         if ($pick.Count -lt 3) { $pick = @($courses | Select-Object -First 3) }

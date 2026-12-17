@@ -57,7 +57,8 @@
 
 .PARAMETER Superadmin
     Email of the person who runs the backoffice. Created if missing (the script asks for a name and a
-    temporary password), given the superadmin role if it lacks it.
+    temporary password) and given the superadmin role. An existing login without the role is refused,
+    not promoted: signup lets anyone create a login with any email.
 
 .PARAMETER ResetSmtpPassword
     Write $env:Smtp_Password even when nothing else in SMTP differs, after rotating it.
@@ -144,12 +145,14 @@ if ($Server) {
         }
         $rest = @{} + $PSBoundParameters
         $rest.Remove("Server")
+        $global:LASTEXITCODE = 0
         & $PSCommandPath @rest
     }
     finally {
         if (-not $tunnel.HasExited) { Stop-Process -Id $tunnel.Id -ErrorAction SilentlyContinue }
     }
-    exit 0
+    # The run through the tunnel exits 1 when it refused something.
+    exit $global:LASTEXITCODE
 }
 
 $base = $KeycloakBase.TrimEnd('/')
@@ -206,9 +209,11 @@ function Test-SubFlow($e) { [bool]($e.PSObject.Properties['authenticationFlow'] 
 # ── Report ──────────────────────────────────────────────────────────────────────
 
 $pending = 0
+$refused = 0
 function Report([string]$State, [string]$What, [string]$Detail = "") {
-    if ($State -notin "ok", "skip") { $script:pending++ }
-    $color = @{ ok = "DarkGray"; skip = "DarkGray"; change = "Yellow"; create = "Yellow"; rebuild = "Yellow"; register = "Yellow" }[$State]
+    if ($State -eq "refused") { $script:refused++ }
+    elseif ($State -notin "ok", "skip") { $script:pending++ }
+    $color = @{ ok = "DarkGray"; skip = "DarkGray"; change = "Yellow"; create = "Yellow"; rebuild = "Yellow"; register = "Yellow"; refused = "Red" }[$State]
     $line = "  [{0,-8}] {1}" -f $State, $What
     if ($Detail) { $line += " - $Detail" }
     Write-Host $line -ForegroundColor $color
@@ -606,9 +611,12 @@ else {
         if ($roles | Where-Object { $_.name -eq "superadmin" }) {
             Report ok "superadmin $Superadmin"
         }
+        elseif (-not $created) {
+            # Anyone can sign up a school with this email, and signup marks it verified. Promoting that
+            # login would hand the backoffice to whoever chose its password, so a person decides.
+            Report refused "superadmin $Superadmin" "a login with this email exists without the role. If it's yours, add the role in the admin console; if not, delete it and run again"
+        }
         else {
-            # A user created just now was reported above; the role is part of that.
-            if (-not $created) { Report change "superadmin $Superadmin" "add the superadmin role" }
             if ($Apply) {
                 $role = Invoke-Admin GET "roles/superadmin"
                 Invoke-Admin POST "users/$($user.id)/role-mappings/realm" @(@{ id = $role.id; name = $role.name }) | Out-Null
@@ -619,11 +627,15 @@ else {
 
 Write-Host ""
 if ($pending -eq 0) {
-    Write-Host "Everything matches the realm file." -ForegroundColor Green
+    if (-not $refused) { Write-Host "Everything matches the realm file." -ForegroundColor Green }
 }
 elseif ($Apply) {
     Write-Host "Applied $pending change(s). Run again without -Apply to check: it should report everything as ok." -ForegroundColor Green
 }
 else {
     Write-Host "$pending change(s) to make. Nothing was changed; run again with -Apply." -ForegroundColor Yellow
+}
+if ($refused) {
+    Write-Host "$refused item(s) refused, see the red lines above." -ForegroundColor Red
+    exit 1
 }

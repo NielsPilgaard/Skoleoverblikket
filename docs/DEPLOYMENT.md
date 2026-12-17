@@ -110,7 +110,7 @@ docker run --rm -it --network dokploy-network \
 docker start $KC
 ```
 
-Wait for it to report healthy (`docker ps`) before you log in.
+Wait for it to report healthy (`docker ps`) before you log in. If the steps stop after `docker stop`, Keycloak stays stopped (its restart policy doesn't undo a stop) and running them again finds no container. Start it first: `docker start $(docker ps -aqf label=com.docker.compose.service=keycloak -f status=exited)`.
 
 ---
 
@@ -140,7 +140,7 @@ A restore that brings back the Keycloak database needs none of this. Without it,
    pwsh scripts/sync-keycloak-auth.ps1 debian@<vps> -AdminUser <your master admin> -Superadmin <your email> -Apply
    ```
 
-   A new superadmin gets a temporary password the script asks for, and sets a new password and an authenticator app on first login. Log in once at skoleoverblikket.dk before step 3. The script never changes an existing user's password. After rotating the SMTP password, add `-ResetSmtpPassword`: Keycloak doesn't show the stored one, so the script can't tell it changed.
+   A new superadmin gets a temporary password the script asks for, and sets a new password and an authenticator app on first login. Log in once at skoleoverblikket.dk before step 3. The script never changes an existing user's password, and refuses to give the role to a login that exists without it: anyone can sign up a school with your email first. If that login is yours, add the role in the admin console; if not, delete it and run again. After rotating the SMTP password, add `-ResetSmtpPassword`: Keycloak doesn't show the stored one, so the script can't tell it changed.
 3. The smoke school, through the public API, with the GitHub `production` secrets' values:
 
    ```powershell
@@ -158,10 +158,16 @@ The SQL below runs with `ssh <vps> "docker exec -i <postgres container> psql -U 
 
 #### The smoke school exists but its login doesn't
 
-The app database came back, Keycloak's didn't. The seed stops rather than sign up a second school by that name. A login recreated by hand with the same email and password doesn't help on its own: it gets a new Keycloak id, and the app matches both `tenant_id` and that id against the school's staff row. Either:
+The app database came back, Keycloak's didn't. The seed stops rather than sign up a second school by that name, but it finds the school through the backoffice, which lists only schools with a subscription. The seed starts one right after signup; a run stopped in between leaves a school it can't see. So before `-Apply`, check Postgres too:
+
+```sql
+SELECT "Id" FROM "Schools" WHERE "Name" = 'Smoketest Friskole';
+```
+
+If that returns a row, recover it as below instead of running the seed. A login recreated by hand with the same email and password doesn't help on its own: it gets a new Keycloak id, and the app matches both `tenant_id` and that id against the school's staff row. Either:
 
 - **Start over**: in the backoffice, remove the school's free access, then delete the school (deletion refuses while free access is active), then run the seed.
-- **Keep the school**: in the admin console's Skoleoverblikket realm, create the user with the smoke email, password (not temporary), email verified, and attribute `tenant_id` = the school's id. Then point the staff row at the new user's id (the `ID` on its page), and run the seed:
+- **Keep the school**: in the admin console's Skoleoverblikket realm, create the user with the smoke email, a first name (the realm requires one), password (not temporary), email verified, and attribute `tenant_id` = the school's id. Then point the staff row at the new user's id (the `ID` on its page), and run the seed:
 
   ```sql
   UPDATE "Staff" SET "KeycloakSubject" = '<new user id>'
@@ -172,7 +178,7 @@ The app database came back, Keycloak's didn't. The seed stops rather than sign u
 
 #### A smoke login without a school
 
-Signup creates the Keycloak login before it saves the school, and deletes the login if the save fails. If that cleanup fails too, Keycloak accepts the smoke login but the app has no school for it, and the seed stops with "the app gives it no school". Another run doesn't fix it. Check the login is orphaned before deleting it: with the `tenant_id` the seed printed and the user's ID from the admin console, both must return no rows:
+Signup creates the Keycloak login before it saves the school, and deletes the login if the save fails. If that cleanup fails too, Keycloak accepts the smoke login but the app has no school for it, and the seed stops with "the app gives it no school". Another run doesn't fix it. Check the login is orphaned before deleting it, and only once the seed run that signed up has finished or been stopped and a few minutes have passed: until then the signup request may still save the school. Then, with the `tenant_id` the seed printed and the user's ID from the admin console, both must return no rows:
 
 ```sql
 SELECT "Id", "Name" FROM "Schools" WHERE "Id" = '<tenant_id>';

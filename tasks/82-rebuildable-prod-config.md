@@ -43,6 +43,8 @@ Choices made while building:
 
 Review fixes (2026-12-17, PR 210), not yet re-run on the local fake prod: the seed grants free access by the smoke login's `tenant_id` instead of by name (which also works before the school has a subscription row), finishes lektioner a partial run left out, and stops with a pointer to DEPLOYMENT.md on a login without a school. DEPLOYMENT.md runs `bootstrap-admin` with Keycloak stopped and covers rebinding a recreated smoke login. Logout returns to the current origin, so the local site on 18081 works.
 
+Second review round: `sync-keycloak-auth.ps1 -Superadmin` refuses to promote an existing login without the role (signup lets anyone create one with the operator's email) and exits 1. The seed starts the subscription right after signup, so the backoffice lookup sees the school, and places lektioner on the skema's own time slots. DEPLOYMENT.md: a SQL check for a smoke school without a subscription, a first name for a hand-made smoke login, waiting out a running signup before deleting an orphan, and starting Keycloak again after an interrupted `bootstrap-admin`.
+
 Left (Niels): a fresh `local-up` with both scripts again (the fixes above), then run both scripts once against prod, dry run first, and check the output is all `ok` after `-Apply`. Today's prod SMTP from address or credentials may differ from what the script wants; the dry run shows which.
 
 ## Why
