@@ -166,7 +166,7 @@ SELECT "Id" FROM "Schools" WHERE "Name" = 'Smoketest Friskole';
 
 If that returns a row, recover it as below instead of running the seed. A login recreated by hand with the same email and password doesn't help on its own: it gets a new Keycloak id, and the app matches both `tenant_id` and that id against the school's staff row. Either:
 
-- **Start over**: in the backoffice, remove the school's free access, then delete the school (deletion refuses while free access is active), then run the seed.
+- **Start over**: in the backoffice, remove the school's free access, then delete the school (deletion refuses while free access is active), then run the seed. Only for a school the backoffice lists: one the SQL check found without a subscription isn't there, so keep it.
 - **Keep the school**: in the admin console's Skoleoverblikket realm, create the user with the smoke email, a first name (the realm requires one), password (not temporary), email verified, and attribute `tenant_id` = the school's id. Then point the staff row at the new user's id (the `ID` on its page), and run the seed:
 
   ```sql
