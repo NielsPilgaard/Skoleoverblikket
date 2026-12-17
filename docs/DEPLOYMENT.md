@@ -98,12 +98,19 @@ ssh -N -o ExitOnForwardFailure=yes -L 8180:127.0.0.1:8180 ubuntu@<vps>
 
 Stop a local Keycloak first (Aspire's also uses 8180). Without `ExitOnForwardFailure`, ssh only warns that the port is taken, and the console you log in to is your local one.
 
-Master realm admins are personal users with OTP required, never a shared `admin`. Locked out (no admin left, or lost OTP): create a temporary admin from inside the container, log in through the tunnel, fix your user, then delete the temporary one.
+Master realm admins are personal users with OTP required, never a shared `admin`. Locked out (no admin left, or lost OTP): create a temporary admin with `bootstrap-admin`, log in through the tunnel, fix your user, then delete the temporary one. Keycloak requires every node to be stopped while `bootstrap-admin` runs, so it runs in a throwaway container with the same database settings, and logins are down for that minute:
 
 ```bash
-docker exec -it $(docker ps -qf label=com.docker.compose.service=keycloak) \
-  /opt/keycloak/bin/kc.sh bootstrap-admin user
+KC=$(docker ps -qf label=com.docker.compose.service=keycloak)
+IMAGE=$(docker inspect --format '{{.Config.Image}}' $KC)
+docker stop $KC
+docker run --rm -it --network dokploy-network \
+  --env-file <(docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' $KC | grep '^KC_DB') \
+  $IMAGE bootstrap-admin user
+docker start $KC
 ```
+
+Wait for it to report healthy (`docker ps`) before you log in.
 
 ---
 
@@ -122,7 +129,7 @@ pwsh scripts/sync-keycloak-auth.ps1 ubuntu@<vps> -AdminUser <your master admin> 
 
 A restore that brings back the Keycloak database needs none of this. Without it, Keycloak imports the realm from its image: dev SMTP (Mailpit), a new random admin client secret that doesn't match Dokploy, so signup and invitations fail with 502, and no logins. Then, in this order:
 
-1. Your master realm admin, by hand: `kc.sh bootstrap-admin user` (above), log in through the tunnel, create your personal admin with OTP, delete the temporary one.
+1. Your master realm admin, by hand: `bootstrap-admin` with Keycloak stopped ([above](#keycloak-admin-console)), start Keycloak again, log in through the tunnel, create your personal admin with OTP, delete the temporary one.
 2. Realm settings and your superadmin. Copy the values from Dokploy's environment and the password manager without typing them into the command line:
 
    ```powershell
@@ -143,9 +150,36 @@ A restore that brings back the Keycloak database needs none of this. Without it,
    pwsh scripts/seed-smoke-school.ps1 -Superadmin <your email> -Apply
    ```
 
-   It signs up "Smoketest Friskole" with the smoke login, gives it free access, and adds two lokaler, two lærere without email, two klasser and one schema with lektioner. If the app database came back but Keycloak's didn't, the school exists while its login doesn't: delete the school in the backoffice first, or recreate the login by hand.
+   It signs up "Smoketest Friskole" with the smoke login, gives free access to the school that login belongs to, and adds two lokaler, two lærere without email, two klasser and one schema with lektioner.
 
 Both scripts can run again at any time: a second run reports everything as `ok`. Rehearse on the local fake prod ([`prod-db.ps1 local-up`](#moving-prod-onto-it-scriptsprod-dbps1)): Keycloak on `http://localhost:18180` with master admin `admin` (`PRODTEST_KC_ADMIN_PASSWORD` in the env file it writes), the site on `http://localhost:18081`, and `Keycloak_AdminClientSecret` = `prodtest`.
+
+The SQL below runs with `ssh <vps> "docker exec -i <postgres container> psql -U postgres -d skoleoverblikket"`.
+
+#### The smoke school exists but its login doesn't
+
+The app database came back, Keycloak's didn't. The seed stops rather than sign up a second school by that name. A login recreated by hand with the same email and password doesn't help on its own: it gets a new Keycloak id, and the app matches both `tenant_id` and that id against the school's staff row. Either:
+
+- **Start over**: in the backoffice, remove the school's free access, then delete the school (deletion refuses while free access is active), then run the seed.
+- **Keep the school**: in the admin console's Skoleoverblikket realm, create the user with the smoke email, password (not temporary), email verified, and attribute `tenant_id` = the school's id. Then point the staff row at the new user's id (the `ID` on its page), and run the seed:
+
+  ```sql
+  UPDATE "Staff" SET "KeycloakSubject" = '<new user id>'
+  WHERE "TenantId" = '<school id>' AND "Email" = '<SMOKE_USER>' AND "IsAdmin";
+  ```
+
+  It must report `UPDATE 1`.
+
+#### A smoke login without a school
+
+Signup creates the Keycloak login before it saves the school, and deletes the login if the save fails. If that cleanup fails too, Keycloak accepts the smoke login but the app has no school for it, and the seed stops with "the app gives it no school". Another run doesn't fix it. Check the login is orphaned before deleting it: with the `tenant_id` the seed printed and the user's ID from the admin console, both must return no rows:
+
+```sql
+SELECT "Id", "Name" FROM "Schools" WHERE "Id" = '<tenant_id>';
+SELECT "TenantId" FROM "Staff" WHERE "KeycloakSubject" = '<user id>';
+```
+
+Then delete the user in the admin console and run the seed again. If either returns a row, the login isn't orphaned: don't delete it.
 
 Anything else, apply by hand on the server, with the `admin` user (`KEYCLOAK_ADMIN_PASSWORD`). `kcadm.sh` asks for the password:
 

@@ -41,7 +41,9 @@ Choices made while building:
 - **Logins step lives in sync-keycloak-auth.ps1**, not its own script: it reuses the tunnel and master-admin login.
 - If the app database came back without Keycloak's, the seed stops instead of signing up a second school with the same name (detected only with `-Superadmin`).
 
-Left (Niels): run both scripts once against prod, dry run first, and check the output is all `ok` after `-Apply`. Today's prod SMTP from address or credentials may differ from what the script wants; the dry run shows which.
+Review fixes (2026-12-17, PR 210), not yet re-run on the local fake prod: the seed grants free access by the smoke login's `tenant_id` instead of by name (which also works before the school has a subscription row), finishes lektioner a partial run left out, and stops with a pointer to DEPLOYMENT.md on a login without a school. DEPLOYMENT.md runs `bootstrap-admin` with Keycloak stopped and covers rebinding a recreated smoke login. Logout returns to the current origin, so the local site on 18081 works.
+
+Left (Niels): a fresh `local-up` with both scripts again (the fixes above), then run both scripts once against prod, dry run first, and check the output is all `ok` after `-Apply`. Today's prod SMTP from address or credentials may differ from what the script wants; the dry run shows which.
 
 ## Why
 

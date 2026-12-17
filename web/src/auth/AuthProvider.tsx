@@ -155,7 +155,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         userName,
         logout: () => {
           forgetRecentPages()
-          logout({ redirectUri: 'https://skoleoverblikket.dk' })
+          logout({ redirectUri: window.location.origin })
         },
         viewAs: effectiveViewAs,
         setViewAs,

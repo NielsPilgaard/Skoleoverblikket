@@ -99,6 +99,14 @@ function Invoke-Api([string]$Token, [string]$Method, [string]$Path, $Body = $nul
     }
 }
 
+# The school a login belongs to, from its token. Null when the login has none.
+function Get-TenantId([string]$Token) {
+    $payload = $Token.Split('.')[1].Replace('-', '+').Replace('_', '/')
+    $payload += '=' * ((4 - $payload.Length % 4) % 4)
+    $claims = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($payload)) | ConvertFrom-Json
+    if ($claims.PSObject.Properties['tenant_id']) { $claims.tenant_id } else { $null }
+}
+
 # ── School and smoke login ──────────────────────────────────────────────────────
 
 # An app code works once and a token lives a few minutes, so log in now and use the token throughout.
@@ -120,7 +128,14 @@ function Find-School {
 Write-Host "School"
 $token = Get-Token $user $password
 if ($token) {
-    $settings = Invoke-Api $token GET "schools/settings"
+    $tenantId = Get-TenantId $token
+    try { $settings = Invoke-Api $token GET "schools/settings" }
+    catch {
+        if ("$_" -notmatch '\((Unauthorized|Forbidden|NotFound)\)') { throw }
+        # Signup creates the login before it saves the school, so a signup that stopped halfway leaves one.
+        Write-Host "  Keycloak accepts $user, but the app gives it no school (tenant_id '$tenantId'). Check it's orphaned before deleting it: DEPLOYMENT.md, 'A smoke login without a school'." -ForegroundColor Red
+        exit 1
+    }
     if ($settings.name -cne $SchoolName) {
         Write-Host "  $user logs in to '$($settings.name)', not '$SchoolName'. Use another smoke login." -ForegroundColor Red
         exit 1
@@ -130,7 +145,7 @@ if ($token) {
 else {
     # The app database came back without Keycloak's: signup would make a second school by that name.
     if ($superToken -and @(Find-School).Count) {
-        Write-Host "  $SchoolName exists, but $user can't log in to it. Delete the school in the backoffice, or recreate the login by hand." -ForegroundColor Red
+        Write-Host "  $SchoolName exists, but $user can't log in to it. See DEPLOYMENT.md, 'The smoke school exists but its login doesn't'." -ForegroundColor Red
         exit 1
     }
     Report create "$SchoolName, admin $user" "through signup"
@@ -153,6 +168,7 @@ else {
         throw
     }
     $token = $created.accessToken
+    $tenantId = $created.id
 }
 
 # ── Free access ─────────────────────────────────────────────────────────────────
@@ -162,16 +178,19 @@ if (-not $Superadmin) {
     Report skip "free access" "pass -Superadmin; without it the smoke test fails when the trial ends"
 }
 else {
-    $schools = @(Find-School)
-    if ($schools.Count -ne 1) { throw "Expected one school named '$SchoolName', found $($schools.Count)." }
-    $school = $schools[0]
-    if ($school.freeAccessGrantedAt -and -not $school.freeAccessLastDay) {
+    # By the smoke login's own school, not by name: another school could carry the name.
+    if (-not $tenantId) { throw "Found no school id for $user." }
+    # Not found also means the school has no subscription yet: signup starts none, and the grant does.
+    $school = $null
+    try { $school = Invoke-Api $superToken GET "admin/tenants/$tenantId" }
+    catch { if ("$_" -notmatch '\(NotFound\)') { throw } }
+    if ($school -and $school.freeAccessGrantedAt -and -not $school.freeAccessLastDay) {
         Report ok "free access, no end date"
     }
     else {
-        Report change "free access" "grant, no end date"
+        Report change "free access" $(if ($school) { "grant, no end date" } else { "start the subscription and grant, no end date" })
         if ($Apply) {
-            try { Invoke-Api $superToken PUT "admin/tenants/$($school.id)/free-access" @{ lastDay = $null } | Out-Null }
+            try { Invoke-Api $superToken PUT "admin/tenants/$tenantId/free-access" @{ lastDay = $null } | Out-Null }
             catch {
                 if ("$_" -match '\(Conflict\)') { Write-Host "  The school has a Stripe subscription. Cancel it first, or leave it." -ForegroundColor Red; exit 1 }
                 throw
@@ -227,27 +246,41 @@ else {
     if ($Apply) { $schema = Invoke-Api $token POST "classes/$($class.id)/schemas" @{ name = "Skema" } }
 }
 
+# The first three lessons Monday to Friday. Compared pair by pair, so a run that stopped halfway is finished
+# by the next one, and lessons already there are left as they are.
+$days = "Monday", "Tuesday", "Wednesday", "Thursday", "Friday"
+$wantedCount = $days.Count * 3
 $lessons = @(if ($schema) { Invoke-Api $token GET "classes/$($class.id)/schemas/$($schema.id)/slots" })
-if ($lessons.Count) {
-    Report ok "lektioner in 1.a's skema" "$($lessons.Count)"
+$have = @{}
+foreach ($l in $lessons) { $have["$($l.weekday)|$($l.timeSlotId)"] = $true }
+$missing = @(
+    $i = 0
+    foreach ($day in $days) {
+        foreach ($slot in @($slots | Select-Object -First 3)) {
+            if (-not $have.ContainsKey("$day|$($slot.id)")) { [pscustomobject]@{ Index = $i; Day = $day; Slot = $slot } }
+            $i++
+        }
+    }
+)
+# Before -Apply there may be no skema or time slots yet, so nothing to compare against.
+$missingCount = if ($schema -and $slots.Count -ge 3) { $missing.Count } else { $wantedCount }
+if ($missingCount -eq 0) {
+    Report ok "lektioner in 1.a's skema" "$wantedCount"
 }
 else {
-    Report create "lektioner in 1.a's skema" "the first three lessons Monday to Friday"
+    Report create "lektioner in 1.a's skema" "$missingCount of the first three lessons Monday to Friday"
     if ($Apply) {
+        if ($slots.Count -lt 3) { throw "The time slot template has $($slots.Count) lessons a day, not three." }
         $courses = @(Invoke-Api $token GET "courses")
         $pick = @("Dansk", "Matematik", "Engelsk" | ForEach-Object { $n = $_; $courses | Where-Object { $_.name -eq $n } | Select-Object -First 1 })
         if ($pick.Count -lt 3) { $pick = @($courses | Select-Object -First 3) }
         $teachers = @($staff["Anna Test"], $staff["Bo Test"])
-        $i = 0
-        foreach ($day in "Monday", "Tuesday", "Wednesday", "Thursday", "Friday") {
-            foreach ($slot in @($slots | Select-Object -First 3)) {
-                $course = $pick[$i % $pick.Count]
-                $room = if ($course.name -eq "Idræt") { $rooms["Gymnastiksalen"] } else { $rooms["Lokale 1"] }
-                Invoke-Api $token PUT "classes/$($class.id)/schemas/$($schema.id)/slots" @{
-                    timeSlotId = $slot.id; weekday = $day; courseId = $course.id; teacherId = $teachers[$i % 2].id; roomId = $room.id
-                } | Out-Null
-                $i++
-            }
+        foreach ($m in $missing) {
+            $course = $pick[$m.Index % $pick.Count]
+            $room = if ($course.name -eq "Idræt") { $rooms["Gymnastiksalen"] } else { $rooms["Lokale 1"] }
+            Invoke-Api $token PUT "classes/$($class.id)/schemas/$($schema.id)/slots" @{
+                timeSlotId = $m.Slot.id; weekday = $m.Day; courseId = $course.id; teacherId = $teachers[$m.Index % 2].id; roomId = $room.id
+            } | Out-Null
         }
     }
 }
