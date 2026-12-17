@@ -136,21 +136,8 @@ public sealed class VacationRegistrationController(AppDbContext db, VacationRegi
 
 	[HttpGet("open")]
 	[Authorize(Roles = Roles.Parent)]
-	public async Task<ActionResult<IReadOnlyList<WindowDto>>> GetOpenWindows(CancellationToken cancellationToken)
-	{
-		var today = DateOnly.FromDateTime(DateTime.UtcNow);
-
-		var windows = await db.VacationRegistrationWindows
-			.AsNoTracking()
-			.Where(w => w.IsOpen && w.RegistrationDeadline >= today)
-			.OrderBy(w => w.RegistrationDeadline)
-			.Select(w => new WindowDto(
-				w.Id, w.Title, w.RegistrationDeadline, w.CareStartDate, w.CareEndDate,
-				w.Granularity, w.IsOpen, w.Entries.Count, w.CreatedAt))
-			.ToListAsync(cancellationToken);
-
-		return Ok(windows);
-	}
+	public async Task<ActionResult<IReadOnlyList<WindowDto>>> GetOpenWindows(CancellationToken cancellationToken) =>
+		Ok(await vacationRegistrations.GetOpenWindowsAsync(cancellationToken));
 
 	[HttpGet("{id:guid}/my-entries")]
 	[Authorize(Roles = Roles.Parent)]

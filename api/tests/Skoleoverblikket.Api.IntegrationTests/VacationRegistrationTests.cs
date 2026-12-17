@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Skoleoverblikket.Api.Controllers;
 using Skoleoverblikket.Api.Data;
 using Skoleoverblikket.Api.IntegrationTests.Infrastructure;
@@ -20,6 +21,7 @@ namespace Skoleoverblikket.Api.IntegrationTests;
 ///   - Parent operations: list open windows, upsert own student, 403 for other student, 409 for closed window.
 ///   - Parent entry lifecycle: read own entries, edit without duplicating, delete, 409 after the deadline,
 ///     and closed or expired windows hidden from the parent's open list.
+///   - The deadline ends at midnight Danish time, not midnight UTC.
 /// </summary>
 [ClassDataSource<ApiFactory>(Shared = SharedType.PerTestSession)]
 public sealed class VacationRegistrationTests(ApiFactory factory)
@@ -566,6 +568,46 @@ public sealed class VacationRegistrationTests(ApiFactory factory)
 		await Assert.That(ids).Contains(lastDayWindow.Id);
 		await Assert.That(ids).DoesNotContain(closedWindow.Id);
 		await Assert.That(ids).DoesNotContain(expiredWindow.Id);
+	}
+
+	[Test]
+	public async Task Deadline_EndsAtDanishMidnight_NotUtcMidnight()
+	{
+		// 23:30 UTC on 10 March is 00:30 on 11 March in Denmark: a window with deadline 10 March has closed,
+		// even though the UTC date is still 10 March.
+		var deadline = new DateOnly(2026, 3, 10);
+		var afterDanishMidnight = new DateTimeOffset(2026, 3, 10, 23, 30, 0, TimeSpan.Zero);
+		const string subject = "parent-danish-midnight";
+		var (klass, _) = await TestDataBuilder.CreateClassWithSchemaAsync(_factory.Services, _tenantId, "DanishMidnightClass");
+		var student = await CreateStudentAsync(klass.Id, "Elev Midnat");
+		await CreateParentAsync(subject, student.Id);
+		var create = await _adminClient.PostAsJsonAsync("/api/v1/vacation-registration",
+			new VacationRegistrationController.CreateWindowRequest(
+				"Påskeferie", deadline, new DateOnly(2026, 3, 30), new DateOnly(2026, 4, 3),
+				VacationRegistrationGranularity.Days, IsOpen: true),
+			JsonOpts);
+		create.EnsureSuccessStatusCode();
+		var windowId = (await _adminClient.GetFromJsonAsync<List<VacationRegistrationController.WindowDto>>(
+			"/api/v1/vacation-registration", JsonOpts))!.Single(w => w.Title == "Påskeferie").Id;
+
+		await using var app = _factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+		{
+			services.RemoveAll<TimeProvider>();
+			services.AddSingleton<TimeProvider>(new FixedTimeProvider(afterDanishMidnight));
+		}));
+		using var parentClient = app.CreateClient();
+		parentClient.DefaultRequestHeaders.Add("X-Test-TenantId", _tenantId.ToString());
+		parentClient.DefaultRequestHeaders.Add("X-Test-Subject", subject);
+
+		var open = await parentClient.GetFromJsonAsync<List<VacationRegistrationController.WindowDto>>(
+			"/api/v1/vacation-registration/open", JsonOpts);
+		var upsert = await parentClient.PutAsJsonAsync(
+			$"/api/v1/vacation-registration/{windowId}/entries/{student.Id}",
+			new VacationRegistrationController.UpsertEntryRequest(["2026-03-30"], null),
+			JsonOpts);
+
+		await Assert.That(open!.Select(w => w.Id)).DoesNotContain(windowId);
+		await Assert.That(upsert.StatusCode).IsEqualTo(HttpStatusCode.Conflict);
 	}
 
 	private static async Task<List<VacationRegistrationController.MyEntryDto>> GetMyEntriesAsync(HttpClient parentClient, Guid windowId)

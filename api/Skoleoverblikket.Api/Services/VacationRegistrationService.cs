@@ -12,8 +12,25 @@ namespace Skoleoverblikket.Api.Services;
 /// records stay nested in <see cref="VacationRegistrationController"/> so their OpenAPI schema names, and with
 /// them the generated web client, are unchanged.
 /// </summary>
-public sealed class VacationRegistrationService(AppDbContext db, ITenantContext tenant, INotificationService notifications)
+public sealed class VacationRegistrationService(AppDbContext db, ITenantContext tenant, INotificationService notifications, TimeProvider time)
 {
+	/// <summary>
+	/// Windows parents can register in today: open, with the deadline not yet passed. The deadline is a Danish
+	/// date, so it ends at midnight Danish time, not midnight UTC.
+	/// </summary>
+	public async Task<List<WindowDto>> GetOpenWindowsAsync(CancellationToken cancellationToken)
+	{
+		var today = Today();
+		return await db.VacationRegistrationWindows
+			.AsNoTracking()
+			.Where(w => w.IsOpen && w.RegistrationDeadline >= today)
+			.OrderBy(w => w.RegistrationDeadline)
+			.Select(w => new WindowDto(
+				w.Id, w.Title, w.RegistrationDeadline, w.CareStartDate, w.CareEndDate,
+				w.Granularity, w.IsOpen, w.Entries.Count, w.CreatedAt))
+			.ToListAsync(cancellationToken);
+	}
+
 	/// <summary>Creates a window and, if it starts open, notifies every parent at the school.</summary>
 	public async Task<WindowDto> CreateWindowAsync(CreateWindowRequest req, CancellationToken cancellationToken)
 	{
@@ -215,10 +232,12 @@ public sealed class VacationRegistrationService(AppDbContext db, ITenantContext 
 			.Select(p => (Guid?)p.Id)
 			.FirstOrDefaultAsync(cancellationToken);
 
+	private DateOnly Today() => SchoolDayCalendar.DanishDate(time.GetUtcNow());
+
 	/// <summary>Saved when the window takes entries today, NotFound or WindowClosed otherwise.</summary>
 	private async Task<VacationEntryResult> GetWindowStateAsync(Guid windowId, CancellationToken cancellationToken)
 	{
-		var today = DateOnly.FromDateTime(DateTime.UtcNow);
+		var today = Today();
 		var window = await db.VacationRegistrationWindows
 			.Where(w => w.Id == windowId)
 			.Select(w => new { w.IsOpen, w.RegistrationDeadline })
