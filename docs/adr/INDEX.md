@@ -12,6 +12,7 @@ status: 'Living'
 | Concept | ADR |
 |---|---|
 | Tech stack (API, ORM, DB, frontend, auth, hosting) | [tech-stack](tech-stack.md) |
+| Public site — static Astro on the apex, Markdown for agents, app on `app.` subdomain | [marketing-site-astro](marketing-site-astro.md) |
 | Monorepo layout, OpenAPI type sharing, typed client generation | [monorepo-openapi](monorepo-openapi.md) |
 | Tenant routing (`/{slug}`), slug rules, slug immutability | [path-based-tenant-routing](path-based-tenant-routing.md) |
 | Laptop-first admin UI, phone-friendly staff views | [responsive-ui](responsive-ui.md) |

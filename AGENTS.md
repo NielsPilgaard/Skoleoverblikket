@@ -74,7 +74,8 @@ The repo is public. These rules come from a security review; each has a check th
 - Call the API only through the generated client (hey-api/openapi-ts), regenerated with `/codegen`. Never read, grep or diff `web/src/api/generated/` or `openapi/` (their lines are 12k+ characters). Find hook names from usages in `web/src/pages`.
 - Tailwind utility classes only. No CSS-in-JS, inline `style` props or component `.css` files.
 - Function components with hooks only.
-- Landing page cards come from `web/src/content/features.tsx`. Every sidebar route must be mapped in `sidebarRouteFeatures` (to a feature or `null`), or `tsc` fails. A new user-facing feature adds or updates its card in the same PR.
+- `web/` is the app only, on `app.skoleoverblikket.dk` (noindex). Public pages (landing, om, priser, legal, /nyheder) are the static Astro site in `site/` on `skoleoverblikket.dk`. Adding a page there: [FEATURES.md](docs/FEATURES.md#agent-readable-site).
+- Landing page cards come from `web/src/content/features.ts` (icons are SVG markup strings, so both builds can use them). Every sidebar route must be mapped in `web/src/content/sidebarRouteFeatures.ts` (to a feature or `null`), or `tsc` fails. A new user-facing feature adds or updates its card in the same PR.
 - `feat:` commit subjects feed the weekly `/nyheder` changelog draft (`.github/workflows/changelog.yml`), so describe what the user gets.
 
 ## Naming

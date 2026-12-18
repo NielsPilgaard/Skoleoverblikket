@@ -26,8 +26,8 @@ status: 'Ready'
 
 ## Phase 2: One page per feature (M)
 
-- [ ] `/funktioner/<slug>` for each entry in [features.tsx](../web/src/content/features.tsx). Extend the type with `slug` and optional `body` (a few paragraphs on what problem it solves, who uses it, and which module it belongs to). The landing page cards link to the pages.
-- [ ] Each page has one `h1`, a screenshot from `web/public/media/` with `width` and `height`, and a link to `/signup`.
+- [ ] `/funktioner/<slug>` for each entry in [features.ts](../web/src/content/features.ts). Extend the type with `slug` and optional `body` (a few paragraphs on what problem it solves, who uses it, and which module it belongs to). The landing page cards link to the pages.
+- [ ] Each page has one `h1`, a screenshot from `site/src/assets/media/` with `width` and `height`, and a link to `/signup`.
 - [ ] Entries without `body` don't get a page yet (no thin pages). The `/nyheder` workflow ([changelog.yml](../.github/workflows/changelog.yml)) keeps adding cards only.
 - [ ] Add a breadcrumb in JSON-LD (`BreadcrumbList`).
 

@@ -58,7 +58,7 @@ status: 'Proposed'
   - Small print: "Elev- og forældrelister sætter I selv ind på få minutter — vi hjælper gerne over et videoopkald."
   - Button "Få hjælp til at flytte" → `/book-demo?emne=flytning`, `data-testid="migration-cta"`.
 - [ ] Trust row: no change. Hero: no change (keep one message).
-- [ ] [features.tsx](../web/src/content/features.tsx): no new card (it's a service, not a feature, and no sidebar route).
+- [ ] [features.ts](../web/src/content/features.ts): no new card (it's a service, not a feature, and no sidebar route).
 
 ### 3. Request form — [DemoPage.tsx](../web/src/pages/DemoPage.tsx)
 

@@ -1,8 +1,8 @@
 name: Changelog
 
 # Every Monday Claude turns last week's `feat` commits into a Danish changelog entry
-# (web/src/content/changelog.ts, shown on /nyheder) and adds any new user-facing feature
-# to the landing page registry (web/src/content/features.tsx). Opens a PR for review;
+# (web/src/content/changelog.ts, shown on skoleoverblikket.dk/nyheder) and adds any new user-facing feature
+# to the landing page registry (web/src/content/features.ts). Opens a PR for review;
 # never pushes to main, since a push to main deploys (see ci.yml).
 #
 # Cost: same as nightly-improvement.yml. Claude usage comes from the subscription via
@@ -70,12 +70,13 @@ jobs:
         with:
           node-version: "24"
           cache: "npm"
-          cache-dependency-path: web/package-lock.json
+          cache-dependency-path: |
+            web/package-lock.json
+            site/package-lock.json
 
-      - name: Install web dependencies
+      - name: Install web and site dependencies
         if: steps.check.outputs.skip != 'true'
-        run: npm ci
-        working-directory: web
+        run: npm --prefix web ci && npm --prefix site ci
 
       - name: Run Claude
         id: claude
@@ -112,24 +113,28 @@ jobs:
                and length of the existing entries. At most 6 changes; merge small related ones. Fewer, stronger
                lines beat a long list: an entry with one good line is fine.
             4. If a change is a whole new feature area that the landing page doesn't cover, add it to `features` in
-               web/src/content/features.tsx (title, one or two sentence description for Hanne, an icon in the same
-               style). If a new sidebar item was added, map its route in `sidebarRouteFeatures`, using an existing
+               web/src/content/features.ts (title, one or two sentence description for Hanne, an icon as SVG markup in
+               the same style). If a new sidebar item was added, map its route in
+               web/src/content/sidebarRouteFeatures.ts, using an existing
                feature key, the new key, or null for plain setup pages. Do not rewrite existing features.
                Never promise more than the feature does: Danish schools read words like "vikardækning" or
                "fraværsregistrering" with specific expectations, so say exactly what it does and doesn't do.
-            5. Verify: `npm --prefix web run lint` and `npm --prefix web run build 2>&1 | tail -n 40`. Fix any error.
+            5. Verify: `npm --prefix web run lint`, `npm --prefix web run build 2>&1 | tail -n 40` and
+               `npm --prefix site run build 2>&1 | tail -n 40` (the landing page and /nyheder in site/ are built
+               from these files). Fix any error.
             6. Create branch `changelog/${{ steps.check.outputs.date }}`, commit with message
                `docs(changelog): add ${{ steps.check.outputs.date }} entry`, push, and run
                `gh pr create --base main --label changelog --title "docs(changelog): Nyheder ${{ steps.check.outputs.date }}" --body "<body>"`.
                Body: the commits you included, the ones you left out and why (one line each), and any new feature card.
 
             Hard limits:
-            - Only edit web/src/content/changelog.ts and web/src/content/features.tsx.
+            - Only edit web/src/content/changelog.ts, web/src/content/features.ts and
+              web/src/content/sidebarRouteFeatures.ts.
             - Never invent changes. Every sentence must trace back to a commit in the list.
           claude_args: |
             --model claude-opus-5-5
             --max-turns 40
-            --allowedTools "Read,Edit,Glob,Grep,Bash(git log:*),Bash(git show:*),Bash(git diff:*),Bash(git status:*),Bash(git checkout:*),Bash(git add:*),Bash(git commit:*),Bash(git push:*),Bash(gh pr create:*),Bash(npm --prefix web run lint:*),Bash(npm --prefix web run build:*),Bash(tail:*),Bash(head:*)"
+            --allowedTools "Read,Edit,Glob,Grep,Bash(git log:*),Bash(git show:*),Bash(git diff:*),Bash(git status:*),Bash(git checkout:*),Bash(git add:*),Bash(git commit:*),Bash(git push:*),Bash(gh pr create:*),Bash(npm --prefix web run lint:*),Bash(npm --prefix web run build:*),Bash(npm --prefix site run build:*),Bash(tail:*),Bash(head:*)"
 
       # Full output is hidden (public repo = public logs). Print only the commands
       # Claude ran, anything the allowlist blocked, and its final message.

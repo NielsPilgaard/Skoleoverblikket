@@ -57,3 +57,4 @@ Single repository, `/api` and `/web`. The API's OpenAPI spec is the single sourc
 ## Related Decisions
 
 - [tech-stack](tech-stack.md) — the ASP.NET Core + React choice this decision builds on
+- [marketing-site-astro](marketing-site-astro.md) — public pages are a separate static Astro site in `site/`
