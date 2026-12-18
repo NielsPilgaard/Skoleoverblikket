@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useAuth } from '../../auth/useAuth'
 import type { SearchHitKind } from '../../api/generated/types.gen'
 import { type NavItem, navIcons } from './navItems'
 import { useNavSearch } from './navSearch'
@@ -29,6 +30,7 @@ const recordIcons: Record<SearchHitKind, ReactNode> = {
  */
 export default function SidebarSearch({ pages }: { pages: readonly NavItem[] }) {
   const navigate = useNavigate()
+  const { isAdmin } = useAuth()
   const [query, setQuery] = useState('')
   const [focused, setFocused] = useState(false)
   const [active, setActive] = useState(0)
@@ -64,7 +66,9 @@ export default function SidebarSearch({ pages }: { pages: readonly NavItem[] }) 
     }
   })
 
-  if (!search.recordsEnabled) return null
+  // A superadmin previewing as admin may act as no role, or as parent or board: pages only then,
+  // because the record search would run as that role.
+  if (!search.recordsEnabled && !isAdmin) return null
 
   function go(path: string) {
     navigate(path)
@@ -133,7 +137,7 @@ export default function SidebarSearch({ pages }: { pages: readonly NavItem[] }) 
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           onKeyDown={onKeyDown}
-          placeholder="Fx: 1.a, vikar, ferie"
+          placeholder={search.recordsEnabled ? 'Fx: 1.a, vikar, ferie' : 'Fx: vikar, ferie'}
           data-testid="sidebar-search"
           className="w-full h-10 pl-9 pr-3 rounded-lg border border-gray-300 bg-white text-sm text-gray-900 placeholder:text-gray-500 focus:border-brand-500 focus:outline-hidden focus:ring-2 focus:ring-brand-500/40"
         />
