@@ -1,0 +1,47 @@
+---
+import Check from './Check.astro'
+
+interface Props {
+  title: string
+  monthlyPrice: number
+  yearlyPrice: number
+  features: string[]
+}
+// Shows both prices; the interval toggle on the front page hides one (data-only, global.css).
+const { title, monthlyPrice, yearlyPrice, features } = Astro.props
+const yearlySavings = monthlyPrice * 12 - yearlyPrice
+---
+
+<div class="bg-white text-gray-900 rounded-2xl shadow-xl overflow-hidden">
+  <div class="px-6 pt-6 pb-4 bg-brand-50 border-b border-brand-100 text-center">
+    <p class="text-sm font-medium text-brand-600 uppercase tracking-wide">{title}</p>
+    <div class="mt-2 flex items-end gap-1 justify-center">
+      <span class="text-lg text-gray-500 mb-2">+</span>
+      <span class="font-display text-5xl font-semibold text-brand-900">
+        <span data-only="Monthly">{monthlyPrice}</span>
+        <span data-only="Yearly">{Math.round(yearlyPrice / 12)}</span>
+      </span>
+      {' '}
+      <span class="text-lg text-gray-500 mb-2">kr/md</span>
+    </div>
+    <p class="text-sm text-gray-500 mt-1">
+      <span data-only="Monthly">inkl. moms · pr. skole</span>
+      <span data-only="Yearly">{yearlyPrice} kr/år · inkl. moms · pr. skole</span>
+    </p>
+    <div class="mt-2 flex items-center justify-center gap-2">
+      <span data-only="Yearly" class="px-2 py-0.5 text-xs font-medium rounded-full bg-green-100 text-green-700">
+        Spar {yearlySavings} kr/år
+      </span>
+    </div>
+  </div>
+  <div class="px-6 py-4 space-y-2">
+    {
+      features.map((f) => (
+        <div class="flex items-center gap-3 text-sm">
+          <Check />
+          <span>{f}</span>
+        </div>
+      ))
+    }
+  </div>
+</div>

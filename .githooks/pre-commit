@@ -7,7 +7,7 @@
 root=$(git rev-parse --show-toplevel) || exit 1
 cd "$root" || exit 1
 
-web=$(git diff --cached --name-only --diff-filter=ACMR -- 'web/src/*.ts' 'web/src/*.tsx' 'web/src/*.js' 'web/src/*.jsx' 'web/src/*.json' 'web/src/*.css' | grep -v '^web/src/api/generated/')
+web=$(git diff --cached --name-only --diff-filter=ACMR -- 'web/src/*.ts' 'web/src/*.tsx' 'web/src/*.js' 'web/src/*.jsx' 'web/src/*.json' 'web/src/*.css' 'site/src/*.ts' 'site/src/*.astro' 'site/src/*.css' 'site/scripts/*.mjs' | grep -v '^web/src/api/generated/')
 cs=$(git diff --cached --name-only --diff-filter=ACMR -- '*.cs' | grep -v '/Migrations/')
 
 if [ -n "$web" ]; then

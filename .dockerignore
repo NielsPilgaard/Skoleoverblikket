@@ -6,6 +6,8 @@
 **/obj
 web/dist
 web/dist-ssr
+site/dist
+site/.astro
 web/test-results
 web/playwright-report
 web/tests/e2e/.auth

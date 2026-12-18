@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { Helmet } from 'react-helmet-async'
-import SeoMeta from '../components/SeoMeta'
+import { SITE_URL } from '../constants/site'
 import keycloak, { seedPostSignupToken } from '../auth/keycloak'
 import { BILLING_INTERVAL_STORAGE_KEY, parseBillingInterval } from '../lib/billingInterval'
 import { problemDetail } from '../lib/problem'
@@ -122,11 +122,9 @@ export default function SignupPage() {
 
   return (
     <div className="min-h-screen bg-brand-50 flex items-center justify-center p-4">
-      <SeoMeta
-        title="Opret din skole — prøv gratis i 30 dage"
-        description="Opret din skole i Skoleoverblikket på 2 minutter. 30 dages gratis prøveperiode, intet kreditkort og ingen binding."
-        path="/signup"
-      />
+      <Helmet>
+        <title>Opret din skole — Skoleoverblikket</title>
+      </Helmet>
       <div className="bg-white rounded-2xl shadow-lg w-full max-w-md">
         {/* Header */}
         <div className="px-8 pt-8 pb-6 border-b border-gray-100 text-center">
@@ -142,65 +140,115 @@ export default function SignupPage() {
         <form onSubmit={handleSubmit} className="px-8 py-6 space-y-5">
           {/* School name */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Skolens navn *</label>
+            <label
+              htmlFor="signup-field-name"
+              className="block text-sm font-medium text-gray-700 mb-1"
+            >
+              Skolens navn *
+            </label>
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Vores Friskole"
               required
               autoFocus
+              id="signup-field-name"
+              autoComplete="organization"
+              aria-invalid={!!errors.name}
+              aria-describedby={errors.name ? 'signup-field-name-error' : undefined}
               data-testid="signup-name"
               className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-hidden focus:ring-2 focus:ring-brand-500 focus:border-transparent"
             />
-            {errors.name && <p className="mt-1 text-xs text-red-600">{errors.name}</p>}
+            {errors.name && (
+              <p id="signup-field-name-error" className="mt-1 text-xs text-red-600">
+                {errors.name}
+              </p>
+            )}
           </div>
 
           {/* Admin name */}
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Fornavn *</label>
+              <label
+                htmlFor="signup-field-first-name"
+                className="block text-sm font-medium text-gray-700 mb-1"
+              >
+                Fornavn *
+              </label>
               <input
                 value={adminFirstName}
                 onChange={(e) => setAdminFirstName(e.target.value)}
                 placeholder="Anne"
                 required
+                id="signup-field-first-name"
+                autoComplete="given-name"
+                aria-invalid={!!errors.adminFirstName}
+                aria-describedby={
+                  errors.adminFirstName ? 'signup-field-first-name-error' : undefined
+                }
                 data-testid="signup-first-name"
                 className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-hidden focus:ring-2 focus:ring-brand-500 focus:border-transparent"
               />
               {errors.adminFirstName && (
-                <p className="mt-1 text-xs text-red-600">{errors.adminFirstName}</p>
+                <p id="signup-field-first-name-error" className="mt-1 text-xs text-red-600">
+                  {errors.adminFirstName}
+                </p>
               )}
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Efternavn *</label>
+              <label
+                htmlFor="signup-field-last-name"
+                className="block text-sm font-medium text-gray-700 mb-1"
+              >
+                Efternavn *
+              </label>
               <input
                 value={adminLastName}
                 onChange={(e) => setAdminLastName(e.target.value)}
                 placeholder="Jensen"
                 required
+                id="signup-field-last-name"
+                autoComplete="family-name"
+                aria-invalid={!!errors.adminLastName}
+                aria-describedby={errors.adminLastName ? 'signup-field-last-name-error' : undefined}
                 data-testid="signup-last-name"
                 className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-hidden focus:ring-2 focus:ring-brand-500 focus:border-transparent"
               />
               {errors.adminLastName && (
-                <p className="mt-1 text-xs text-red-600">{errors.adminLastName}</p>
+                <p id="signup-field-last-name-error" className="mt-1 text-xs text-red-600">
+                  {errors.adminLastName}
+                </p>
               )}
             </div>
           </div>
 
           {/* Email */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">E-mail *</label>
+            <label
+              htmlFor="signup-field-email"
+              className="block text-sm font-medium text-gray-700 mb-1"
+            >
+              E-mail *
+            </label>
             <input
               type="email"
               value={adminEmail}
               onChange={(e) => setAdminEmail(e.target.value)}
               placeholder="anne@vores-friskole.dk"
               required
+              id="signup-field-email"
+              autoComplete="email"
+              aria-invalid={!!errors.adminEmail}
+              aria-describedby={errors.adminEmail ? 'signup-field-email-error' : undefined}
               data-testid="signup-email"
               className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-hidden focus:ring-2 focus:ring-brand-500 focus:border-transparent"
             />
             {errors.adminEmail && (
-              <p className="mt-1 text-xs text-red-600" data-testid="signup-email-error">
+              <p
+                id="signup-field-name-error"
+                className="mt-1 text-xs text-red-600"
+                data-testid="signup-email-error"
+              >
                 {errors.adminEmail}
               </p>
             )}
@@ -208,7 +256,12 @@ export default function SignupPage() {
 
           {/* Password */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Adgangskode *</label>
+            <label
+              htmlFor="signup-field-password"
+              className="block text-sm font-medium text-gray-700 mb-1"
+            >
+              Adgangskode *
+            </label>
             <div className="relative">
               <input
                 type={showPassword ? 'text' : 'password'}
@@ -218,6 +271,10 @@ export default function SignupPage() {
                 required
                 minLength={8}
                 maxLength={128}
+                id="signup-field-password"
+                autoComplete="new-password"
+                aria-invalid={!!errors.adminPassword}
+                aria-describedby={errors.adminPassword ? 'signup-field-password-error' : undefined}
                 data-testid="signup-password"
                 className="w-full px-3 py-2 pr-10 border border-gray-300 rounded-lg text-sm focus:outline-hidden focus:ring-2 focus:ring-brand-500 focus:border-transparent"
               />
@@ -256,7 +313,9 @@ export default function SignupPage() {
               </button>
             </div>
             {errors.adminPassword && (
-              <p className="mt-1 text-xs text-red-600">{errors.adminPassword}</p>
+              <p id="signup-field-password-error" className="mt-1 text-xs text-red-600">
+                {errors.adminPassword}
+              </p>
             )}
           </div>
 
@@ -272,7 +331,8 @@ export default function SignupPage() {
               <span>
                 Jeg accepterer{' '}
                 <a
-                  href="/databehandleraftale"
+                  href={`${SITE_URL}/databehandleraftale`}
+                  data-testid="signup-dpa-link"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="text-brand-600 hover:underline"

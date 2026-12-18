@@ -16,6 +16,8 @@ paths=(
   web ':(exclude)web/tests' ':(exclude)web/playwright*.config.ts'
   ':(exclude)web/tsconfig.playwright.json' ':(exclude)web/eslint.config.js'
   openapi
+  # The site image (marketing site on skoleoverblikket.dk), which also reads web/src/content.
+  site
   infrastructure/keycloak
   # Dokploy reads it from the repo on each deploy. Postgres and the backup agent are pinned by
   # sha here, so they deploy only through this file.

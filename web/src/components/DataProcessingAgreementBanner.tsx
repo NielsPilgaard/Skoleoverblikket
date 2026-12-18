@@ -6,6 +6,7 @@ import {
 } from '../api/generated/@tanstack/react-query.gen'
 import { useAuth } from '../auth/useAuth'
 import { DPA_VERSION } from '../content/dataProcessing'
+import { SITE_URL } from '../constants/site'
 import { problemDetail } from '../lib/problem'
 
 /** Asks admins to accept the databehandleraftale until the school has accepted the current version. */
@@ -34,7 +35,7 @@ export default function DataProcessingAgreementBanner() {
           ? 'Databehandleraftalen er opdateret. Læs den nye version og acceptér den på vegne af skolen.'
           : 'Skolen mangler at acceptere databehandleraftalen, som GDPR kræver, når vi behandler skolens data.'}{' '}
         <a
-          href="/databehandleraftale"
+          href={`${SITE_URL}/databehandleraftale`}
           target="_blank"
           rel="noopener noreferrer"
           className="font-medium underline hover:text-amber-700"

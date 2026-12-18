@@ -66,7 +66,7 @@ jobs:
       - name: Check images exist
         run: |
           missing=0
-          for name in api web keycloak; do
+          for name in api web site keycloak; do
             image="ghcr.io/nielspilgaard/skoleoverblikket-$name:$IMAGE_TAG"
             if docker buildx imagetools inspect "$image" > /dev/null 2>&1; then
               echo "Found $image"

@@ -103,11 +103,11 @@
       "directAccessGrantsEnabled": true,
       "redirectUris": [
         "http://localhost:5173/*",
-        "https://skoleoverblikket.dk/*"
+        "https://app.skoleoverblikket.dk/*"
       ],
       "webOrigins": [
         "http://localhost:5173",
-        "https://skoleoverblikket.dk"
+        "https://app.skoleoverblikket.dk"
       ],
       "defaultClientScopes": [
         "profile",

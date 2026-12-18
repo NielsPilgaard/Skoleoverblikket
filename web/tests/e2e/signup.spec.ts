@@ -65,16 +65,24 @@ test('signup requires accepting the databehandleraftale', async ({ page }) => {
   await expect(submit).toBeEnabled()
 })
 
-test('databehandleraftale and sub-processor list are public', async ({ page }) => {
-  await page.goto('/')
-  await expect(page.getByTestId('footer-link-databehandleraftale')).toHaveAttribute(
+test('signup links to the databehandleraftale on the marketing site', async ({ page }) => {
+  await page.goto('/signup')
+  await expect(page.getByTestId('signup-dpa-link')).toHaveAttribute(
     'href',
-    '/databehandleraftale'
+    'https://skoleoverblikket.dk/databehandleraftale'
   )
+})
 
-  await page.goto('/databehandleraftale')
-  await expect(page.getByRole('heading', { name: 'Databehandleraftale', level: 1 })).toBeVisible()
-
-  await page.goto('/underdatabehandlere')
-  await expect(page.getByTestId('sub-processor-list')).toContainText('OVHcloud')
+// Exception to the data-testid rule: browser agents and screen readers find fields by their label,
+// so this test fails if a label stops naming its field.
+test('signup fields are named by their labels', async ({ page }) => {
+  await page.goto('/signup')
+  await expect(page.getByLabel('Skolens navn *')).toHaveAttribute('autocomplete', 'organization')
+  await expect(page.getByLabel('Fornavn *')).toHaveAttribute('autocomplete', 'given-name')
+  await expect(page.getByLabel('Efternavn *')).toHaveAttribute('autocomplete', 'family-name')
+  await expect(page.getByLabel('E-mail *')).toHaveAttribute('autocomplete', 'email')
+  await expect(page.getByLabel('Adgangskode *', { exact: true })).toHaveAttribute(
+    'autocomplete',
+    'new-password',
+  )
 })

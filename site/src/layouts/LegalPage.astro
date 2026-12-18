@@ -1,0 +1,24 @@
+---
+import Base from './Base.astro'
+
+/** Shell for the legal pages: privatlivspolitik, databehandleraftale, underdatabehandlere. */
+interface Props {
+  title: string
+  description: string
+  updated: string
+}
+const { title, description, updated } = Astro.props
+---
+
+<Base title={title} description={description}>
+  <main class="flex-1 py-20 px-6">
+    <div class="max-w-2xl mx-auto">
+      <h1 class="font-display text-3xl sm:text-5xl font-semibold text-brand-900 leading-tight sm:leading-none mb-2 break-words">
+        {title}
+      </h1>
+      <p class="text-sm text-gray-400 mb-10">{updated}</p>
+
+      <div class="space-y-10 text-gray-700 leading-relaxed"><slot /></div>
+    </div>
+  </main>
+</Base>

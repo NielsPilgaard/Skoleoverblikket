@@ -1,0 +1,48 @@
+---
+import { changelog } from '../../../web/src/content/changelog'
+import Base from '../layouts/Base.astro'
+
+const dateFormat = new Intl.DateTimeFormat('da-DK', {
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'UTC',
+})
+---
+
+<Base
+  title="Nyheder"
+  description="Se hvad der er nyt i Skoleoverblikket. Vi forbedrer systemet hver uge ud fra skolernes ønsker."
+>
+  <main class="flex-1 py-20 px-6">
+    <div class="max-w-2xl mx-auto">
+      <h1 class="font-display text-4xl sm:text-5xl font-semibold text-brand-900 leading-tight sm:leading-none mb-4">
+        Nyheder
+      </h1>
+      <p class="text-brand-600 text-lg font-medium mb-12">
+        Skoleoverblikket bliver bedre hver uge. Her kan du se, hvad der er nyt.
+      </p>
+  
+      <ol class="space-y-12" data-testid="changelog-list">
+        {changelog.map((entry) => (
+          <li class="border-l-2 border-brand-200 pl-6">
+            <time datetime={entry.date} class="text-sm text-gray-500">
+              {dateFormat.format(new Date(entry.date))}
+            </time>
+            <h2 class="font-display text-2xl font-semibold text-gray-900 mt-1 mb-3">
+              {entry.title}
+            </h2>
+            <ul class="space-y-2 text-gray-700 leading-relaxed">
+              {entry.changes.map((change) => (
+                <li class="flex gap-2">
+                  <span class="mt-2.5 w-1.5 h-1.5 rounded-full bg-brand-400 shrink-0" />
+                  <span>{change}</span>
+                </li>
+              ))}
+            </ul>
+          </li>
+        ))}
+      </ol>
+    </div>
+  </main>
+</Base>

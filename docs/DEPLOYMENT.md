@@ -50,7 +50,7 @@ These have non-empty values in `appsettings.json` that are correct for productio
 
 | Environment variable        | Default                     | Description                                                                                 |
 | --------------------------- | --------------------------- | ------------------------------------------------------------------------------------------- |
-| `App__BaseUrl`              | `https://skoleoverblikket.dk`    | Used to construct absolute URLs in emails and webhooks.                                     |
+| `App__BaseUrl`              | `https://app.skoleoverblikket.dk` | The app. Absolute URLs in emails, Stripe return URLs and the storage CORS origin.          |
 | `Keycloak__MetadataAddress` | _(empty — auto-discovered)_ | Override only if your Keycloak OIDC discovery endpoint is at a non-standard path.           |
 | `ElmahIo__ApiKey`           | _(empty — disabled)_        | elmah.io API key. Error logging to elmah.io activates only when both this and `ElmahIo__LogId` are set. In `docker-compose.prod.yml`, set the host-side variable `ElmahIo_ApiKey` (single underscore) — Compose maps it to the container config key `ElmahIo__ApiKey`. |
 | `ElmahIo__LogId`            | _(empty — disabled)_        | elmah.io log ID (GUID). Only errors (uncaught request exceptions and `LogLevel.Error`+) are sent. In `docker-compose.prod.yml`, set the host-side variable `ElmahIo_LogId` (single underscore) — Compose maps it to the container config key `ElmahIo__LogId`. |
@@ -140,7 +140,7 @@ A restore that brings back the Keycloak database needs none of this. Without it,
    pwsh scripts/sync-keycloak-auth.ps1 debian@<vps> -AdminUser <your master admin> -Superadmin <your email> -Apply
    ```
 
-   A new superadmin gets a temporary password the script asks for, and sets a new password and an authenticator app on first login. Log in once at skoleoverblikket.dk before step 3. The script never changes an existing user's password, and refuses to give the role to a login that exists without it: anyone can sign up a school with your email first. If that login is yours, add the role in the admin console; if not, delete it and run again. After rotating the SMTP password, add `-ResetSmtpPassword`: Keycloak doesn't show the stored one, so the script can't tell it changed.
+   A new superadmin gets a temporary password the script asks for, and sets a new password and an authenticator app on first login. Log in once at app.skoleoverblikket.dk before step 3. The script never changes an existing user's password, and refuses to give the role to a login that exists without it: anyone can sign up a school with your email first. If that login is yours, add the role in the admin console; if not, delete it and run again. After rotating the SMTP password, add `-ResetSmtpPassword`: Keycloak doesn't show the stored one, so the script can't tell it changed.
 3. The smoke school, through the public API, with the GitHub `production` secrets' values:
 
    ```powershell
@@ -215,6 +215,20 @@ $KC update clients/$CID/default-client-scopes/$SID -r Skoleoverblikket
 ```
 
 Check it by inviting a staff member: the invitation is sent instead of failing.
+
+The app moved to `app.skoleoverblikket.dk`, and the static marketing site in `site/` took over `skoleoverblikket.dk` ([marketing-site-astro](adr/marketing-site-astro.md)). Roll it out in this order:
+
+1. DNS: an `A` record for `app.skoleoverblikket.dk` pointing at the VPS. Wait until it resolves, so Traefik can get its certificate on the first request.
+2. Keycloak: allow the new address on the web client, keeping the old one until the deploy is done. Logins on the new host fail with "Invalid parameter: redirect_uri" until this is done.
+
+   ```bash
+   KC="docker exec -i <keycloak container> /opt/keycloak/bin/kcadm.sh"
+   CID=$($KC get clients -r Skoleoverblikket -q clientId=skoleoverblikket-web --fields id --format csv --noquotes)
+   $KC update clients/$CID -r Skoleoverblikket -s 'redirectUris=["http://localhost:5173/*","https://app.skoleoverblikket.dk/*","https://skoleoverblikket.dk/*"]' -s 'webOrigins=["http://localhost:5173","https://app.skoleoverblikket.dk","https://skoleoverblikket.dk"]'
+   ```
+
+3. Merge and deploy. `deploy.mjs` sets `SITE_IMAGE`, and the CD watch checks both hosts.
+4. Check that logging in on `https://app.skoleoverblikket.dk` works and that `curl -H 'Accept: text/markdown' https://skoleoverblikket.dk/om` returns Markdown. Then run the update in step 2 again without the two `https://skoleoverblikket.dk` entries.
 
 Add a step here for each later realm change.
 
@@ -292,7 +306,7 @@ CD ([cd.yml](../.github/workflows/cd.yml)) watches prod for 15 minutes after eac
 
 ## Frontend
 
-The frontend is a static SPA served by nginx. The Keycloak URL is baked in at build time and can be overridden when the container starts.
+The app (`web/`, on `app.skoleoverblikket.dk`) is a static SPA served by nginx. The Keycloak URL is baked in at build time and can be overridden when the container starts. The marketing site (`site/`, on `skoleoverblikket.dk`) takes no variables: its links to the app default to `https://app.skoleoverblikket.dk` (`PUBLIC_APP_URL` at build time; the dev stack sets `http://localhost:5173`).
 
 | Variable            | When | Description |
 | ------------------- | ---- | ----------- |

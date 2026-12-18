@@ -6,7 +6,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["web/src/**", "!web/src/api/generated", "!web/dist"]
+    "includes": ["web/src/**", "!web/src/api/generated", "!web/dist", "site/src/**", "site/scripts/**", "site/astro.config.mjs"]
   },
   "formatter": {
     "enabled": true,
@@ -65,5 +65,18 @@
         }
       }
     }
-  }
+  },
+  "overrides": [
+    {
+      "includes": ["**/*.astro"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noUnusedImports": "off",
+            "noUnusedVariables": "off"
+          }
+        }
+      }
+    }
+  ]
 }
