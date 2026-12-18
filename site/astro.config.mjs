@@ -24,7 +24,7 @@ export default defineConfig({
         return {
           ...item,
           lastmod: route.lastModified,
-          changefreq: route.changefreq,
+          changefreq: /** @type {import('@astrojs/sitemap').SitemapItem['changefreq']} */ (route.changefreq),
           priority: route.priority,
         }
       },
