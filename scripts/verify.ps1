@@ -63,6 +63,12 @@ if (-not $SkipFrontend) {
         Set-Location "$RepoRoot/web"
         npm run build
     }
+
+    # After the build: it generates the API client that src/ imports.
+    Step "Knip (unused files, exports, dependencies)" {
+        Set-Location "$RepoRoot/web"
+        npx knip --no-progress
+    }
 }
 
 if (-not $SkipDotnet) {

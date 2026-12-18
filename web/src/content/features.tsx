@@ -231,7 +231,10 @@ export type FeatureKey = (typeof features)[number]['key']
 /**
  * Which landing-page feature covers each sidebar page; null for basic setup pages not worth
  * marketing on their own. Adding a sidebar item without an entry here fails `tsc`, so every new
- * page gets a conscious "is this on the landing page?" decision.
+ * page gets a conscious "is this on the landing page?" decision. Exported only so `noUnusedLocals`
+ * keeps the check; nothing imports it.
+ *
+ * @public
  */
 export const sidebarRouteFeatures = {
   '/dashboard': null,

@@ -89,6 +89,11 @@ jobs:
         run: npm run build
         working-directory: web
 
+      # After the build: it generates the API client that src/ imports.
+      - name: Unused code (Knip)
+        run: npx knip --no-progress
+        working-directory: web
+
   # docker-compose.prod.yml is hand-written, so catch YAML and schema mistakes before Dokploy does.
   # The profile makes compose check postgres and backup-agent too.
   prod-compose:
