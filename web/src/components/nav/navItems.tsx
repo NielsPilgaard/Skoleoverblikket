@@ -7,6 +7,7 @@ import {
 } from '../../api/generated/@tanstack/react-query.gen'
 import { useAuth } from '../../auth/useAuth'
 import { useSubscription } from '../../hooks/useSubscription'
+import { pageKeywords } from './pageKeywords'
 
 export interface NavItem {
   to: string
@@ -29,6 +30,8 @@ export interface NavItem {
   footer?: boolean
   /** Active only on this exact path, not on its subpaths. */
   end?: boolean
+  /** Other words people search for this page by (pageKeywords.ts). */
+  keywords?: readonly string[]
 }
 
 /** A nav icon: 24×24 stroked SVG contents at 18 px. The bottom bar scales it with CSS. */
@@ -499,7 +502,7 @@ export type SidebarRoute =
   | Extract<(typeof navItemDefinitions)[number], { staffTo: string }>['staffTo']
 
 /** Account and settings links, at the bottom of the sidebar and of Mere. `/setup` shows only until the setup guide is done. */
-const footerItemDefinitions: readonly NavItem[] = [
+const footerItemDefinitions = [
   { to: '/setup', label: 'Opsætningsguide', adminOnly: true, order: 0, icon: icons.star },
   { to: '/abonnement', label: 'Abonnement', adminOnly: true, order: 1, icon: icons.card },
   {
@@ -524,7 +527,15 @@ const footerItemDefinitions: readonly NavItem[] = [
     icon: icons.person,
   },
   { to: '/min-konto', label: 'Min konto', order: 5, icon: icons.person },
-].map((item) => ({ ...item, footer: true }))
+] as const satisfies readonly NavItem[]
+
+/** Every footer target. */
+export type FooterRoute = (typeof footerItemDefinitions)[number]['to']
+
+const footerItems: readonly NavItem[] = footerItemDefinitions.map((item) => ({
+  ...item,
+  footer: true,
+}))
 
 export type NavBlock =
   | { kind: 'item'; item: NavItem }
@@ -590,6 +601,11 @@ export function currentItem(pathname: string, items: readonly NavItem[]): NavIte
   return best
 }
 
+function withKeywords(item: NavItem): NavItem {
+  const keywords = pageKeywords[item.to as SidebarRoute | FooterRoute]
+  return keywords ? { ...item, keywords } : item
+}
+
 /** The nav items this person sees, as the sidebar shows them, and the footer links. */
 export function useNavItems(): { items: NavItem[]; footer: NavItem[] } {
   const { isAdmin, isParent, isBoard } = useAuth()
@@ -635,18 +651,21 @@ export function useNavItems(): { items: NavItem[]; footer: NavItem[] } {
           item.staffTo && !isAdmin
             ? { ...item, to: item.staffTo, label: item.staffLabel ?? item.label }
             : item
-        ),
+        )
+        .map(withKeywords),
     [isAdmin, isParent, isBoard, hasParentModule, hasBoardModule, hasLinks]
   )
 
   const footer = useMemo(
     () =>
-      footerItemDefinitions.filter((item) => {
-        if (item.to === '/setup' && wizardDone) return false
-        if (item.adminOnly) return isAdmin
-        if (item.parentOnly) return isParent
-        return true
-      }),
+      footerItems
+        .filter((item) => {
+          if (item.to === '/setup' && wizardDone) return false
+          if (item.adminOnly) return isAdmin
+          if (item.parentOnly) return isParent
+          return true
+        })
+        .map(withKeywords),
     [isAdmin, isParent, wizardDone]
   )
 

@@ -13,9 +13,9 @@ import {
   useMobileTabs,
   useNavItems,
 } from './navItems'
+import { useNavSearch } from './navSearch'
 import { readRecentPages, recentPagesKey, rememberRecentPage } from './recentPages'
-import { searchHitPath, searchKindLabel, useRecordSearch } from './recordSearch'
-import { matchesSearch } from './search'
+import { searchHitPath, searchKindLabel } from './recordSearch'
 
 const MAX_RECENT = 3
 
@@ -106,15 +106,10 @@ function MoreSheet({ id, items, footer, tabs, recent, onClose }: MoreSheetProps)
 
   const tabTargets = new Set(tabs.map((t) => t.to))
   const blocks = buildNavBlocks(items.filter((item) => !tabTargets.has(item.to)))
-  const hits = query.trim()
-    ? [...items, ...footer].filter((item) => matchesSearch(item.label, query))
-    : null
-  const records = useRecordSearch(query)
-  // Enter never opens a hit left over from earlier text.
-  const firstRecord = records.pending ? undefined : records.hits[0]
-  const firstTarget = hits?.[0]?.to ?? (firstRecord ? searchHitPath(firstRecord) : null)
+  const pages = useMemo(() => [...items, ...footer], [items, footer])
+  const search = useNavSearch(query, pages)
   const closeAfterLink = () => onClose(false)
-  const placeholder = records.enabled ? 'Søg efter side, klasse, elev …' : 'Søg efter en side'
+  const placeholder = search.recordsEnabled ? 'Søg efter side, klasse, elev …' : 'Søg efter en side'
 
   return (
     <>
@@ -140,15 +135,17 @@ function MoreSheet({ id, items, footer, tabs, recent, onClose }: MoreSheetProps)
           Mere
         </h2>
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 pt-3 pb-2">
-          {hits ? (
+          {search.searching ? (
             <>
-              {hits.map((item) => (
+              {search.pages.map((item) => (
                 <SheetLink key={item.to} item={item} onNavigate={closeAfterLink} />
               ))}
-              {!records.pending && records.hits.length > 0 && (
+              {search.records.length > 0 && (
                 <section aria-label="Klasser, personer og lokaler" data-testid="more-records">
-                  {hits.length > 0 && <div className="mx-3 my-2 border-t border-gray-100" />}
-                  {records.hits.map((hit) => (
+                  {search.pages.length > 0 && (
+                    <div className="mx-3 my-2 border-t border-gray-100" />
+                  )}
+                  {search.records.map((hit) => (
                     <NavLink
                       key={`${hit.kind}-${hit.id}`}
                       to={searchHitPath(hit)}
@@ -164,13 +161,9 @@ function MoreSheet({ id, items, footer, tabs, recent, onClose }: MoreSheetProps)
                   ))}
                 </section>
               )}
-              {hits.length === 0 && records.hits.length === 0 && !records.pending && (
+              {search.pages.length === 0 && search.records.length === 0 && !search.pending && (
                 <p data-testid="more-search-empty" className="px-3 py-6 text-sm text-gray-500">
-                  {records.failed
-                    ? 'Kunne ikke søge i klasser og personer. Prøv igen.'
-                    : records.active
-                      ? 'Intet matcher'
-                      : 'Ingen sider matcher'}
+                  {search.emptyText}
                 </p>
               )}
             </>
@@ -256,9 +249,9 @@ function MoreSheet({ id, items, footer, tabs, recent, onClose }: MoreSheetProps)
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && firstTarget) {
+                if (e.key === 'Enter' && search.firstPath) {
                   e.preventDefault()
-                  navigate(firstTarget)
+                  navigate(search.firstPath)
                   onClose(false)
                 }
               }}

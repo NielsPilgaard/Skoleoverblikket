@@ -4,6 +4,7 @@ import { useAuth } from '../auth/useAuth'
 import Logo from './Logo'
 import NotificationBell from './NotificationBell'
 import RoleSwitcher from './RoleSwitcher'
+import SidebarSearch from './nav/SidebarSearch'
 import { useSchoolBrand } from './nav/useSchoolBrand'
 import {
   buildNavBlocks,
@@ -72,6 +73,7 @@ export default function Sidebar() {
   const { pathname } = useLocation()
 
   const navBlocks = useMemo(() => buildNavBlocks(items), [items])
+  const pages = useMemo(() => [...items, ...footer], [items, footer])
 
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(() => {
     try {
@@ -140,6 +142,8 @@ export default function Sidebar() {
           <NotificationBell variant="dark" />
         </div>
       </div>
+
+      <SidebarSearch pages={pages} />
 
       {/* Nav */}
       <nav className="flex-1 px-3 py-4 overflow-y-auto [scrollbar-width:thin] [scrollbar-color:var(--color-brand-700)_transparent]">
