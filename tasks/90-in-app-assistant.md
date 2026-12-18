@@ -186,8 +186,8 @@ Code in `../Kupro`: `src/Kupro.Api/Features/Voice/`, `web/src/features/voice/`, 
 
 ### Phase 1: search on laptop, no AI
 
-- [ ] The box on laptop and phone, with what Mere already has: `recordSearch.ts` for records and `navItems` for pages. Useful by itself and ships alone.
-- [ ] Synonyms for pages ("sygemelding" finds Vikardækning, "ringetider" finds the right settings page).
+- [x] The box on laptop and phone, with what Mere already has: `recordSearch.ts` for records and `navItems` for pages. Useful by itself and ships alone. Built 2026-12-18: `SidebarSearch` for staff and admins (parents and board aren't users of the assistant, D8), arrow keys and Enter, Escape empties it. The placeholder gives examples that work without AI ("Fx: 1.a, vikar, ferie") until Phase 3.
+- [x] Synonyms for pages ("sygemelding" finds Vikardækning, "ringetider" finds the right settings page): `pageKeywords.ts`, shared with Mere. A label match ranks above a keyword match, and keywords need three letters.
 
 ### Phase 2: help articles
 

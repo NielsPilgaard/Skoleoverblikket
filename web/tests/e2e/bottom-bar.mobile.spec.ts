@@ -65,7 +65,10 @@ test('admin: tabs, Mere with search and recent pages, Escape returns focus', asy
   await expect(sheet).toBeHidden()
   await expect(more).toHaveClass(/text-brand-700/)
 
+  // Other words for a page find it too, tabs included.
   await more.click()
+  await sheet.getByTestId('more-search').fill('sygemelding')
+  await expect(sheet.getByTestId('nav-link-vikardaekning')).toBeVisible()
   await sheet.getByTestId('more-search').fill('xyzzy')
   await expect(sheet.getByTestId('more-search-empty')).toHaveText('Intet matcher')
   await page.keyboard.press('Escape')
