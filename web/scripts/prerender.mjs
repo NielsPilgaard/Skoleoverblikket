@@ -15,7 +15,11 @@ const { render, PRERENDERED_PATHS } = await import(
 )
 
 const template = fs.readFileSync(path.join(distDir, 'index.html'), 'utf-8')
-const shellHeadTags = [/<title>[\s\S]*?<\/title>/, /<meta name="description"[^>]*>/]
+const shellHeadTags = [
+  /<title>[\s\S]*?<\/title>/,
+  /<meta name="description"[^>]*>/,
+  /<meta name="robots" content="noindex"[^>]*>/,
+]
 for (const re of shellHeadTags) {
   if (!re.test(template)) throw new Error(`prerender: ${re} not found in dist/index.html`)
 }

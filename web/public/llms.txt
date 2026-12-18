@@ -1,0 +1,28 @@
+# Skoleoverblikket
+
+> Billig og enkel administrationssoftware til danske skoler, især friskoler og privatskoler. Skema med konfliktkontrol i realtid, SFO, ugeplan, vikardækning, fravær, ferieindmelding, forældrekontakt, filer og bestyrelse samlet i ét system. Kun på dansk. 30 dages gratis prøveperiode, derefter månedlig eller årlig betaling.
+
+Skoleoverblikket er bygget til den typiske friskole med omkring 300 elever og 25 medarbejdere. Skolesekretæren skal kunne bruge det uden oplæring. Skemaplanlægning foregår på computer; medarbejdere og forældre kan bruge alt på mobilen.
+
+Priser (inkl. moms, pr. skole, ingen bindingsperiode, intet kreditkort i prøveperioden):
+
+- Basis: 300 kr./md. eller 3.000 kr./år. Ubegrænset antal klasser og lærere, skema med konfliktkontrol, medarbejder- og lokaleskemaer, SFO, ugeplan, vikardækning, kalender, ferieindmelding, filer (100 GB) og e-mail-support.
+- Forældremodul: +300 kr./md. eller 3.000 kr./år. Ugeplaner og kalender for forældre, kontaktbog og beskeder, kontaktbibliotek, fravær og fremmøde.
+- Bestyrelse & Tilsyn: +300 kr./md. eller 3.000 kr./år. Filer til bestyrelsen, overblik over stå-mål-med og UVM-timetal pr. fag.
+
+Tillægsmodulerne kræver Basis. Alle data gemmes på servere i EU.
+
+## Sider
+
+- [Forside](https://skoleoverblikket.dk/): Funktioner, priser og ofte stillede spørgsmål
+- [Nyheder](https://skoleoverblikket.dk/nyheder): Nye funktioner, uge for uge
+- [Book en demo](https://skoleoverblikket.dk/book-demo): Få en gennemgang af systemet
+- [Om Skoleoverblikket](https://skoleoverblikket.dk/om): Hvem står bag, og hvorfor
+- [Kontakt](https://skoleoverblikket.dk/kontakt): Spørgsmål og support
+- [Opret skole](https://skoleoverblikket.dk/signup): Start den gratis prøveperiode
+
+## Jura
+
+- [Privatlivspolitik](https://skoleoverblikket.dk/privatlivspolitik)
+- [Databehandleraftale](https://skoleoverblikket.dk/databehandleraftale)
+- [Underdatabehandlere](https://skoleoverblikket.dk/underdatabehandlere)

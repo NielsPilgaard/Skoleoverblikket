@@ -1,4 +1,21 @@
+# Marketing pages are open to every crawler, AI crawlers included, on purpose:
+# we want search engines and AI assistants to find and describe Skoleoverblikket.
 User-agent: *
 Allow: /
+Disallow: /api/
+
+User-agent: GPTBot
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: ClaudeBot
+User-agent: Claude-SearchBot
+User-agent: Claude-User
+User-agent: PerplexityBot
+User-agent: Perplexity-User
+User-agent: Google-Extended
+User-agent: Applebot-Extended
+User-agent: CCBot
+Allow: /
+Disallow: /api/
 
 Sitemap: https://skoleoverblikket.dk/sitemap.xml

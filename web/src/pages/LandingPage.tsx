@@ -7,7 +7,7 @@ import SeoMeta from '../components/SeoMeta'
 import type { BillingInterval } from '../api/client'
 import { features } from '../content/features'
 
-// Keep in sync with web/src/pages/BillingPage.tsx — same prices, must match Stripe Price IDs in StripeOptions.
+// Keep in sync with web/src/pages/BillingPage.tsx and public/llms.txt — same prices, must match Stripe Price IDs in StripeOptions.
 const MONTHLY_PRICE_KR = 300
 const YEARLY_PRICE_KR = 3000
 const YEARLY_EFFECTIVE_MONTHLY_KR = Math.round(YEARLY_PRICE_KR / 12)
@@ -64,189 +64,205 @@ export default function LandingPage() {
       </Helmet>
       <PublicNav />
 
-      {/* Hero */}
-      <section className="py-24 px-6 text-center bg-gradient-to-b from-brand-50 to-white">
-        <div className="max-w-3xl mx-auto">
-          <h1 className="font-display text-5xl sm:text-6xl font-semibold text-brand-900 leading-tight sm:leading-none">
-            Spar tid på det kedelige — brug den på børnene
-          </h1>
-          <p className="mt-6 text-lg text-gray-600 max-w-xl mx-auto">
-            Skema, SFO, ugeplan, fravær og forældrekontakt i ét system. Bygget til friskoler. Ingen
-            oplæring nødvendig.
-          </p>
-          <div className="mt-8 flex flex-col sm:flex-row gap-3 justify-center">
-            <a
-              href="/signup"
-              className="px-6 py-3 bg-brand-600 text-white text-base font-medium rounded-lg hover:bg-brand-700 transition-colors"
-            >
-              Kom i gang gratis — på 2 minutter
-            </a>
-            <a
-              href="/book-demo"
-              className="px-6 py-3 bg-white text-brand-700 text-base font-medium rounded-lg border border-brand-200 hover:bg-brand-50 transition-colors"
-            >
-              Book en demo
-            </a>
+      <main>
+        {/* Hero */}
+        <section className="py-24 px-6 text-center bg-gradient-to-b from-brand-50 to-white">
+          <div className="max-w-3xl mx-auto">
+            <h1 className="font-display text-5xl sm:text-6xl font-semibold text-brand-900 leading-tight sm:leading-none">
+              Spar tid på det kedelige — brug den på børnene
+            </h1>
+            <p className="mt-6 text-lg text-gray-600 max-w-xl mx-auto">
+              Skema, SFO, ugeplan, fravær og forældrekontakt i ét system. Bygget til friskoler.
+              Ingen oplæring nødvendig.
+            </p>
+            <div className="mt-8 flex flex-col sm:flex-row gap-3 justify-center">
+              <a
+                href="/signup"
+                className="px-6 py-3 bg-brand-600 text-white text-base font-medium rounded-lg hover:bg-brand-700 transition-colors"
+              >
+                Kom i gang gratis — på 2 minutter
+              </a>
+              <a
+                href="/book-demo"
+                className="px-6 py-3 bg-white text-brand-700 text-base font-medium rounded-lg border border-brand-200 hover:bg-brand-50 transition-colors"
+              >
+                Book en demo
+              </a>
+            </div>
+            <p className="mt-5 text-sm text-gray-400">
+              Intet kreditkort · Ingen binding · Klar til brug samme dag
+            </p>
           </div>
-          <p className="mt-5 text-sm text-gray-400">
-            Intet kreditkort · Ingen binding · Klar til brug samme dag
-          </p>
-        </div>
-      </section>
+        </section>
 
-      {/* Features */}
-      <section className="py-20 px-6 bg-white">
-        <div className="max-w-6xl mx-auto">
-          <h2 className="font-display text-3xl font-semibold text-center text-gray-900 mb-12">
-            Alt hvad din skole behøver
-          </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {features.map((feature) => (
-              <FeatureCard
-                key={feature.key}
-                icon={feature.icon}
-                title={feature.title}
-                description={feature.description}
+        {/* Features */}
+        <section className="py-20 px-6 bg-white">
+          <div className="max-w-6xl mx-auto">
+            <h2 className="font-display text-3xl font-semibold text-center text-gray-900 mb-12">
+              Alt hvad din skole behøver
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+              {features.map((feature) => (
+                <FeatureCard
+                  key={feature.key}
+                  icon={feature.icon}
+                  title={feature.title}
+                  description={feature.description}
+                />
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Feature screenshots */}
+        <section className="py-20 px-6 bg-brand-50 border-t border-brand-100">
+          <div className="max-w-6xl mx-auto space-y-24">
+            <FeatureShowcase
+              eyebrow="Skemabygger"
+              title="Træk og slip — konflikter opdages med det samme"
+              description="Byg hele ugeskemaet visuelt. Systemet viser øjeblikkeligt om en lærer eller et lokale er dobbeltbooket — ingen manuel kontrol."
+              imageSrc="/media/schema_1a.png"
+              imageAlt="Skemabygger med ugeoversigt"
+              imageRight
+            />
+            <FeatureShowcase
+              eyebrow="Konfliktkontrol"
+              title="Ingen overraskelser når skemaet er sat"
+              description="Konfliktpanelet viser præcis hvilke lektioner der kolliderer og hvorfor. Ret dem direkte — uden at starte forfra."
+              imageSrc="/media/schema_1a_conflict.png"
+              imageAlt="Konfliktoverblik"
+            />
+            <FeatureShowcase
+              eyebrow="Forældremodul"
+              title="Forældre med i loopet — uden ekstra arbejde"
+              description="Forældre inviteres med ét klik og ser klassens skema, kalender og ugeplan. Kontaktbog, gruppebesked og fravær med daglig fremmøde er inkluderet."
+              imageSrc="/media/forældre.png"
+              imageAlt="Forældreoversigt"
+              imageRight
+            />
+            <FeatureShowcase
+              eyebrow="Stå mål med"
+              title="Hold styr på minimumstimetallet"
+              description="Se på ét skærmbillede om alle klasser opfylder UVM's vejledende timetal pr. fag. Rød, gul, grøn — opdateres automatisk."
+              imageSrc="/media/staa-maal-med.png"
+              imageAlt="Stå mål med-overblik"
+            />
+          </div>
+        </section>
+
+        {/* Audience */}
+        <section className="py-16 px-6 bg-white border-t border-gray-100">
+          <div className="max-w-4xl mx-auto text-center">
+            <h2 className="font-display text-3xl font-semibold text-brand-900 mb-4">
+              Hvem er Skoleoverblikket til?
+            </h2>
+            <p className="text-gray-600 mb-10 max-w-xl mx-auto">
+              Skoleoverblikket passer til alle skoler der vil samle skema, SFO, ugeplan, fravær og
+              forældrekontakt i ét enkelt system — uanset udgangspunktet.
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-left max-w-2xl mx-auto">
+              <AudienceItem
+                title="Nyoprettet skole"
+                description="Intet at flytte — kom i gang samme dag og byg skemaet op fra start."
               />
-            ))}
+              <AudienceItem
+                title="Skoler der vil skifte system"
+                description="Skift fra et gammelt eller dyrt system. Hjælp til overgangen kan købes som tillægsservice."
+              />
+              <AudienceItem
+                title="Skoler med begrænset IT-erfaring"
+                description="Ingen IT-afdeling nødvendig. Fungerer fra dag ét uden kursus."
+              />
+              <AudienceItem
+                title="Skoler der vil spare tid og penge"
+                description="Fast lav månedspris — ingen binding, ingen skjulte gebyrer."
+              />
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* Feature screenshots */}
-      <section className="py-20 px-6 bg-brand-50 border-t border-brand-100">
-        <div className="max-w-6xl mx-auto space-y-24">
-          <FeatureShowcase
-            eyebrow="Skemabygger"
-            title="Træk og slip — konflikter opdages med det samme"
-            description="Byg hele ugeskemaet visuelt. Systemet viser øjeblikkeligt om en lærer eller et lokale er dobbeltbooket — ingen manuel kontrol."
-            imageSrc="/media/schema_1a.png"
-            imageAlt="Skemabygger med ugeoversigt"
-            imageRight
-          />
-          <FeatureShowcase
-            eyebrow="Konfliktkontrol"
-            title="Ingen overraskelser når skemaet er sat"
-            description="Konfliktpanelet viser præcis hvilke lektioner der kolliderer og hvorfor. Ret dem direkte — uden at starte forfra."
-            imageSrc="/media/schema_1a_conflict.png"
-            imageAlt="Konfliktoverblik"
-          />
-          <FeatureShowcase
-            eyebrow="Forældremodul"
-            title="Forældre med i loopet — uden ekstra arbejde"
-            description="Forældre inviteres med ét klik og ser klassens skema, kalender og ugeplan. Kontaktbog, gruppebesked og fravær med daglig fremmøde er inkluderet."
-            imageSrc="/media/forældre.png"
-            imageAlt="Forældreoversigt"
-            imageRight
-          />
-          <FeatureShowcase
-            eyebrow="Stå mål med"
-            title="Hold styr på minimumstimetallet"
-            description="Se på ét skærmbillede om alle klasser opfylder UVM's vejledende timetal pr. fag. Rød, gul, grøn — opdateres automatisk."
-            imageSrc="/media/staa-maal-med.png"
-            imageAlt="Stå mål med-overblik"
-          />
-        </div>
-      </section>
-
-      {/* Audience */}
-      <section className="py-16 px-6 bg-white border-t border-gray-100">
-        <div className="max-w-4xl mx-auto text-center">
-          <h2 className="font-display text-3xl font-semibold text-brand-900 mb-4">
-            Hvem er Skoleoverblikket til?
-          </h2>
-          <p className="text-gray-600 mb-10 max-w-xl mx-auto">
-            Skoleoverblikket passer til alle skoler der vil samle skema, SFO, ugeplan, fravær og
-            forældrekontakt i ét enkelt system — uanset udgangspunktet.
-          </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-left max-w-2xl mx-auto">
-            <AudienceItem
-              title="Nyoprettet skole"
-              description="Intet at flytte — kom i gang samme dag og byg skemaet op fra start."
-            />
-            <AudienceItem
-              title="Skoler der vil skifte system"
-              description="Skift fra et gammelt eller dyrt system. Hjælp til overgangen kan købes som tillægsservice."
-            />
-            <AudienceItem
-              title="Skoler med begrænset IT-erfaring"
-              description="Ingen IT-afdeling nødvendig. Fungerer fra dag ét uden kursus."
-            />
-            <AudienceItem
-              title="Skoler der vil spare tid og penge"
-              description="Fast lav månedspris — ingen binding, ingen skjulte gebyrer."
-            />
-          </div>
-        </div>
-      </section>
-
-      {/* Pricing */}
-      <section id="priser" className="py-20 px-6 bg-brand-900 text-white">
-        <div className="max-w-5xl mx-auto text-center">
-          <h2 className="font-display text-3xl font-semibold mb-3">Enkel og gennemsigtig pris</h2>
-          <p className="text-brand-200 mb-2">300 kr/md pr. modul — udvid efter behov.</p>
-          <p className="text-brand-300 text-sm mb-12">
-            Vælg alle tre årligt og betal {ALL_MODULES_YEARLY_TOTAL_KR} kr/år i alt
-          </p>
-          {/* Layout: Basis left, modules stacked right */}
-          <div className="flex flex-col lg:flex-row gap-6 items-start max-w-4xl mx-auto">
-            {/* Basis card */}
-            <div className="bg-white text-gray-900 rounded-2xl shadow-xl overflow-visible w-full lg:w-auto lg:flex-1">
-              <div className="px-8 pt-8 pb-6 bg-brand-50 border-b border-brand-100 rounded-t-2xl">
-                <p className="text-sm font-medium text-brand-600 uppercase tracking-wide">Basis</p>
-                <div className="mt-2 flex items-end gap-1 justify-center">
-                  <span className="font-display text-5xl font-semibold text-brand-900">
-                    {isYearly ? YEARLY_EFFECTIVE_MONTHLY_KR : MONTHLY_PRICE_KR}
-                  </span>
-                  <span className="text-lg text-gray-500 mb-2">kr/md</span>
-                </div>
-                <p className="text-sm text-gray-500 mt-1">
-                  {isYearly
-                    ? `${YEARLY_PRICE_KR} kr/år · inkl. moms · pr. skole`
-                    : 'inkl. moms · pr. skole'}
-                </p>
-                <div className="mt-4 flex items-center justify-center gap-2">
-                  <div
-                    className="inline-flex items-center rounded-lg border border-brand-200 bg-white p-1"
-                    role="tablist"
-                    aria-label="Betalingsinterval"
-                  >
-                    {(['Monthly', 'Yearly'] as const).map((opt) => (
-                      <button
-                        key={opt}
-                        type="button"
-                        role="tab"
-                        aria-selected={billingInterval === opt}
-                        onClick={() => setBillingInterval(opt)}
-                        className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${
-                          billingInterval === opt
-                            ? 'bg-brand-600 text-white'
-                            : 'text-brand-700 hover:bg-brand-50'
-                        }`}
-                      >
-                        {opt === 'Monthly' ? 'Månedligt' : 'Årligt'}
-                      </button>
-                    ))}
+        {/* Pricing */}
+        <section id="priser" className="py-20 px-6 bg-brand-900 text-white">
+          <div className="max-w-5xl mx-auto text-center">
+            <h2 className="font-display text-3xl font-semibold mb-3">Enkel og gennemsigtig pris</h2>
+            <p className="text-brand-200 mb-2">300 kr/md pr. modul — udvid efter behov.</p>
+            <p className="text-brand-300 text-sm mb-12">
+              Vælg alle tre årligt og betal {ALL_MODULES_YEARLY_TOTAL_KR} kr/år i alt
+            </p>
+            {/* Layout: Basis left, modules stacked right */}
+            <div className="flex flex-col lg:flex-row gap-6 items-start max-w-4xl mx-auto">
+              {/* Basis card */}
+              <div className="bg-white text-gray-900 rounded-2xl shadow-xl overflow-visible w-full lg:w-auto lg:flex-1">
+                <div className="px-8 pt-8 pb-6 bg-brand-50 border-b border-brand-100 rounded-t-2xl">
+                  <p className="text-sm font-medium text-brand-600 uppercase tracking-wide">
+                    Basis
+                  </p>
+                  <div className="mt-2 flex items-end gap-1 justify-center">
+                    <span className="font-display text-5xl font-semibold text-brand-900">
+                      {isYearly ? YEARLY_EFFECTIVE_MONTHLY_KR : MONTHLY_PRICE_KR}
+                    </span>
+                    <span className="text-lg text-gray-500 mb-2">kr/md</span>
+                  </div>
+                  <p className="text-sm text-gray-500 mt-1">
+                    {isYearly
+                      ? `${YEARLY_PRICE_KR} kr/år · inkl. moms · pr. skole`
+                      : 'inkl. moms · pr. skole'}
+                  </p>
+                  <div className="mt-4 flex items-center justify-center gap-2">
+                    <div
+                      className="inline-flex items-center rounded-lg border border-brand-200 bg-white p-1"
+                      role="tablist"
+                      aria-label="Betalingsinterval"
+                    >
+                      {(['Monthly', 'Yearly'] as const).map((opt) => (
+                        <button
+                          key={opt}
+                          type="button"
+                          role="tab"
+                          aria-selected={billingInterval === opt}
+                          onClick={() => setBillingInterval(opt)}
+                          className={`px-3 py-1.5 text-sm font-medium rounded-md transition-colors ${
+                            billingInterval === opt
+                              ? 'bg-brand-600 text-white'
+                              : 'text-brand-700 hover:bg-brand-50'
+                          }`}
+                        >
+                          {opt === 'Monthly' ? 'Månedligt' : 'Årligt'}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="mt-3 flex items-center justify-center gap-2">
+                    {isYearly && (
+                      <span className="px-2 py-0.5 text-xs font-medium rounded-full bg-green-100 text-green-700">
+                        Spar {YEARLY_SAVINGS_KR} kr/år
+                      </span>
+                    )}
                   </div>
                 </div>
-                <div className="mt-3 flex items-center justify-center gap-2">
-                  {isYearly && (
-                    <span className="px-2 py-0.5 text-xs font-medium rounded-full bg-green-100 text-green-700">
-                      Spar {YEARLY_SAVINGS_KR} kr/år
-                    </span>
-                  )}
-                </div>
-              </div>
-              <div className="px-8 py-6 space-y-3 text-left">
-                {[
-                  'Ubegrænset antal klasser og lærere',
-                  'Konfliktkontrol – ingen dobbeltbookede lærere eller lokaler',
-                  'Medarbejder- og lokaleskemaer',
-                  'Printbare skemaer',
-                  'Filhåndtering (100 GB)',
-                  'E-mail support (svar inden 5 hverdage)',
-                ].map((item) => (
-                  <div key={item} className="flex items-center gap-3 text-sm">
+                <div className="px-8 py-6 space-y-3 text-left">
+                  {[
+                    'Ubegrænset antal klasser og lærere',
+                    'Konfliktkontrol – ingen dobbeltbookede lærere eller lokaler',
+                    'Medarbejder- og lokaleskemaer',
+                    'Printbare skemaer',
+                    'Filhåndtering (100 GB)',
+                    'E-mail support (svar inden 5 hverdage)',
+                  ].map((item) => (
+                    <div key={item} className="flex items-center gap-3 text-sm">
+                      <svg
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.5"
+                        className="w-4 h-4 text-brand-600 shrink-0"
+                      >
+                        <polyline points="20 6 9 17 4 12" />
+                      </svg>
+                      <span>{item}</span>
+                    </div>
+                  ))}
+                  <div className="flex items-center gap-3 text-sm">
                     <svg
                       viewBox="0 0 24 24"
                       fill="none"
@@ -256,143 +272,131 @@ export default function LandingPage() {
                     >
                       <polyline points="20 6 9 17 4 12" />
                     </svg>
-                    <span>{item}</span>
+                    <span>Ingen bindingsperiode — opsig når som helst</span>
+                    <RefundTooltip />
                   </div>
-                ))}
-                <div className="flex items-center gap-3 text-sm">
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.5"
-                    className="w-4 h-4 text-brand-600 shrink-0"
-                  >
-                    <polyline points="20 6 9 17 4 12" />
-                  </svg>
-                  <span>Ingen bindingsperiode — opsig når som helst</span>
-                  <RefundTooltip />
-                </div>
-                <div className="pt-4">
-                  <a
-                    href={`/signup?interval=${billingInterval}`}
-                    className="block w-full text-center py-3 bg-brand-600 text-white text-sm font-medium rounded-lg hover:bg-brand-700 transition-colors"
-                  >
-                    Start 30 dages gratis prøve
-                  </a>
-                  <p className="text-xs text-center text-gray-400 mt-2">
-                    Intet kreditkort påkrævet
-                  </p>
+                  <div className="pt-4">
+                    <a
+                      href={`/signup?interval=${billingInterval}`}
+                      className="block w-full text-center py-3 bg-brand-600 text-white text-sm font-medium rounded-lg hover:bg-brand-700 transition-colors"
+                    >
+                      Start 30 dages gratis prøve
+                    </a>
+                    <p className="text-xs text-center text-gray-400 mt-2">
+                      Intet kreditkort påkrævet
+                    </p>
+                  </div>
                 </div>
               </div>
-            </div>
 
-            {/* Add-on modules — separate cards stacked */}
-            <div className="w-full lg:w-auto lg:flex-1 flex flex-col gap-3">
-              <div className="text-center text-xs text-brand-200 uppercase tracking-wide font-medium pb-1">
-                Valgfrie tillægsmoduler
+              {/* Add-on modules — separate cards stacked */}
+              <div className="w-full lg:w-auto lg:flex-1 flex flex-col gap-3">
+                <div className="text-center text-xs text-brand-200 uppercase tracking-wide font-medium pb-1">
+                  Valgfrie tillægsmoduler
+                </div>
+                <ModuleCard
+                  title="Forældremodul"
+                  monthlyPrice={PARENT_MODULE_MONTHLY_KR}
+                  yearlyPrice={PARENT_MODULE_YEARLY_KR}
+                  isYearly={isYearly}
+                  features={[
+                    'Ugeplaner og kalenderadgang',
+                    'Kontaktbog og beskeder',
+                    'Kontaktbibliotek',
+                    'Fravær og fremmøde',
+                  ]}
+                />
+                <ModuleCard
+                  title="Bestyrelse & Tilsyn"
+                  monthlyPrice={BOARD_MODULE_MONTHLY_KR}
+                  yearlyPrice={BOARD_MODULE_YEARLY_KR}
+                  isYearly={isYearly}
+                  features={[
+                    'Filhåndtering (100 GB)',
+                    'Overblik over "stå mål med"-dækning',
+                    'UVM-timetal sammenligning pr. fag',
+                  ]}
+                />
+                <p className="text-xs text-brand-200/70 text-center pt-1">
+                  Kræver Basis · Samles på én faktura
+                </p>
               </div>
-              <ModuleCard
-                title="Forældremodul"
-                monthlyPrice={PARENT_MODULE_MONTHLY_KR}
-                yearlyPrice={PARENT_MODULE_YEARLY_KR}
-                isYearly={isYearly}
-                features={[
-                  'Ugeplaner og kalenderadgang',
-                  'Kontaktbog og beskeder',
-                  'Kontaktbibliotek',
-                  'Fravær og fremmøde',
-                ]}
-              />
-              <ModuleCard
-                title="Bestyrelse & Tilsyn"
-                monthlyPrice={BOARD_MODULE_MONTHLY_KR}
-                yearlyPrice={BOARD_MODULE_YEARLY_KR}
-                isYearly={isYearly}
-                features={[
-                  'Filhåndtering (100 GB)',
-                  'Overblik over "stå mål med"-dækning',
-                  'UVM-timetal sammenligning pr. fag',
-                ]}
-              />
-              <p className="text-xs text-brand-200/70 text-center pt-1">
-                Kræver Basis · Samles på én faktura
-              </p>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* Trust */}
-      <section className="py-16 px-6 bg-white border-t border-gray-100">
-        <div className="max-w-4xl mx-auto grid grid-cols-1 sm:grid-cols-3 gap-8 text-center">
-          <TrustItem
-            icon={
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                className="w-6 h-6 mx-auto"
-              >
-                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-              </svg>
-            }
-            title="Data opbevares i EU"
-            description="Alle data gemmes på EU-baserede servere efter GDPR, og alle kan slå tofaktor til på deres login."
-          />
-          <TrustItem
-            icon={
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                className="w-6 h-6 mx-auto"
-              >
-                <line x1="12" y1="1" x2="12" y2="23" />
-                <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
-              </svg>
-            }
-            title="Gennemsigtige priser"
-            description="300 kr/md for Basis. Ingen bindingsperiode. Ingen skjulte gebyrer."
-          />
-          <TrustItem
-            icon={
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                className="w-6 h-6 mx-auto"
-              >
-                <circle cx="12" cy="12" r="10" />
-                <polyline points="12 6 12 12 16 14" />
-              </svg>
-            }
-            title="Simpelt fra dag ét"
-            description="Ingen oplæring nødvendig. De fleste skoler er kørende på under 2 minutter."
-          />
-        </div>
-      </section>
+        {/* Trust */}
+        <section className="py-16 px-6 bg-white border-t border-gray-100">
+          <div className="max-w-4xl mx-auto grid grid-cols-1 sm:grid-cols-3 gap-8 text-center">
+            <TrustItem
+              icon={
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  className="w-6 h-6 mx-auto"
+                >
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                </svg>
+              }
+              title="Data opbevares i EU"
+              description="Alle data gemmes på EU-baserede servere efter GDPR, og alle kan slå tofaktor til på deres login."
+            />
+            <TrustItem
+              icon={
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  className="w-6 h-6 mx-auto"
+                >
+                  <line x1="12" y1="1" x2="12" y2="23" />
+                  <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
+                </svg>
+              }
+              title="Gennemsigtige priser"
+              description="300 kr/md for Basis. Ingen bindingsperiode. Ingen skjulte gebyrer."
+            />
+            <TrustItem
+              icon={
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  className="w-6 h-6 mx-auto"
+                >
+                  <circle cx="12" cy="12" r="10" />
+                  <polyline points="12 6 12 12 16 14" />
+                </svg>
+              }
+              title="Simpelt fra dag ét"
+              description="Ingen oplæring nødvendig. De fleste skoler er kørende på under 2 minutter."
+            />
+          </div>
+        </section>
 
-      {/* CTA footer */}
-      <section className="py-20 px-6 bg-brand-50 text-center">
-        <div className="max-w-2xl mx-auto">
-          <h2 className="font-display text-3xl font-semibold text-brand-900">
-            Klar til at spare tid?
-          </h2>
-          <p className="mt-3 text-gray-600">
-            30 dage gratis. Intet kreditkort. Kom i gang på under 2 minutter — uanset hvilken skole
-            du er.
-          </p>
-          <a
-            href="/signup"
-            className="inline-block mt-6 px-8 py-3 bg-brand-600 text-white text-base font-medium rounded-lg hover:bg-brand-700 transition-colors"
-          >
-            Opret din skole gratis
-          </a>
-        </div>
-      </section>
+        {/* CTA footer */}
+        <section className="py-20 px-6 bg-brand-50 text-center">
+          <div className="max-w-2xl mx-auto">
+            <h2 className="font-display text-3xl font-semibold text-brand-900">
+              Klar til at spare tid?
+            </h2>
+            <p className="mt-3 text-gray-600">
+              30 dage gratis. Intet kreditkort. Kom i gang på under 2 minutter — uanset hvilken
+              skole du er.
+            </p>
+            <a
+              href="/signup"
+              className="inline-block mt-6 px-8 py-3 bg-brand-600 text-white text-base font-medium rounded-lg hover:bg-brand-700 transition-colors"
+            >
+              Opret din skole gratis
+            </a>
+          </div>
+        </section>
+      </main>
 
       <Footer />
       <CookieBanner />
