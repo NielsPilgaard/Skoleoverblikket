@@ -95,12 +95,8 @@ export const api = {
 
 // Re-export all generated types — stable (non-prefixed) names kept as aliases
 export type {
-  CalendarEntryType,
   ConflictInfo,
-  ConflictType,
-  DayOfWeek,
   StaffRole,
-  AbsenceCategory,
   SubscriptionStatus,
   BillingInterval,
   NotificationType,
@@ -108,15 +104,12 @@ export type {
 } from './generated/types.gen'
 
 export type {
-  TimeSlotsControllerBreakDto as BreakDto,
   CalendarControllerCalendarEntryDto as CalendarEntryDto,
   CalendarControllerDefaultHolidayDto as DefaultHolidayDto,
   ClassesControllerClassDto as ClassDto,
   ClassesControllerYearRollCreateEntry as YearRollCreateEntry,
   ClassesControllerYearRollRenameEntry as YearRollRenameEntry,
-  ClassPermissionDto,
   CoursesControllerCourseDto as CourseDto,
-  FilesControllerFileDto as FileDto,
   FilesControllerFolderDto as FolderDto,
   RoomsControllerRoomDto as RoomDto,
   SchemasControllerSchemaDetailDto as SchemaDetailDto,
@@ -125,21 +118,14 @@ export type {
   SchemasControllerSlotsAndConflictsDto as SlotsAndConflictsDto,
   SchedulesControllerScheduleSlotDto as ScheduleSlotDto,
   SchoolsControllerOnboardingStatusDto as OnboardingStatusDto,
-  SchoolsControllerSchoolSettingsDto as SchoolSettingsDto,
   SfoControllerSfoShiftDto as SfoShiftDto,
   SfoWeekPlanControllerSfoWeekPlanDto as SfoWeekPlanDto,
   SfoWeekPlanControllerSfoWeekPlanShiftDto as SfoWeekPlanShiftDto,
   StaffControllerStaffDto as StaffDto,
   StaffInvitationsControllerInvitationDto as InvitationDto,
-  StatsControllerDashboardStats as DashboardStats,
   StudentsControllerStudentDto as StudentDto,
-  ParentsControllerParentDto as ParentDto,
   ParentsControllerParentSummaryDto as ParentSummaryDto,
   ParentMeControllerParentMeDto as ParentMeDto,
-  TimeSlotsControllerTemplateDto as TemplateDto,
   TimeSlotsControllerTimeSlotDto as TimeSlotDto,
-  WeekPlanControllerWeekPlanDto as WeekPlanDto,
-  WeekPlanControllerWeekPlanSlotDto as WeekPlanSlotDto,
-  WeekPlanServiceWeekPlanSlotFileDto as WeekPlanSlotFileDto,
   BillingControllerSubscriptionDto as SubscriptionDto,
 } from './generated/types.gen'

@@ -5,6 +5,5 @@
 // Wide number grids (UVM-timetal, fravær per week) need a sticky first column instead.
 
 export { type Column, DataTable } from './DataTable'
-export { type Person, PersonList } from './PersonList'
+export { PersonList } from './PersonList'
 export type { Badge, RowAction } from './parts'
-export type { ListFilter, ListSort } from './useListControls'

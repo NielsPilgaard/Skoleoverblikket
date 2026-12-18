@@ -1,0 +1,8 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "ignore": ["src/api/generated/**"],
+  "ignoreExportsUsedInFile": true,
+  "playwright": {
+    "config": ["playwright.config.ts", "playwright.smoke.config.ts"]
+  }
+}
