@@ -8,7 +8,7 @@ description: >-
   set SMTP and the admin client secret, add a script that creates the
   superadmin and smoke logins, and seed the smoke school through the public API.
   Idempotent, secrets from the password manager, proven on the local fake prod.
-status: 'Proposed'
+status: 'Built, waiting for the prod run'
 ---
 
 # Prod Keycloak and the smoke school as config, not hand-made state
@@ -22,6 +22,30 @@ status: 'Proposed'
   3. A seed step creates **Smoketest Friskole** through the public API: school, free access, klasser, one schema with lektioner. Enough for [smoke.spec.ts](../web/tests/smoke/smoke.spec.ts).
 - Done when an empty Keycloak and app database on the local fake prod ([prod-db.ps1](../scripts/prod-db.ps1) `local-up`) reach a passing smoke test with only these scripts, and a second run changes nothing.
 - Size M. Owner: Niels + agent (Niels holds the secrets and runs it against prod). After [54](completed/54-move-vps.md).
+
+## Built (2026-12-16, branch `feat/82-rebuildable-prod-config`)
+
+- [sync-keycloak-auth.ps1](../scripts/sync-keycloak-auth.ps1) now also checks SMTP (`$env:Smtp_Username`, `$env:Smtp_Password`, Scaleway TEM host and port as in `appsettings.json`, from address from the realm file), the `skoleoverblikket-admin` secret (`$env:Keycloak_AdminClientSecret`), and with `-Superadmin <email>` that login. Each is skipped, not failed, when its input is missing, so the old way of running it still works.
+- [seed-smoke-school.ps1](../scripts/seed-smoke-school.ps1) creates Smoketest Friskole through the public API. With `-Superadmin` it also gives free access.
+- The local fake prod now serves the site on `http://localhost:18081` (with its Keycloak redirect) and has a stand-in files bucket, so the smoke spec and the seed run against it.
+- Proven on a fresh `prod-db.ps1 local-up`: sync and seed with `-Apply`, the smoke spec passes, a second run of both is all `ok`. Free access was checked with a superadmin who finished first login (new password, authenticator app) in the browser.
+- Order documented in [DEPLOYMENT.md](../docs/DEPLOYMENT.md#a-new-server-or-an-empty-keycloak-database); [manual-steps.md](../infrastructure/vps/manual-steps.md) points there.
+
+Choices made while building:
+
+- **The smoke admin comes from signup, not from the logins step.** A Keycloak user alone can't log in to the app: it needs `tenant_id` and a staff row, which signup creates together with the school and its standard fag. So the logins step only handles the superadmin.
+- **Free access, not a Stripe test subscription** (the open question's leaning). Without `-Superadmin` the seed skips it and warns that the smoke test fails when the 30-day trial ends.
+- **The master realm admin stays by hand** (the other leaning): the scripts log in with it.
+- **The superadmin gets `UPDATE_PASSWORD` and `CONFIGURE_TOTP`** with a temporary password the script asks for. So the seed's free-access step works only after that person has logged in once in the browser.
+- **SMTP password**: Keycloak never returns it, so the script writes it only when another SMTP field differs, no password is set, or `-ResetSmtpPassword` is passed.
+- **Logins step lives in sync-keycloak-auth.ps1**, not its own script: it reuses the tunnel and master-admin login.
+- If the app database came back without Keycloak's, the seed stops instead of signing up a second school with the same name (detected only with `-Superadmin`).
+
+Review fixes (2026-12-17, PR 210), not yet re-run on the local fake prod: the seed grants free access by the smoke login's `tenant_id` instead of by name (which also works before the school has a subscription row), finishes lektioner a partial run left out, and stops with a pointer to DEPLOYMENT.md on a login without a school. DEPLOYMENT.md runs `bootstrap-admin` with Keycloak stopped and covers rebinding a recreated smoke login. Logout returns to the current origin, so the local site on 18081 works.
+
+Second review round: `sync-keycloak-auth.ps1 -Superadmin` refuses to promote an existing login without the role (signup lets anyone create one with the operator's email) and exits 1. The seed starts the subscription right after signup, so the backoffice lookup sees the school, and places lektioner on the skema's own time slots. DEPLOYMENT.md: a SQL check for a smoke school without a subscription, a first name for a hand-made smoke login, waiting out a running signup before deleting an orphan, and starting Keycloak again after an interrupted `bootstrap-admin`.
+
+Left (Niels): a fresh `local-up` with both scripts again (the fixes above), then run both scripts once against prod, dry run first, and check the output is all `ok` after `-Apply`. Today's prod SMTP from address or credentials may differ from what the script wants; the dry run shows which.
 
 ## Why
 

@@ -98,12 +98,19 @@ ssh -N -o ExitOnForwardFailure=yes -L 8180:127.0.0.1:8180 ubuntu@<vps>
 
 Stop a local Keycloak first (Aspire's also uses 8180). Without `ExitOnForwardFailure`, ssh only warns that the port is taken, and the console you log in to is your local one.
 
-Master realm admins are personal users with OTP required, never a shared `admin`. Locked out (no admin left, or lost OTP): create a temporary admin from inside the container, log in through the tunnel, fix your user, then delete the temporary one.
+Master realm admins are personal users with OTP required, never a shared `admin`. Locked out (no admin left, or lost OTP): create a temporary admin with `bootstrap-admin`, log in through the tunnel, fix your user, then delete the temporary one. Keycloak requires every node to be stopped while `bootstrap-admin` runs, so it runs in a throwaway container with the same database settings, and logins are down for that minute:
 
 ```bash
-docker exec -it $(docker ps -qf label=com.docker.compose.service=keycloak) \
-  /opt/keycloak/bin/kc.sh bootstrap-admin user
+KC=$(docker ps -qf label=com.docker.compose.service=keycloak)
+IMAGE=$(docker inspect --format '{{.Config.Image}}' $KC)
+docker stop $KC
+docker run --rm -it --network dokploy-network \
+  --env-file <(docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' $KC | grep '^KC_DB') \
+  $IMAGE bootstrap-admin user
+docker start $KC
 ```
+
+Wait for it to report healthy (`docker ps`) before you log in. If the steps stop after `docker stop`, Keycloak stays stopped (its restart policy doesn't undo a stop) and running them again finds no container. Start it first: `docker start $(docker ps -aqf label=com.docker.compose.service=keycloak -f status=exited)`.
 
 ---
 
@@ -111,12 +118,74 @@ docker exec -it $(docker ps -qf label=com.docker.compose.service=keycloak) \
 
 Keycloak imports `infrastructure/keycloak/realms/Skoleoverblikket-realm.json` only when the realm doesn't exist yet. A change to realm settings in that file reaches a fresh database, not production.
 
-Login settings (password, OTP and WebAuthn policy, required actions, event listeners, our own authentication flows and their bindings) are synced by a script. Given the VPS, it opens the tunnel above for the run and closes it after. It only lists the differences until you add `-Apply`:
+Login settings (password, OTP and WebAuthn policy, required actions, event listeners, our own authentication flows and their bindings) are synced by a script. So are SMTP and the `skoleoverblikket-admin` client secret when their variables are set, and with `-Superadmin` your superadmin login. Given the VPS, it opens the tunnel above for the run and closes it after. It only lists the differences until you add `-Apply`:
 
 ```bash
 pwsh scripts/sync-keycloak-auth.ps1 ubuntu@<vps> -AdminUser <your master admin>
 pwsh scripts/sync-keycloak-auth.ps1 ubuntu@<vps> -AdminUser <your master admin> -Apply
 ```
+
+### A new server or an empty Keycloak database
+
+A restore that brings back the Keycloak database needs none of this. Without it, Keycloak imports the realm from its image: dev SMTP (Mailpit), a new random admin client secret that doesn't match Dokploy, so signup and invitations fail with 502, and no logins. Then, in this order:
+
+1. Your master realm admin, by hand: `bootstrap-admin` with Keycloak stopped ([above](#keycloak-admin-console)), start Keycloak again, log in through the tunnel, create your personal admin with OTP, delete the temporary one.
+2. Realm settings and your superadmin. Copy the values from Dokploy's environment and the password manager without typing them into the command line:
+
+   ```powershell
+   $env:Smtp_Username = Read-Host
+   $env:Smtp_Password = Read-Host -MaskInput
+   $env:Keycloak_AdminClientSecret = Read-Host -MaskInput
+   pwsh scripts/sync-keycloak-auth.ps1 debian@<vps> -AdminUser <your master admin> -Superadmin <your email>
+   pwsh scripts/sync-keycloak-auth.ps1 debian@<vps> -AdminUser <your master admin> -Superadmin <your email> -Apply
+   ```
+
+   A new superadmin gets a temporary password the script asks for, and sets a new password and an authenticator app on first login. Log in once at skoleoverblikket.dk before step 3. The script never changes an existing user's password, and refuses to give the role to a login that exists without it: anyone can sign up a school with your email first. If that login is yours, add the role in the admin console; if not, delete it and run again. After rotating the SMTP password, add `-ResetSmtpPassword`: Keycloak doesn't show the stored one, so the script can't tell it changed.
+3. The smoke school, through the public API, with the GitHub `production` secrets' values:
+
+   ```powershell
+   $env:SMOKE_USER = Read-Host
+   $env:SMOKE_PASSWORD = Read-Host -MaskInput
+   pwsh scripts/seed-smoke-school.ps1 -Superadmin <your email>
+   pwsh scripts/seed-smoke-school.ps1 -Superadmin <your email> -Apply
+   ```
+
+   It signs up "Smoketest Friskole" with the smoke login, gives free access to the school that login belongs to, and adds two lokaler, two lærere without email, two klasser and one schema with lektioner.
+
+Both scripts can run again at any time: a second run reports everything as `ok`. Rehearse on the local fake prod ([`prod-db.ps1 local-up`](#moving-prod-onto-it-scriptsprod-dbps1)): Keycloak on `http://localhost:18180` with master admin `admin` (`PRODTEST_KC_ADMIN_PASSWORD` in the env file it writes), the site on `http://localhost:18081`, and `Keycloak_AdminClientSecret` = `prodtest`.
+
+The SQL below runs with `ssh <vps> "docker exec -i <postgres container> psql -U postgres -d skoleoverblikket"`.
+
+#### The smoke school exists but its login doesn't
+
+The app database came back, Keycloak's didn't. The seed stops rather than sign up a second school by that name, but it finds the school through the backoffice, which lists only schools with a subscription. The seed starts one right after signup; a run stopped in between leaves a school it can't see. So before `-Apply`, check Postgres too:
+
+```sql
+SELECT "Id" FROM "Schools" WHERE "Name" = 'Smoketest Friskole';
+```
+
+If that returns a row, recover it as below instead of running the seed. A login recreated by hand with the same email and password doesn't help on its own: it gets a new Keycloak id, and the app matches both `tenant_id` and that id against the school's staff row. Either:
+
+- **Start over**: in the backoffice, remove the school's free access, then delete the school (deletion refuses while free access is active), then run the seed. Only for a school the backoffice lists: one the SQL check found without a subscription isn't there, so keep it.
+- **Keep the school**: in the admin console's Skoleoverblikket realm, create the user with the smoke email, a first name (the realm requires one), password (not temporary), email verified, and attribute `tenant_id` = the school's id. Then point the staff row at the new user's id (the `ID` on its page), and run the seed:
+
+  ```sql
+  UPDATE "Staff" SET "KeycloakSubject" = '<new user id>'
+  WHERE "TenantId" = '<school id>' AND "Email" = '<SMOKE_USER>' AND "IsAdmin";
+  ```
+
+  It must report `UPDATE 1`.
+
+#### A smoke login without a school
+
+Signup creates the Keycloak login before it saves the school, and deletes the login if the save fails. If that cleanup fails too, Keycloak accepts the smoke login but the app has no school for it, and the seed stops with "the app gives it no school". Another run doesn't fix it. Check the login is orphaned before deleting it, and only once the seed run that signed up has finished or been stopped and a few minutes have passed: until then the signup request may still save the school. Then, with the `tenant_id` the seed printed and the user's ID from the admin console, both must return no rows:
+
+```sql
+SELECT "Id", "Name" FROM "Schools" WHERE "Id" = '<tenant_id>';
+SELECT "TenantId" FROM "Staff" WHERE "KeycloakSubject" = '<user id>';
+```
+
+Then delete the user in the admin console and run the seed again. If either returns a row, the login isn't orphaned: don't delete it.
 
 Anything else, apply by hand on the server, with the `admin` user (`KEYCLOAK_ADMIN_PASSWORD`). `kcadm.sh` asks for the password:
 

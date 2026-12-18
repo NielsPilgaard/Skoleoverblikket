@@ -1117,9 +1117,9 @@ KEYCLOAK_DB_PASSWORD=$kcPass
 Keycloak_WebClientId=skoleoverblikket-web
 Keycloak_AdminClientId=skoleoverblikket-admin
 Keycloak_AdminClientSecret=prodtest
-ObjectStorage_ServiceUrl=http://localhost:9
+ObjectStorage_ServiceUrl=http://files-s3:9000
 ObjectStorage_AccessKey=prodtest
-ObjectStorage_SecretKey=prodtest
+ObjectStorage_SecretKey=prodtest-files
 ObjectStorage_DefaultBucketName=prodtest
 ObjectStorage_PublicEndpoint=http://localhost
 ObjectStorage_PresignedUploadSigningKey=$(New-Secret)
@@ -1148,9 +1148,17 @@ PRODTEST_KC_ADMIN_PASSWORD=$(New-Secret 12)
     Invoke-RestMethod -Method Post "http://localhost:18180/admin/realms/Skoleoverblikket/users" -Headers @{ Authorization = "Bearer $($admin.access_token)" } -ContentType "application/json" -Body (@{
         username = $localUser.Name; email = "prodtest@example.com"; firstName = "Prod"; lastName = "Test"; enabled = $true; emailVerified = $true
         credentials = @(@{ type = "password"; value = $localUser.Password; temporary = $false }) } | ConvertTo-Json -Depth 5) | Out-Null
+    # The image keeps only prod's redirects, so the site on 18081 can't log in without this one.
+    $kcHeaders = @{ Authorization = "Bearer $($admin.access_token)" }
+    # Invoke-RestMethod passes a JSON array on as one object; the pipeline unrolls it.
+    $clients = Invoke-RestMethod "http://localhost:18180/admin/realms/Skoleoverblikket/clients?clientId=skoleoverblikket-web" -Headers $kcHeaders
+    $web = $clients | Select-Object -First 1
+    $web.redirectUris = @($web.redirectUris) + "http://localhost:18081/*"
+    $web.webOrigins = @($web.webOrigins) + "http://localhost:18081"
+    Invoke-RestMethod -Method Put "http://localhost:18180/admin/realms/Skoleoverblikket/clients/$($web.id)" -Headers $kcHeaders -ContentType "application/json" -Body ($web | ConvertTo-Json -Depth 10) | Out-Null
     Test-AppHealth
     Write-Host ""
-    Write-Host "Local fake prod is up, like prod today. Next: pwsh scripts/prod-db.ps1 status" -ForegroundColor Green
+    Write-Host "Local fake prod is up, like prod today: the site on http://localhost:18081. Next: pwsh scripts/prod-db.ps1 status" -ForegroundColor Green
 }
 
 function Step-LocalDown {
