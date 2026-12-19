@@ -82,6 +82,8 @@ export default function markdownVariants({ routes }) {
         const sitemapSection = [
           '## Sitemap',
           '',
+          'See the full [sitemap](/sitemap.md) for all pages.',
+          '',
           ...routes.map((r) => `- [${r.title}](${markdownPath(r.path)})`),
         ].join('\n')
 
@@ -102,6 +104,8 @@ export default function markdownVariants({ routes }) {
             `description: ${yaml(description)}`,
             `url: ${url}`,
             `lastmod: ${route.lastModified}`,
+            // The name agent-readiness scanners look for; same date as lastmod.
+            `last_updated: ${route.lastModified}`,
             'lang: da',
             '---',
           ].join('\n')

@@ -44,7 +44,7 @@ export const routes: Route[] = [
     title: 'Om Skoleoverblikket',
     note: 'Hvem står bag, og hvorfor systemet er bygget så enkelt',
     section: 'Produkt',
-    lastModified: '2026-11-11',
+    lastModified: '2026-12-19',
     changefreq: 'monthly',
     priority: 0.6,
   },
