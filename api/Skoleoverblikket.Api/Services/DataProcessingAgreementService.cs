@@ -35,10 +35,9 @@ public sealed class DataProcessingAgreementService(
 	ITenantContext tenant,
 	IEmailSender email,
 	IOptions<SmtpOptions> smtpOptions,
-	IOptions<ApplicationOptions> appOptions,
 	ILogger<DataProcessingAgreementService> logger)
 {
-	/// <summary>Must match the version shown on DataProcessingAgreementPage.tsx.</summary>
+	/// <summary>Must match DPA_VERSION in web/src/content/dataProcessing.ts (shown on the site's /databehandleraftale).</summary>
 	public const string CurrentVersion = "1.1";
 
 	/// <summary>The agreement promises schools this much notice before a new sub-processor is used.</summary>
@@ -148,7 +147,7 @@ public sealed class DataProcessingAgreementService(
 			.Distinct(StringComparer.OrdinalIgnoreCase)
 			.ToList();
 
-		var (subject, html) = SubProcessorNoticeEmail(request, appOptions.Value.SanitizedBaseUrl);
+		var (subject, html) = SubProcessorNoticeEmail(request);
 
 		// Bcc in batches so schools never see each other's addresses.
 		// A failed batch aborts the run; resending then repeats the earlier batches. Acceptable for a
@@ -173,7 +172,7 @@ public sealed class DataProcessingAgreementService(
 		return (NoticeOutcome.Sent, new SubProcessorNoticeResultDto(schoolEmails.Count, recipients.Count));
 	}
 
-	public static (string Subject, string Html) SubProcessorNoticeEmail(SubProcessorNoticeRequest request, string baseUrl)
+	public static (string Subject, string Html) SubProcessorNoticeEmail(SubProcessorNoticeRequest request)
 	{
 		var date = request.EffectiveFrom.ToString("d. MMMM yyyy", System.Globalization.CultureInfo.GetCultureInfo("da-DK"));
 		var change = WebUtility.HtmlEncode(request.Change).Replace("\n", "<br>", StringComparison.Ordinal);
@@ -184,7 +183,7 @@ public sealed class DataProcessingAgreementService(
 			<p>Som aftalt i databehandleraftalen giver vi skolen besked mindst 30 dage før, vi tager en ny
 			underdatabehandler i brug eller udskifter en eksisterende.</p>
 			<p><strong>Ændringen:</strong><br>{change}</p>
-			<p>Listen over underdatabehandlere på <a href="{baseUrl}/underdatabehandlere">{baseUrl}/underdatabehandlere</a>
+			<p>Listen over underdatabehandlere på <a href="{ApplicationOptions.SiteUrl}/underdatabehandlere">{ApplicationOptions.SiteUrl}/underdatabehandlere</a>
 			bliver opdateret {date}, når ændringen træder i kraft.</p>
 			<p>Har skolen indsigelser mod ændringen, så skriv til os inden {date}.</p>
 			<p class="notice">Skriv til <a href="mailto:kontakt@skoleoverblikket.dk">kontakt@skoleoverblikket.dk</a>.</p>

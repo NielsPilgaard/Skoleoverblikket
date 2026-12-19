@@ -8,8 +8,7 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "npm run api:generate && tsc -b && vite build && npm run prerender",
-    "prerender": "vite build --ssr src/entry-server.tsx --outDir dist-ssr && node scripts/prerender.mjs",
+    "build": "npm run api:generate && tsc -b && vite build",
     "lint": "biome check src/",
     "knip": "knip",
     "prepare": "git config core.hooksPath .githooks || exit 0",

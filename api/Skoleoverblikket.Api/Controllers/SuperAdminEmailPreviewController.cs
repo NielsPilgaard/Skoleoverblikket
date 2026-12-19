@@ -77,7 +77,7 @@ public sealed class SuperAdminEmailPreviewController(IOptions<ApplicationOptions
 	{
 		var effectiveFrom = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(31));
 		var (_, html) = DataProcessingAgreementService.SubProcessorNoticeEmail(
-			new SubProcessorNoticeRequest(change, effectiveFrom), appOptions.Value.SanitizedBaseUrl);
+			new SubProcessorNoticeRequest(change, effectiveFrom));
 		return Content(html, "text/html");
 	}
 

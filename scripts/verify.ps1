@@ -50,12 +50,12 @@ if (-not $SkipFrontend) {
     if ($NoFix) {
         Step "Biome" {
             Set-Location "$RepoRoot/web"
-            npx biome check src/
+            npx biome check src/ ../site/src ../site/scripts
         }
     } else {
         Step "Biome (auto-fix)" {
             Set-Location "$RepoRoot/web"
-            npx biome check --write src/
+            npx biome check --write src/ ../site/src ../site/scripts
         }
     }
 
@@ -68,6 +68,13 @@ if (-not $SkipFrontend) {
     Step "Knip (unused files, exports, dependencies)" {
         Set-Location "$RepoRoot/web"
         npx knip --no-progress
+    }
+
+    # The marketing site. Its build type-checks too (astro check).
+    Step "Site build" {
+        Set-Location "$RepoRoot/site"
+        if (-not (Test-Path node_modules)) { npm ci }
+        npm run build
     }
 }
 

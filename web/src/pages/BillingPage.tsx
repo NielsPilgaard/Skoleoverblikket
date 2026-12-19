@@ -13,6 +13,16 @@ import {
 import type { SubscriptionDto, BillingInterval } from '../api/client'
 import { usePageTitle } from '../hooks/usePageTitle'
 import { BILLING_INTERVAL_STORAGE_KEY, parseBillingInterval } from '../lib/billingInterval'
+import {
+  BOARD_MODULE_MONTHLY_KR,
+  BOARD_MODULE_YEARLY_KR,
+  MONTHLY_PRICE_KR,
+  PARENT_MODULE_MONTHLY_KR,
+  PARENT_MODULE_YEARLY_KR,
+  YEARLY_EFFECTIVE_MONTHLY_KR,
+  YEARLY_PRICE_KR,
+  YEARLY_SAVINGS_KR,
+} from '../content/pricing'
 import { SegmentedControl } from '../components/ui/select'
 
 function initialBillingInterval(): BillingInterval {
@@ -20,17 +30,6 @@ function initialBillingInterval(): BillingInterval {
 }
 
 const SELF_SERVE_ENABLED = true
-// Keep in sync with web/src/pages/LandingPage.tsx — same prices, must match Stripe Price IDs in StripeOptions.
-const MONTHLY_PRICE_KR = 300
-const YEARLY_PRICE_KR = 3000
-const YEARLY_EFFECTIVE_MONTHLY_KR = Math.round(YEARLY_PRICE_KR / 12)
-const YEARLY_SAVINGS_KR = MONTHLY_PRICE_KR * 12 - YEARLY_PRICE_KR
-
-const PARENT_MODULE_MONTHLY_KR = 300
-const PARENT_MODULE_YEARLY_KR = 3000
-const BOARD_MODULE_MONTHLY_KR = 300
-const BOARD_MODULE_YEARLY_KR = 3000
-
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString('da-DK', {
     day: 'numeric',

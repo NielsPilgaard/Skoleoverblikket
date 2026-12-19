@@ -21,7 +21,7 @@
         pwsh scripts/seed-smoke-school.ps1 -Superadmin <your superadmin email> -Apply
 
 .PARAMETER AppBase
-    The site, which also serves the API under /api. Default: https://skoleoverblikket.dk
+    The app, which also serves the API under /api. Default: https://app.skoleoverblikket.dk
 
 .PARAMETER KeycloakBase
     Keycloak's public address. Default: https://auth.skoleoverblikket.dk
@@ -35,7 +35,7 @@
 #>
 
 param(
-    [string]$AppBase = "https://skoleoverblikket.dk",
+    [string]$AppBase = "https://app.skoleoverblikket.dk",
     [string]$KeycloakBase = "https://auth.skoleoverblikket.dk",
     [string]$SchoolName = "Smoketest Friskole",
     [string]$Superadmin,

@@ -117,7 +117,7 @@ Ten synthetic histories (dansk 2. and 8., matematik 5. and 9. with a påske gap,
 - Grey disclosure line (D11) and `limitedHistory` hint (D6).
 - Phone: the modal already works on mobile; check the button doesn't push Gem off-screen at 375px.
 - School settings page: checkbox "Tillad AI-funktioner" with one line of help text.
-- Landing page: update the ugeplan card in `web/src/content/features.tsx` with one sentence about the AI suggestion.
+- Landing page: update the ugeplan card in `web/src/content/features.ts` with one sentence about the AI suggestion.
 - `/codegen` after the API change.
 
 ### Docs

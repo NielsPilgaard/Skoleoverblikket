@@ -67,3 +67,4 @@ Schools are served at `Skoleoverblikket.dk/{slug}` (path-based routing). Subdoma
 ## Related Decisions
 
 - [tech-stack](tech-stack.md) — OVHCloud VPS + Dokploy hosting this decision optimizes for
+- [marketing-site-astro](marketing-site-astro.md) — tenant paths live on `app.skoleoverblikket.dk`; the apex is the public site

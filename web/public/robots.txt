@@ -1,4 +1,5 @@
+# The app (app.skoleoverblikket.dk). Every page is noindex: search engines and AI assistants should
+# find skoleoverblikket.dk, the marketing site, instead.
 User-agent: *
 Allow: /
-
-Sitemap: https://skoleoverblikket.dk/sitemap.xml
+Disallow: /api/

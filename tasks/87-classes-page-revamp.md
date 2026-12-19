@@ -52,4 +52,4 @@ Starts only once the pick above is recorded.
 - Keep `?classId=` (opens that class, or redirects to `/klasser/:id` once 88 ships) and `?classId=&action=new-schema` working.
 - Works at 360 px with no sideways scroll. Staff can't reach admin actions.
 - E2E: one `classes.spec.ts` flow (admin finds a class by search or group, opens its running schema; staff sees a class they can't edit marked as such). Update any test that uses `class-expand-*`.
-- Feature card in [features.tsx](../web/src/content/features.tsx): update if its copy or screenshot shows the old page.
+- Feature card in [features.ts](../web/src/content/features.ts): update if its copy or screenshot shows the old page.
