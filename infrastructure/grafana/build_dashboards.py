@@ -677,7 +677,97 @@ vps["templating"] = {"list": [
     var("instance", 'label_values(up{job="integrations/node_exporter", service=~"$service"}, instance)', "Host"),
 ]}
 
-for name, d in [("health", health), ("features", features), ("errors", errors), ("vps", vps)]:
+# ── Load test (task 80): k6 metrics from scripts/loadtest.ps1 via Prometheus remote write ───────────
+# Local runs only, never prod traffic. Every series carries testid; "name" is the endpoint name k6 sets
+# (loadtest/lib.js), "kind" is read, write or login. Durations are native histograms in seconds.
+L = []
+y = 0
+K6 = 'testid=~"$testid"'
+DUR_H = f'k6_http_req_duration_seconds{{{K6}}}'
+REQS = f'k6_http_reqs_total{{{K6}}}'
+
+
+def p95(sel, rng, by=""):
+    grp = f" by ({by})" if by else ""
+    return f"histogram_quantile(0.95, sum{grp} (rate({sel}[{rng}])))"
+
+
+def secs(green_below, red_from):
+    return [{"color": "green", "value": None}, {"color": "orange", "value": green_below}, {"color": "red", "value": red_from}]
+
+
+READ_T = secs(0.15, 0.3)    # hard limit 300 ms; over 150 ms is worth a look (task 80 decisions)
+WRITE_T = secs(0.15, 0.5)   # hard limit 500 ms for a write such as a schema edit
+ERR_T = [{"color": "green", "value": None}, {"color": "red", "value": 0.001}]
+
+L.append(row("Verdict for the selected run", y)); y += 1
+L += [
+    stat("p95 reads", [tgt(p95(DUR_H.replace("}", ', kind="read"}'), "$__range"), instant=True)], 0, y, unit="s",
+         thresholds=READ_T, decimals=3, desc="Pass under 300 ms. Over 150 ms is worth a look even when it passes."),
+    stat("p95 writes", [tgt(p95(DUR_H.replace("}", ', kind="write"}'), "$__range"), instant=True)], 4, y, unit="s",
+         thresholds=WRITE_T, decimals=3, desc="Pass under 500 ms (fravær reports, schema edits)."),
+    stat("Failed requests", [tgt(f'sum(increase({REQS.replace("}", ", expected_response=" + chr(34) + "false" + chr(34) + "}")}[$__range])) '
+                                 f'/ sum(increase({REQS}[$__range]))', instant=True)], 8, y, unit="percentunit",
+         thresholds=ERR_T, decimals=2, desc="Pass under 0.1%. Reads: anything but 2xx. Writes: only 5xx."),
+    stat("5xx responses", [tgt(f'sum(increase({REQS.replace("}", ", status=~" + chr(34) + "5.." + chr(34) + "}")}[$__range])) or vector(0)', instant=True)],
+         12, y, thresholds=[{"color": "green", "value": None}, {"color": "red", "value": 1}], desc="Should be 0. Look them up in the Aspire dashboard's structured logs."),
+    stat("Peak virtual users", [tgt(f"max(max_over_time(k6_vus{{{K6}}}[$__range]))", instant=True)], 16, y,
+         desc="People active at once: staff, 30% of parents and up to 3 admins."),
+    stat("Requests per second", [tgt(f"sum(increase({REQS}[$__range])) / {chr(36)}__range_s", instant=True)], 20, y,
+         unit="reqps", decimals=1, desc="Average over the selected range. Raise -Intensity to push it up."),
+]
+y += 4
+
+L.append(row("Over time", y)); y += 1
+L += [
+    ts("p95 per endpoint", [tgt(p95(DUR_H, "$__rate_interval", "name"), "{{name}}")], 0, y, w=12, h=9, unit="s", fill=0,
+       desc="One line per screen call (k6 tag name). A line that climbs while users stay flat is the bottleneck."),
+    ts("Requests per second by scenario", [tgt(f"sum by (scenario) (rate({REQS}[$__rate_interval]))", "{{scenario}}")],
+       12, y, w=12, h=9, unit="reqps", stack=True),
+]
+y += 9
+L += [
+    ts("Virtual users", [tgt(f"sum(k6_vus{{{K6}}})", "active"), tgt(f"max(k6_vus_max{{{K6}}})", "allocated", ref="B")],
+       0, y, w=8, h=8, fill=0, desc="Latency that rises with this line means the stack is running out of something."),
+    ts("Non-2xx responses by status", [tgt(f'sum by (status) (rate({REQS.replace("}", ", status!~" + chr(34) + "2.." + chr(34) + "}")}[$__rate_interval]))', "{{status}}")],
+       8, y, w=8, h=8, unit="reqps", draw="bars", stack=True,
+       desc="4xx on writes can be fine (fravær on a weekend). 401 means tokens expired; 429 a rate limit; 5xx a bug or exhaustion."),
+    ts("Login p95 (Keycloak token)", [tgt(p95(DUR_H.replace("}", ', name="login"}'), "$__rate_interval"), "login")],
+       16, y, w=8, h=8, unit="s", fill=0, desc="Keycloak is part of the load: every person logs in once, again when the token expires."),
+]
+y += 8
+
+L.append(row("Endpoints (selected range)", y)); y += 1
+L.append(table("Endpoints", [
+    tgt(f"sum by (name) (increase({REQS}[$__range]))", ref="A", instant=True, fmt="table"),
+    tgt(f"histogram_quantile(0.5, sum by (name) (rate({DUR_H}[$__range])))", ref="B", instant=True, fmt="table"),
+    tgt(p95(DUR_H, "$__range", "name"), ref="C", instant=True, fmt="table"),
+    tgt(f"histogram_quantile(0.99, sum by (name) (rate({DUR_H}[$__range])))", ref="D", instant=True, fmt="table"),
+    tgt(f'sum by (name) (increase({REQS.replace("}", ", expected_response=" + chr(34) + "false" + chr(34) + "}")}[$__range]))', ref="E", instant=True, fmt="table"),
+], 0, y, h=12, sort="p95",
+    desc="Slowest first. Fix the top row first; Aspire's traces show its SQL (one span per query).",
+    transformations=[
+        {"id": "merge", "options": {}},
+        {"id": "organize", "options": {"excludeByName": {"Time": True},
+                                       "renameByName": {"name": "Endpoint", "Value #A": "Requests", "Value #B": "Median",
+                                                        "Value #C": "p95", "Value #D": "p99", "Value #E": "Failed"}}},
+    ],
+    overrides=[{"matcher": {"id": "byRegexp", "options": "^(Median|p95|p99)$"},
+                "properties": [{"id": "unit", "value": "s"}, {"id": "decimals", "value": 3},
+                               {"id": "thresholds", "value": {"mode": "absolute", "steps": READ_T}},
+                               {"id": "custom.cellOptions", "value": {"type": "color-text"}}]}]))
+
+loadtest = dashboard("skoleoverblikket-loadtest", "Skoleoverblikket – Load test",
+                     "k6 runs against the local stack (task 80, scripts/loadtest.ps1). Pick the run in Test id, "
+                     "and set the time range around it.", L, time_from="now-1h")
+loadtest["tags"] = ["skoleoverblikket", "loadtest"]
+loadtest["annotations"] = {"list": [ANNOTATIONS["list"][0]]}
+loadtest["refresh"] = ""
+testid_var = var("testid", "label_values(k6_vus, testid)", "Test id")
+testid_var.update({"includeAll": False, "multi": False, "current": {}, "sort": 2})
+loadtest["templating"] = {"list": [testid_var]}
+
+for name, d in [("health", health), ("features", features), ("errors", errors), ("vps", vps), ("loadtest", loadtest)]:
     with open(os.path.join(OUT, f"{name}.json"), "w", encoding="utf-8", newline="\n") as f:
         json.dump(d, f, ensure_ascii=False, indent=2)
         f.write("\n")

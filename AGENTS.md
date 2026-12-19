@@ -100,7 +100,7 @@ Both must pass:
 1. `/verify`: Biome, TypeScript build, dotnet format (auto-fixes), dotnet build, API integration tests (needs Docker), ryni (Markdown links + `SKILL.md` metadata; install with `scripts/setup.ps1`).
 2. `/test`: Playwright e2e (`cd web && npx playwright test --reporter=line`; reuses a running Aspire stack, or starts one).
 
-Other skills: `/add-migration`, `/codegen`, `/ci-failure` (diagnose a red CI, PR e2e, Staging or deploy run), `/grafana` (push alert rules and dashboards to Grafana Cloud).
+Other skills: `/add-migration`, `/codegen`, `/ci-failure` (diagnose a red CI, PR e2e, Staging or deploy run), `/grafana` (push alert rules and dashboards to Grafana Cloud), `/load-test` (seed realistic schools with real logins, run k6 load, read the metrics).
 
 A pre-commit hook (`.githooks/`, enabled by `npm install` in `web/`) formats staged files, so formatting never fails CI. Biome lint and TypeScript errors do. On PRs, `ci-fix.yml` lets Claude try one fix. `main` is branch-protected.
 
