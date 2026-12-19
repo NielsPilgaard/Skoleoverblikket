@@ -1,10 +1,11 @@
 ---
+import Founder from '../components/Founder.astro'
 import Base from '../layouts/Base.astro'
 ---
 
 <Base
   title="Om Skoleoverblikket"
-  description="Skoleoverblikket er bygget til friskoler, privatskoler og folkeskoler der vil have et enkelt skemaværktøj — uden kursus og uden IT-support."
+  description="Skoleoverblikket er bygget af Niels Pilgaard til friskoler, privatskoler og folkeskoler, der vil have enkel skoleadministration — uden kursus og uden IT-support."
 >
   <main class="flex-1 py-20 px-6">
     <div class="max-w-2xl mx-auto">
@@ -12,19 +13,23 @@ import Base from '../layouts/Base.astro'
         Om Skoleoverblikket
       </h1>
       <p class="text-brand-600 text-lg font-medium mb-8">
-        Enkelt skemaværktøj til alle skoler
+        Enkel skoleadministration til friskoler, privatskoler og folkeskoler
       </p>
-  
+
+      <div class="mb-10">
+        <Founder eager />
+      </div>
+
       <div class="prose-like space-y-6 text-gray-700 leading-relaxed">
         <p class="text-lg">
           Skoleoverblikket er bygget af mig, Niels — IT-udvikler med forståelse for, hvad der
-          skal til for at hverdagen hænger sammen på en lille skole.
+          skal til for at hverdagen hænger sammen på en skole.
         </p>
   
         <p>
-          Mange skemaværktøjer er bygget til store institutioner med budgetter og IT-ressourcer
+          Mange skolesystemer er bygget til store institutioner med budgetter og IT-ressourcer
           der matcher. Skoleoverblikket er anderledes: det er bygget til skoler der vil have
-          noget enkelt — folkeskoler, friskoler, privatskoler og efterskoler — steder hvor den
+          noget enkelt — friskoler, privatskoler, efterskoler og folkeskoler — steder hvor den
           samme person både tager telefonen, booker vikar og hænger skemaet op mandag morgen.
         </p>
   
@@ -34,8 +39,9 @@ import Base from '../layouts/Base.astro'
         </p>
   
         <p>
-          Jeg står for udvikling, drift og support. Det betyder hurtige svar, direkte kontakt og
-          et produkt der udvikler sig i takt med de behov skoler har.
+          Jeg står selv for udvikling, drift og support. Når du skriver, er det mig, der svarer.
+          Det betyder hurtige svar, direkte kontakt og et produkt der udvikler sig i takt med de
+          behov skoler har.
         </p>
   
         <p class="text-brand-700 font-medium">
