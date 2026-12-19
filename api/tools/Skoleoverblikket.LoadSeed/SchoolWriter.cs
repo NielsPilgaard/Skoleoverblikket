@@ -44,7 +44,8 @@ internal static class SchoolWriter
 		var domain = Reset.Domain(spec.Name);
 		var today = SchoolDayCalendar.Today();
 		var year = new SchoolYear(today);
-		var pastDays = year.SchoolDays.Where(d => d < today).ToList();
+		// Message history ends two days back, so replies (+3 h) and reads (+2 h) are past too, whatever the hour.
+		var pastDays = year.SchoolDays.Where(d => d < today.AddDays(-1)).ToList();
 		var emails = new HashSet<string>();
 		string Email(string first, string last)
 		{
@@ -70,21 +71,28 @@ internal static class SchoolWriter
 			schoolId = result.Created?.Id ?? throw new InvalidOperationException($"Signup of {spec.Name} failed: {result.Failure}");
 		}
 
+		// Written now, so seed-reset finds the school by its id even if this run fails or the school is renamed.
+		LoginList.Write(services, new LoginList.School(schoolId, spec.Name, Logins.Password, [adminEmail], [], []));
+
 		await using var scope = services.CreateAsyncScope();
 		var sp = scope.ServiceProvider;
 		sp.GetRequiredService<HttpTenantContext>().UseBackgroundTenant(schoolId);
 		var db = sp.GetRequiredService<AppDbContext>();
-		db.ChangeTracker.AutoDetectChangesEnabled = false;
 
-		// Free access, so a demo school never runs out of trial.
-		var subscriptions = sp.GetRequiredService<SubscriptionService>();
-		await subscriptions.GetOrCreateAsync(schoolId);
-		await subscriptions.GrantFreeAccessAsync(schoolId, lastDay: null);
+		// Free access, so a demo school never runs out of trial. Before change detection is off, or the grant isn't saved.
+		var granted = await sp.GetRequiredService<SubscriptionService>().GrantFreeAccessAsync(schoolId, lastDay: null);
+		if (granted != FreeAccessResult.Granted)
+		{
+			throw new InvalidOperationException($"Free access for {spec.Name} failed: {granted}");
+		}
 
 		await sp.GetRequiredService<CourseService>().CreateCourseAsync(
 			new CoursesController.UpsertCourseRequest(Content.Madkundskab, null, "#e11d48", SubjectCategory.Madkundskab), CancellationToken.None);
 		var courses = await db.Courses.ToDictionaryAsync(c => c.Name, c => c.Id);
 		var hanne = await db.Staff.AsNoTracking().SingleAsync();
+
+		// From here on only new rows, bulk inserted.
+		db.ChangeTracker.AutoDetectChangesEnabled = false;
 
 		// 2. Classes: 0.–9. with as many spor as keep classes at most 28, plus special classes at a large school.
 		var specialClasses = spec.Students >= 500 ? 2 : 0;
@@ -409,23 +417,41 @@ internal static class SchoolWriter
 				var roll = random.Next(20);
 				var category = roll < 17 ? AbsenceCategory.Illness : roll < 19 ? AbsenceCategory.ExtraordinaryLeave : AbsenceCategory.Unauthorized;
 				var byParent = category != AbsenceCategory.Unauthorized && random.Next(4) > 0;
-				absences.Add(new AbsenceReport
+				var reason = category == AbsenceCategory.ExtraordinaryLeave ? Names.Pick(random, Content.LeaveReasons) : category == AbsenceCategory.Illness ? Names.Pick(random, Content.AbsenceReasons) : null;
+				var isLeave = category == AbsenceCategory.ExtraordinaryLeave;
+				AbsenceReport Report(DateOnly date, DateOnly? endDate, bool halfDay) => new()
 				{
 					Id = Guid.NewGuid(),
 					TenantId = schoolId,
 					StudentId = student.Id,
 					ReportedByParentId = byParent ? Names.Pick(random, familyOf[student.Id].Parents).Id : null,
 					RegisteredByStaffId = byParent ? null : mainTeacher[classIndex[student.ClassId]].Id,
-					Date = day,
-					EndDate = length > 1 ? end : null,
-					Reason = category == AbsenceCategory.ExtraordinaryLeave ? Names.Pick(random, Content.LeaveReasons) : category == AbsenceCategory.Illness ? Names.Pick(random, Content.AbsenceReasons) : null,
+					Date = date,
+					EndDate = endDate,
+					Reason = reason,
 					Category = category,
-					HalfDay = category == AbsenceCategory.Illness && random.Next(10) == 0,
-					LeaveStatus = category == AbsenceCategory.ExtraordinaryLeave ? LeaveStatus.Approved : null,
-					DecidedByStaffId = category == AbsenceCategory.ExtraordinaryLeave ? hanne.Id : null,
-					DecidedAt = category == AbsenceCategory.ExtraordinaryLeave ? SchoolYear.At(day.AddDays(-7), new TimeOnly(10, 0)) : null,
-					CreatedAt = SchoolYear.At(category == AbsenceCategory.ExtraordinaryLeave ? day.AddDays(-10) : day, new TimeOnly(7, random.Next(0, 50))),
-				});
+					HalfDay = halfDay,
+					LeaveStatus = isLeave ? LeaveStatus.Approved : null,
+					DecidedByStaffId = isLeave ? hanne.Id : null,
+					DecidedAt = isLeave ? SchoolYear.At(date.AddDays(-7), new TimeOnly(10, 0)) : null,
+					CreatedAt = SchoolYear.At(isLeave ? date.AddDays(-10) : date, new TimeOnly(7, random.Next(0, 50))),
+				};
+
+				if (byParent)
+				{
+					// A parent reports the whole stretch at once, always full days.
+					absences.Add(Report(day, length > 1 ? end : null, halfDay: false));
+					continue;
+				}
+
+				// Staff mark attendance one school day at a time, as AbsenceService does. Only grades with an
+				// end-of-day check get a half-day (afternoon) mark.
+				var halfDay = category == AbsenceCategory.Illness && length == 1 && random.Next(10) == 0
+					&& AbsenceService.RequiresEndOfDay(classes[classIndex[student.ClassId]].Class.GradeLevel);
+				foreach (var date in year.SchoolDays.Where(d => d >= day && d <= end && d <= today))
+				{
+					absences.Add(Report(date, null, halfDay));
+				}
 			}
 
 			for (var c = 0; c < classes.Count; c++)
@@ -468,8 +494,10 @@ internal static class SchoolWriter
 
 		// 11. Messages: parents write to the klasselærer, who mostly answers; Hanne sends a few to all parents.
 		DateTimeOffset PastMoment(int fromHour, int toHour) =>
-			SchoolYear.At(pastDays.Count > 0 ? Names.Pick(random, pastDays) : today, new TimeOnly(random.Next(fromHour, toHour), random.Next(60)));
-		DateTimeOffset? ReadAfter(DateTimeOffset sent) => sent.Date < DateTime.Today ? sent.AddHours(2) : null;
+			SchoolYear.At(pastDays.Count > 0 ? Names.Pick(random, pastDays) : today.AddDays(-2 - random.Next(7)), new TimeOnly(random.Next(fromHour, toHour), random.Next(60)));
+		// Read, except what arrived on the latest day: those wait in the inbox.
+		var unreadFrom = pastDays.Count > 0 ? pastDays[^1] : today;
+		DateTimeOffset? ReadAfter(DateTimeOffset sent) => DateOnly.FromDateTime(sent.UtcDateTime) < unreadFrom ? sent.AddHours(2) : null;
 
 		var messages = new List<Message>();
 		var replies = new List<Message>();
@@ -687,9 +715,11 @@ internal static class SchoolWriter
 
 		Console.Write(sample);
 		LoginList.Write(services, new LoginList.School(
+			schoolId,
 			spec.Name,
 			Logins.Password,
-			[adminEmail, .. people.Where(p => p.Staff.IsAdmin).Select(p => p.Staff.Email!)],
+			// Only Hanne has a login unless every staff member got one.
+			spec.AllLogins ? [adminEmail, .. people.Where(p => p.Staff.IsAdmin).Select(p => p.Staff.Email!)] : [adminEmail],
 			spec.AllLogins ? [.. people.Where(p => !p.Staff.IsAdmin).Select(p => p.Staff.Email!)] : [],
 			spec.AllLogins ? [.. parents.Select(p => p.Email)] : []));
 	}

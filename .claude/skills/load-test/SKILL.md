@@ -72,7 +72,7 @@ The thresholds are hard limits from the task 80 decisions.
 | p95 reads (`http_req_duration{kind:read}`) | under 150 ms | 150–300 ms | over 300 ms |
 | p95 writes (`kind:write`; fravær now, schema edits later) | under 150 ms | 150–500 ms | over 500 ms |
 | Failed requests (`http_req_failed`) | 0 | — | 0.1% or more |
-| 5xx responses | 0 | — | any |
+| 5xx responses (`server_errors`) | 0 | — | any |
 | Login p95 (Keycloak token) | under 300 ms | 300 ms–1 s | over 1 s |
 | Requests per second as `-Intensity` rises | rises in step | rises more slowly | flat while VUs rise, which means saturated |
 

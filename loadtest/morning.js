@@ -1,7 +1,7 @@
 // Scenario 1, morning peak (task 80): staff open their day, parents open the ugeplan and report fravær,
 // a few admins watch vikardækning and fravær. Run: pwsh scripts/loadtest.ps1 -Scenario morning
 import exec from 'k6/execution';
-import { get, login, pick, post, school, think, today } from './lib.js';
+import { get, isoWeek, login, pick, post, school, think, today } from './lib.js';
 
 const HOLD = __ENV.DURATION || '10m';
 const RAMP = __ENV.RAMP || '2m';
@@ -36,16 +36,31 @@ export const options = {
     'http_req_duration{kind:read}': ['p(95)<300'],
     'http_req_duration{kind:write}': ['p(95)<500'],
     http_req_failed: ['rate<0.001'],
+    server_errors: ['count==0'],
     checks: ['rate>0.999'],
   },
 };
 
-// Per VU: who it is, looked up once.
+// Per VU: who it is, looked up once it succeeds.
 let me = null;
+
+/** Looks up `me` once; null (after a pause) while that fails, so a VU never runs on an error body. */
+function identity(token, path, name, valid) {
+  if (!me) {
+    const res = token ? get(token, path, name) : null;
+    const body = res?.status === 200 ? res.json() : null;
+    if (!body || !valid(body)) {
+      think(5, 15);
+      return null;
+    }
+    me = body;
+  }
+  return me;
+}
 
 export function staff() {
   const token = login(pick(school.staff, exec.vu.idInTest));
-  me ??= get(token, '/api/v1/staff/me', 'staff me').json();
+  if (!identity(token, '/api/v1/staff/me', 'staff me', (b) => b.id)) return;
   get(token, '/api/v1/me', 'me');
   get(token, '/api/v1/stats/my-dashboard', 'my dashboard');
   get(token, `/api/v1/staff/${me.id}/schedule`, 'staff schedule');
@@ -56,10 +71,11 @@ export function staff() {
 
 export function parents() {
   const token = login(pick(school.parents, exec.vu.idInTest));
-  me ??= get(token, '/api/v1/parents/me', 'parent me').json();
+  if (!identity(token, '/api/v1/parents/me', 'parent me', (b) => b.students?.length > 0)) return;
+  const week = isoWeek();
   const child = pick(me.students, exec.vu.iterationInScenario);
   get(token, '/api/v1/me', 'me');
-  get(token, `/api/v1/classes/${child.classId}/week-plan`, 'ugeplan');
+  get(token, `/api/v1/classes/${child.classId}/week-plan?isoYear=${week.year}&isoWeek=${week.week}`, 'ugeplan');
   get(token, `/api/v1/classes/${child.classId}/schedule`, 'class schedule');
   get(token, '/api/v1/messages/inbox', 'inbox');
   get(token, '/api/v1/absence/mine', 'my fravær');
@@ -76,6 +92,10 @@ export function parents() {
 
 export function admin() {
   const token = login(pick(school.admins, exec.vu.idInTest));
+  if (!token) {
+    think(5, 15);
+    return;
+  }
   const day = today();
   get(token, '/api/v1/me', 'me');
   get(token, '/api/v1/stats/dashboard', 'admin dashboard');

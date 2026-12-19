@@ -18,7 +18,10 @@ internal static class Reset
 
 	public static async Task DeleteGeneratedSchoolsAsync(IServiceProvider services, IReadOnlyCollection<string>? onlyNames)
 	{
-		List<(Guid Id, string Name, string? Email)> schools;
+		// A generated school is one in a login file (by id, which survives a rename), or one whose contact email
+		// still has the generated domain (seeded before login files had ids).
+		var listed = LoginList.ReadAll(services).Where(l => l.Id != Guid.Empty).DistinctBy(l => l.Id).ToDictionary(l => l.Id, l => l.Name);
+		List<(Guid Id, string Name)> schools;
 		await using (var scope = services.CreateAsyncScope())
 		{
 			// IgnoreQueryFilters: this looks across every school on the local stack, by design.
@@ -26,9 +29,10 @@ internal static class Reset
 				.Select(s => new { s.Id, s.Name, s.ContactEmail })
 				.ToListAsync();
 			schools = [.. all
-				.Where(s => s.ContactEmail?.EndsWith("@" + Domain(s.Name), StringComparison.Ordinal) == true)
-				.Where(s => onlyNames is null || onlyNames.Contains(s.Name))
-				.Select(s => (s.Id, s.Name, s.ContactEmail))];
+				.Select(s => (s.Id, s.Name, Seeded: listed.GetValueOrDefault(s.Id)
+					?? (s.ContactEmail?.EndsWith("@" + Domain(s.Name), StringComparison.Ordinal) == true ? s.Name : null)))
+				.Where(s => s.Seeded is not null && (onlyNames is null || onlyNames.Contains(s.Seeded)))
+				.Select(s => (s.Id, s.Name))];
 		}
 
 		foreach (var school in schools)
@@ -43,7 +47,7 @@ internal static class Reset
 				throw new InvalidOperationException($"Could not delete {school.Name}: {result}");
 			}
 
-			LoginList.Delete(services, school.Name);
+			LoginList.Delete(services, school.Id, school.Name);
 			Console.WriteLine($"Deleted {school.Name}");
 		}
 	}

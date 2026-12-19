@@ -77,6 +77,8 @@ var api = builder.AddProject<Projects.Skoleoverblikket_Api>("api")
                  .WithReference(keycloak.GetEndpoint("http"))
                  .WaitFor(db)
                  .WaitFor(keycloak)
+                 // /health answers only once migrations have run (the listener starts after them), so WaitFor(api) means migrated.
+                 .WithHttpHealthCheck("/health")
                  .WithUrlForEndpoint("http", url =>
                  {
                      url.Url += "/api/v1/openapi";
@@ -85,7 +87,7 @@ var api = builder.AddProject<Projects.Skoleoverblikket_Api>("api")
 
 // Realistic schools for demos and load tests (api/tools/Skoleoverblikket.LoadSeed, task 80). Start one
 // from the dashboard: demo = Lærkely Friskole (100) + Hyldebakkeskolen (300); load = Storskolen (800) +
-// 20 typical schools; reset deletes only the generated schools. WaitFor(api) so migrations have run.
+// 20 typical schools; reset deletes only the generated schools. WaitFor(api) waits for its health check, so migrations have run.
 // Each school's logins land in loadtest/.logins/ (gitignored) for k6: see .claude/skills/load-test.
 var loginsDir = Path.GetFullPath(Path.Combine(builder.AppHostDirectory, "../../../loadtest/.logins"));
 foreach (var (name, mode) in new[] { ("seed-demo", "demo"), ("seed-load", "load"), ("seed-reset", "reset") })
