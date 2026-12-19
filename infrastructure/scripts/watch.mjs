@@ -56,8 +56,9 @@ const probes = [
         async check() {
             const res = await get(`${SITE_URL}/`);
             if (!res.ok) return `HTTP ${res.status}`;
-            // An empty page still answers 200, so require Astro's hashed stylesheet.
-            return /\/_astro\/[\w-]+\.[\w-]{8}\.css/.test(await res.text()) ? null : "no hashed Astro CSS in the HTML";
+            // An empty page still answers 200, so require the page's own content. Not a stylesheet link:
+            // Astro inlines small stylesheets.
+            return /<main[\s>]/.test(await res.text()) ? null : "no <main> in the HTML";
         },
     },
     {

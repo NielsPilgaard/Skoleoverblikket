@@ -124,6 +124,11 @@ jobs:
         run: npm run build
         working-directory: site
 
+      # The image copies only site/ and web/src/content/, so an import from elsewhere in web/
+      # would otherwise first fail in publish-site, after merge.
+      - name: Build image
+        run: docker build -f site/Dockerfile .
+
   # docker-compose.prod.yml is hand-written, so catch YAML and schema mistakes before Dokploy does.
   # The profile makes compose check postgres and backup-agent too.
   prod-compose:

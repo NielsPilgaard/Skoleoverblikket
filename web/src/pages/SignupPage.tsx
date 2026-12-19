@@ -245,7 +245,7 @@ export default function SignupPage() {
             />
             {errors.adminEmail && (
               <p
-                id="signup-field-name-error"
+                id="signup-field-email-error"
                 className="mt-1 text-xs text-red-600"
                 data-testid="signup-email-error"
               >
