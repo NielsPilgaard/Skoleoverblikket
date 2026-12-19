@@ -37,9 +37,9 @@ ${section('Produkt').join('\n')}
 
 Alle priser er inkl. moms, pr. skole, uden bindingsperiode. Prøveperioden kræver intet kreditkort; derefter betaler skolen selv med kort.
 
-- Basis: ${kr(MONTHLY_PRICE_KR)} kr./md. eller ${kr(YEARLY_PRICE_KR)} kr./år
-- Forældremodul: +${kr(PARENT_MODULE_MONTHLY_KR)} kr./md. eller ${kr(PARENT_MODULE_YEARLY_KR)} kr./år (kræver Basis)
-- Bestyrelse & Tilsyn: +${kr(BOARD_MODULE_MONTHLY_KR)} kr./md. eller ${kr(BOARD_MODULE_YEARLY_KR)} kr./år (kræver Basis)
+- [Basis](${SITE_URL}/#priser): ${kr(MONTHLY_PRICE_KR)} kr./md. eller ${kr(YEARLY_PRICE_KR)} kr./år
+- [Forældremodul](${SITE_URL}/#priser): +${kr(PARENT_MODULE_MONTHLY_KR)} kr./md. eller ${kr(PARENT_MODULE_YEARLY_KR)} kr./år (kræver Basis)
+- [Bestyrelse & Tilsyn](${SITE_URL}/#priser): +${kr(BOARD_MODULE_MONTHLY_KR)} kr./md. eller ${kr(BOARD_MODULE_YEARLY_KR)} kr./år (kræver Basis)
 - [Opret skole](${appLink('/signup')}): Start den gratis prøveperiode på 30 dage
 
 ## Jura og databehandling

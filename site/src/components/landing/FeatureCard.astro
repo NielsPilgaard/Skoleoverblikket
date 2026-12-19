@@ -6,12 +6,14 @@ interface Props {
   description: string
 }
 const { icon, title, description } = Astro.props
+// Styled by .feature-card in global.css: 16 cards repeating the same utility classes were a large
+// share of the page's bytes, which lowers the text-to-HTML ratio agents score pages by.
 ---
 
-<div class="p-6 rounded-xl border border-gray-100 bg-brand-50 hover:border-brand-200 transition-colors">
-  <div class="w-10 h-10 bg-brand-100 text-brand-700 rounded-lg flex items-center justify-center mb-4">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="w-6 h-6" aria-hidden="true" set:html={icon} />
+<div class="feature-card">
+  <div>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" set:html={icon} />
   </div>
-  <h3 class="font-semibold text-gray-900 mb-1">{title}</h3>
-  <p class="text-sm text-gray-600 leading-relaxed">{description}</p>
+  <h3>{title}</h3>
+  <p>{description}</p>
 </div>

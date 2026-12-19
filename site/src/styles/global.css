@@ -46,3 +46,23 @@
 [data-interval="Yearly"] [data-only="Monthly"] {
   display: none;
 }
+
+/* The landing page's feature cards (FeatureCard.astro). One class instead of the same utilities
+   repeated on 16 cards keeps the page light for crawlers and AI agents. */
+@layer components {
+  .feature-card {
+    @apply p-6 rounded-xl border border-gray-100 bg-brand-50 transition-colors hover:border-brand-200;
+  }
+  .feature-card > div {
+    @apply w-10 h-10 bg-brand-100 text-brand-700 rounded-lg flex items-center justify-center mb-4;
+  }
+  .feature-card svg {
+    @apply w-6 h-6;
+  }
+  .feature-card h3 {
+    @apply font-semibold text-gray-900 mb-1;
+  }
+  .feature-card p {
+    @apply text-sm text-gray-600 leading-relaxed;
+  }
+}
