@@ -678,7 +678,7 @@ vps["templating"] = {"list": [
 ]}
 
 # ── Load test (task 80): k6 metrics from scripts/loadtest.ps1 via Prometheus remote write ───────────
-# Local runs only, never prod traffic. Every series carries testid; "name" is the endpoint name k6 sets
+# Local runs, and prod runs (test id prod-…) from scripts/loadtest-prod.ps1. Every series carries testid; "name" is the endpoint name k6 sets
 # (loadtest/lib.js), "kind" is read, write or login. Durations are native histograms in seconds.
 L = []
 y = 0
@@ -758,7 +758,8 @@ L.append(table("Endpoints", [
                                {"id": "custom.cellOptions", "value": {"type": "color-text"}}]}]))
 
 loadtest = dashboard("skoleoverblikket-loadtest", "Skoleoverblikket – Load test",
-                     "k6 runs against the local stack (task 80, scripts/loadtest.ps1). Pick the run in Test id, "
+                     "k6 runs against the local stack or, with test ids prod-…, against prod (task 80, scripts/loadtest.ps1 and "
+                     "loadtest-prod.ps1). Pick the run in Test id, "
                      "and set the time range around it.", L, time_from="now-1h")
 loadtest["tags"] = ["skoleoverblikket", "loadtest"]
 loadtest["annotations"] = {"list": [ANNOTATIONS["list"][0]]}

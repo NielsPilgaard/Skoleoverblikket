@@ -10,7 +10,7 @@ const INTENSITY = Number(__ENV.INTENSITY || 1);
 
 // Written by the seed-* Aspire resources (LoadSeed:LoginsDir). One shared password per run.
 export const school = new SharedArray('school', () => [
-  JSON.parse(open(`./.logins/${__ENV.SCHOOL || 'storskolen'}.json`)),
+  JSON.parse(open(`./${__ENV.LOGINS_DIR || '.logins'}/${__ENV.SCHOOL || 'storskolen'}.json`)),
 ])[0];
 
 // Write requests may meet business 4xx (fravær on a weekend, already reported); only 5xx is a failure.

@@ -371,5 +371,6 @@ test-results/
 docs/test-data
 # Load tests (task 80): logins written by the seed tool, Grafana credentials, k6 reports
 loadtest/.logins/
+loadtest/.logins-prod/
 loadtest/.env
 loadtest/results/

@@ -14,10 +14,12 @@ using Skoleoverblikket.LoadSeed;
 //   demo                                   Lærkely Friskole (~100 students) and Hyldebakkeskolen (~300)
 //   load [--large-schools N] [--typical-schools N]   Storskolen (~800) and 20 typical schools (~300)
 //   reset                                  delete every school this tool created
+//   --prod                                 production, only as scripts/loadtest-prod.ps1 runs it
 Console.OutputEncoding = System.Text.Encoding.UTF8;
 var mode = args.FirstOrDefault() ?? "demo";
 var largeSchools = IntArg("--large-schools", 1);
 var typicalSchools = IntArg("--typical-schools", 20);
+var prod = args.Contains("--prod");
 
 var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
 {
@@ -25,7 +27,15 @@ var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
 	ContentRootPath = AppContext.BaseDirectory,
 });
 
-LocalOnly.EnsureLocal(builder.Environment, builder.Configuration);
+if (prod)
+{
+	Target.EnsureProd(builder.Environment, builder.Configuration);
+	Logins.UseRandomPassword();
+}
+else
+{
+	Target.EnsureLocal(builder.Environment, builder.Configuration);
+}
 
 builder.Services.AddTenancy();
 builder.Services.AddFusionCacheDefaults();
@@ -44,6 +54,7 @@ builder.ConfigureContainer(new DefaultServiceProviderFactory(new ServiceProvider
 using var host = builder.Build();
 var services = host.Services;
 var clock = Stopwatch.StartNew();
+await Target.EnsureSameSchemaAsync(services);
 
 var specs = mode switch
 {
@@ -67,7 +78,9 @@ else
 	}
 }
 
-Console.WriteLine($"Done in {clock.Elapsed:mm\\:ss}. Every login's password is \"{Logins.Password}\".");
+Console.WriteLine(prod
+	? $"Done in {clock.Elapsed:mm\\:ss}. The password is in the login files."
+	: $"Done in {clock.Elapsed:mm\\:ss}. Every login's password is \"{Logins.Password}\".");
 return;
 
 int IntArg(string name, int fallback)

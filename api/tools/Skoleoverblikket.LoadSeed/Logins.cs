@@ -1,15 +1,19 @@
 using System.Collections.Concurrent;
+using System.Security.Cryptography;
 using Skoleoverblikket.Api.Auth;
 
 namespace Skoleoverblikket.LoadSeed;
 
 /// <summary>
-/// Keycloak logins for generated people, with one shared password that is public on purpose: the local
-/// realm only. k6 and demo recordings log in with it through the web client's direct grant.
+/// Keycloak logins for generated people, with one shared password. Locally it is public on purpose; in prod it
+/// is random per run and only in the login files. k6 and demo recordings log in through the web client's direct grant.
 /// </summary>
 internal sealed class Logins(KeycloakAdminService keycloak)
 {
-	public const string Password = "Skole-demo-2026";
+	public static string Password { get; private set; } = "Skole-demo-2026";
+
+	public static void UseRandomPassword() =>
+		Password = RandomNumberGenerator.GetString("abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789", 24);
 
 	public sealed record Person(string Email, string FirstName, string LastName);
 

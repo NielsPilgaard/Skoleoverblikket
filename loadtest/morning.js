@@ -28,15 +28,25 @@ const scenarios = { admin: ramped('admin', adminVUs) };
 if (staffVUs > 0) scenarios.staff = ramped('staff', staffVUs);
 if (parentVUs > 0) scenarios.parents = ramped('parents', parentVUs);
 
+// Against prod, real schools share the server: stop early once they would notice.
+const stopOnHarm = (threshold) => ({ threshold, abortOnFail: true, delayAbortEval: '1m' });
+const prodGuards = __ENV.PROD
+  ? {
+      http_req_failed: [stopOnHarm('rate<0.02')],
+      server_errors: [stopOnHarm('count<20')],
+      'http_req_duration{kind:read}': [stopOnHarm('p(95)<2000')],
+    }
+  : {};
+
 export const options = {
   scenarios,
   // No url tag: one series per named endpoint, not per GUID (keeps Grafana series few).
   systemTags: ['status', 'method', 'name', 'scenario', 'expected_response', 'check'],
   thresholds: {
-    'http_req_duration{kind:read}': ['p(95)<300'],
+    'http_req_duration{kind:read}': ['p(95)<300', ...(prodGuards['http_req_duration{kind:read}'] ?? [])],
     'http_req_duration{kind:write}': ['p(95)<500'],
-    http_req_failed: ['rate<0.001'],
-    server_errors: ['count==0'],
+    http_req_failed: ['rate<0.001', ...(prodGuards.http_req_failed ?? [])],
+    server_errors: ['count==0', ...(prodGuards.server_errors ?? [])],
     checks: ['rate>0.999'],
   },
 };

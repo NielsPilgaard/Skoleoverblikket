@@ -1,7 +1,7 @@
 {
   "uid": "skoleoverblikket-loadtest",
   "title": "Skoleoverblikket – Load test",
-  "description": "k6 runs against the local stack (task 80, scripts/loadtest.ps1). Pick the run in Test id, and set the time range around it.",
+  "description": "k6 runs against the local stack or, with test ids prod-…, against prod (task 80, scripts/loadtest.ps1 and loadtest-prod.ps1). Pick the run in Test id, and set the time range around it.",
   "tags": [
     "skoleoverblikket",
     "loadtest"

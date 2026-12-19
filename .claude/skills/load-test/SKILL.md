@@ -1,11 +1,11 @@
 ---
 name: load-test
-description: "Seed realistic schools on the local stack, log in as any admin, lærer or forælder, put the stack under load with k6 and read the results (k6, Aspire dashboard, Grafana load-test dashboard). USE THIS SKILL when the user says 'load test', 'seed a big school', 'seed demo schools', 'storskolen', 'how does it feel under load', 'is it fast enough', 'performance', 'p95', 'k6', 'loadtest', or wants a realistic school with real logins. Local Aspire stack only, never prod."
+description: "Seed realistic schools on the local stack, log in as any admin, lærer or forælder, put the stack under load with k6 and read the results (k6, Aspire dashboard, Grafana load-test dashboard). USE THIS SKILL when the user says 'load test', 'seed a big school', 'seed demo schools', 'storskolen', 'how does it feel under load', 'is it fast enough', 'performance', 'p95', 'k6', 'loadtest', or wants a realistic school with real logins. Also load-tests production off-hours with scripts/loadtest-prod.ps1, only when the user asks for a prod run."
 ---
 
 # Load test
 
-Task 80 ([tasks/80-local-load-testing.md](../../../tasks/80-local-load-testing.md)). Four parts: seed schools, log in yourself, generate load, read the numbers. Everything runs against the local Aspire stack. Nothing here may point at production.
+Task 80 ([tasks/80-local-load-testing.md](../../../tasks/80-local-load-testing.md)). Four parts: seed schools, log in yourself, generate load, read the numbers. Sections 1–5 run against the local Aspire stack. Production has its own script, which seeds, loads and deletes in one run (section 6).
 
 ## 1. Seed
 
@@ -110,8 +110,36 @@ To keep a run's charts, use *Share → Snapshot* on the dashboard with the run's
 
 Without Grafana, the k6 live dashboard and the HTML report in `loadtest/results/` show the same client-side charts for a single run.
 
+## 6. Production
+
+The local stack shares one PC with k6 and has no real network, TLS or VPS limits, so only prod gives true numbers. [scripts/loadtest-prod.ps1](../../../scripts/loadtest-prod.ps1) does the whole run:
+
+1. Seeds Storskolen and `-TypicalSchools` typical schools (default 5) into prod. The seed tool runs on the VPS in the API's image and network, with the API's own settings, so prod secrets stay on the server.
+2. Runs `scripts/loadtest.ps1 -Prod` against skoleoverblikket.dk.
+3. Deletes every generated school, its logins and files. This runs even when step 1 or 2 fails.
+
+```powershell
+pwsh scripts/loadtest-prod.ps1 -Prod ubuntu@<vps>                         # checks only: SSH, the API container
+pwsh scripts/loadtest-prod.ps1 -Prod ubuntu@<vps> -Apply                  # seed, 10 min morning peak, delete
+pwsh scripts/loadtest-prod.ps1 -Prod ubuntu@<vps> -Apply -Intensity 5 -Duration 5m
+pwsh scripts/loadtest-prod.ps1 -Prod ubuntu@<vps> -ResetOnly -Apply       # cleanup after a run that crashed
+```
+
+Safeguards:
+
+- **Off-hours only.** Both scripts refuse Monday to Friday 06–18 Danish time, while schools use the app. `-DuringSchoolHours` overrides that; only the user may decide to pass it.
+- **k6 stops by itself** once real schools would notice: 2% failed requests, 20 server errors, or p95 reads over 2 s, each held for a minute after the start.
+- **A random password per run**, written only to `loadtest/.logins-prod/` (gitignored). The local password `Skole-demo-2026` never exists in prod.
+- **No email**: generated addresses end in `.test`, which `MailKitEmailSender` never sends to.
+- **Same schema**: the tool refuses if prod's migrations differ from the checkout's. Run it from the commit prod runs (`X-App-Version` header), not from a branch with new migrations.
+
+Before a run, silence the prod latency and error alerts for its duration with `alerting_silences_write` (folder `skoleoverblikket` rules only), or expect their emails. Log in yourself during step 2 at https://skoleoverblikket.dk with logins from `loadtest/.logins-prod/storskolen.json`.
+
+Server side in prod, read through the [grafana skill](../grafana/SKILL.md): **Skoleoverblikket – Service health** (API latency and errors) and **Skoleoverblikket – VPS** (CPU, memory) for the run's time range, next to the load-test dashboard. The test id starts with `prod-`. Seeding writes a few hundred thousand rows, which the backup agent's WAL archive keeps after the reset.
+
 ## Never
 
-- Never point anything here at production. The seed tool refuses unless the database, Keycloak, storage and SMTP are all local. The k6 scripts default to localhost: never set `API_URL` or `KEYCLOAK_URL` to a prod host.
-- Never commit `loadtest/.logins/`, `loadtest/.env` or `loadtest/results/`.
+- Never run section 6 unless the user asked for a prod run in this conversation, and never pass `-DuringSchoolHours` on your own judgment. Never point the Aspire seed resources, or `scripts/loadtest.ps1` without `-Prod`, at production.
+- Never commit `loadtest/.logins/`, `loadtest/.logins-prod/`, `loadtest/.env` or `loadtest/results/`.
 - Never add the seed password or load-test logins to the Keycloak realm file.
+- Never keep generated schools in prod after a run: if the reset failed, run `-ResetOnly -Apply`.
