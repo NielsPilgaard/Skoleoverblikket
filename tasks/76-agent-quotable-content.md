@@ -19,15 +19,15 @@ status: 'Ready'
 
 ## Phase 1: Prices in one place, /priser (S)
 
-- [ ] Move the `*_PRICE_KR` constants from [LandingPage.tsx](../web/src/pages/LandingPage.tsx) into `web/src/content/pricing.ts`. The landing page, `/priser`, the JSON-LD and llms.txt all read from it.
+- [ ] Move the `*_PRICE_KR` constants from [index.astro](../site/src/pages/index.astro) into `web/src/content/pricing.ts`. The landing page, `/priser`, the JSON-LD and llms.txt all read from it.
 - [ ] `/priser` shows Basis and each module, monthly and yearly, what's included (from [docs/PRICING.md](../docs/PRICING.md)), the trial, how to cancel, and that there is no price per student.
 - [ ] JSON-LD: `SoftwareApplication` with one `Offer` per plan or module (`price`, `priceCurrency: DKK`, `priceSpecification` with billing period).
 - [ ] Add a test that fails when the Stripe price IDs configured for dev don't match `pricing.ts`, if that can be checked without calling Stripe. Otherwise add a comment in `pricing.ts` naming the Stripe config to keep in step.
 
 ## Phase 2: One page per feature (M)
 
-- [ ] `/funktioner/<slug>` for each entry in [features.tsx](../web/src/content/features.tsx). Extend the type with `slug` and optional `body` (a few paragraphs on what problem it solves, who uses it, and which module it belongs to). The landing page cards link to the pages.
-- [ ] Each page has one `h1`, a screenshot from `web/public/media/` with `width` and `height`, and a link to `/signup`.
+- [ ] `/funktioner/<slug>` for each entry in [features.ts](../web/src/content/features.ts). Extend the type with `slug` and optional `body` (a few paragraphs on what problem it solves, who uses it, and which module it belongs to). The landing page cards link to the pages.
+- [ ] Each page has one `h1`, a screenshot from `site/src/assets/media/` with `width` and `height`, and a link to `/signup`.
 - [ ] Entries without `body` don't get a page yet (no thin pages). The `/nyheder` workflow ([changelog.yml](../.github/workflows/changelog.yml)) keeps adding cards only.
 - [ ] Add a breadcrumb in JSON-LD (`BreadcrumbList`).
 

@@ -946,7 +946,7 @@ SQL
     Write-Host ""
     Write-Host "Cut over. Now by hand:" -ForegroundColor Green
     @(
-        "Log in on skoleoverblikket.dk, open a schema, download a file.",
+        "Log in on app.skoleoverblikket.dk, open a schema, download a file.",
         "Backup console (pwsh scripts/backup-console.ps1 <vps>): green, WAL under 15 minutes old, the heartbeats checked in.",
         "Stripe > Developers > Webhooks: resend any delivery that failed during the window.",
         "elmah.io: no new errors.",

@@ -74,7 +74,8 @@ The repo is public. These rules come from a security review; each has a check th
 - Call the API only through the generated client (hey-api/openapi-ts), regenerated with `/codegen`. Never read, grep or diff `web/src/api/generated/` or `openapi/` (their lines are 12k+ characters). Find hook names from usages in `web/src/pages`.
 - Tailwind utility classes only. No CSS-in-JS, inline `style` props or component `.css` files.
 - Function components with hooks only.
-- Landing page cards come from `web/src/content/features.tsx`. Every sidebar route must be mapped in `sidebarRouteFeatures` (to a feature or `null`), or `tsc` fails. A new user-facing feature adds or updates its card in the same PR.
+- `web/` is the app only, on `app.skoleoverblikket.dk` (noindex). Public pages (landing, om, priser, legal, /nyheder) are the static Astro site in `site/` on `skoleoverblikket.dk`. Adding a page there: [FEATURES.md](docs/FEATURES.md#agent-readable-site).
+- Landing page cards come from `web/src/content/features.ts` (icons are SVG markup strings, so both builds can use them). Every sidebar route must be mapped in `web/src/content/sidebarRouteFeatures.ts` (to a feature or `null`), or `tsc` fails. A new user-facing feature adds or updates its card in the same PR.
 - `feat:` commit subjects feed the weekly `/nyheder` changelog draft (`.github/workflows/changelog.yml`), so describe what the user gets.
 
 ## Naming
@@ -97,7 +98,7 @@ Strategy: [docs/TESTING.md](docs/TESTING.md).
 
 Both must pass:
 
-1. `/verify`: Biome, TypeScript build, dotnet format (auto-fixes), dotnet build, API integration tests (needs Docker), ryni (Markdown links + `SKILL.md` metadata; install with `scripts/setup.ps1`).
+1. `/verify`: Biome, TypeScript build, Knip (unused files, exports and dependencies), dotnet format (auto-fixes), dotnet build, API integration tests (needs Docker), ryni (Markdown links + `SKILL.md` metadata; install with `scripts/setup.ps1`).
 2. `/test`: Playwright e2e (`cd web && npx playwright test --reporter=line`; reuses a running Aspire stack, or starts one).
 
 Other skills: `/add-migration`, `/codegen`, `/ci-failure` (diagnose a red CI, PR e2e, Staging or deploy run), `/grafana` (push alert rules and dashboards to Grafana Cloud), `/load-test` (seed realistic schools with real logins, run k6 load, read the metrics).

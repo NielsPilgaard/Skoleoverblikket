@@ -10,7 +10,7 @@ export default defineConfig({
   timeout: 60_000,
   reporter: 'line',
   use: {
-    baseURL: process.env.SMOKE_BASE_URL ?? 'https://skoleoverblikket.dk',
+    baseURL: process.env.SMOKE_BASE_URL ?? 'https://app.skoleoverblikket.dk',
     // The repo and its Actions logs are public: traces, videos and screenshots would expose the
     // smoke user's session.
     trace: 'off',

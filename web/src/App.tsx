@@ -11,17 +11,9 @@ import ViewModeToolbar from './components/ViewModeToolbar'
 import OutageNotice from './components/OutageNotice'
 
 // Keep critical public pages as regular imports
-import LandingPage from './pages/LandingPage'
-import PrivacyPolicyPage from './pages/PrivacyPolicyPage'
-import DataProcessingAgreementPage from './pages/DataProcessingAgreementPage'
-import SubProcessorsPage from './pages/SubProcessorsPage'
 import LoginPage from './pages/LoginPage'
 import SignupPage from './pages/SignupPage'
 import InvitationAcceptPage from './pages/InvitationAcceptPage'
-import AboutPage from './pages/AboutPage'
-import ContactPage from './pages/ContactPage'
-import DemoPage from './pages/DemoPage'
-import ChangelogPage from './pages/ChangelogPage'
 
 // Lazy load all other pages
 const DashboardPage = lazy(() => import('./pages/DashboardPage'))
@@ -102,9 +94,8 @@ const queryClient = new QueryClient({
 })
 
 /**
- * Renders nothing until Keycloak init settles. Wraps every route except the marketing pages,
- * which render (and hydrate from prerendered HTML) without waiting for auth. The Suspense
- * boundary lives here, not around all routes, because the prerendered HTML has none.
+ * Renders nothing until Keycloak init settles, then the matched route inside a Suspense boundary
+ * for the lazy pages.
  */
 function AuthReady() {
   const { initialized } = useAuth()
@@ -126,7 +117,8 @@ function HomeRedirect() {
     if (isBoard) return <Navigate to="/bestyrelse/oversigt" replace />
     return <Navigate to={isAdmin ? '/dashboard' : '/mig/oversigt'} replace />
   }
-  return <LandingPage />
+  // The front page is the marketing site (site/), on its own domain.
+  return <Navigate to="/login" replace />
 }
 
 function AdminRoute({ children }: { children: ReactElement }) {
@@ -184,17 +176,8 @@ export default function App() {
             <ViewModeToolbar />
             <OutageNotice />
             <Routes>
-              {/* Marketing pages: render before auth is ready (see AuthReady) */}
-              <Route path="/" element={<HomeRedirect />} />
-              <Route path="om" element={<AboutPage />} />
-              <Route path="privatlivspolitik" element={<PrivacyPolicyPage />} />
-              <Route path="databehandleraftale" element={<DataProcessingAgreementPage />} />
-              <Route path="underdatabehandlere" element={<SubProcessorsPage />} />
-              <Route path="kontakt" element={<ContactPage />} />
-              <Route path="book-demo" element={<DemoPage />} />
-              <Route path="nyheder" element={<ChangelogPage />} />
-
               <Route element={<AuthReady />}>
+                <Route path="/" element={<HomeRedirect />} />
                 {/* Public routes */}
                 <Route path="login" element={<LoginPage />} />
                 <Route path="signup" element={<SignupPage />} />

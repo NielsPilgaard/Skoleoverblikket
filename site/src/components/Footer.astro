@@ -1,0 +1,58 @@
+---
+import { appLink } from '../lib/site'
+import Logo from './Logo.astro'
+---
+
+<footer class="py-8 px-6 bg-brand-900 text-brand-300 text-sm">
+  <div class="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-6">
+    <div class="flex items-center gap-2">
+      <Logo variant="dark" size={22} />
+      <span class="font-display text-white font-semibold">Skoleoverblikket</span>
+    </div>
+
+    <nav class="flex flex-wrap justify-center gap-x-6 gap-y-2">
+      <a
+        href="/om"
+        data-testid="footer-link-om"
+        class="hover:text-white transition-colors"
+      >
+        Om Skoleoverblikket
+      </a>
+      <a
+        href="/nyheder"
+        data-testid="footer-link-nyheder"
+        class="hover:text-white transition-colors"
+      >
+        Nyheder
+      </a>
+      <a
+        href="/privatlivspolitik"
+        data-testid="footer-link-privatlivspolitik"
+        class="hover:text-white transition-colors"
+      >
+        Privatlivspolitik
+      </a>
+      <a
+        href="/databehandleraftale"
+        data-testid="footer-link-databehandleraftale"
+        class="hover:text-white transition-colors"
+      >
+        Databehandleraftale
+      </a>
+      <a
+        href="/kontakt"
+        data-testid="footer-link-kontakt"
+        class="hover:text-white transition-colors"
+      >
+        Kontakt
+      </a>
+    </nav>
+
+    <div class="flex flex-col sm:flex-row items-center gap-4">
+      <span>© {new Date().getFullYear()} Skoleoverblikket · Data opbevares i EU</span>
+      <a href={appLink('/login')} class="hover:text-white transition-colors">
+        Log ind
+      </a>
+    </div>
+  </div>
+</footer>

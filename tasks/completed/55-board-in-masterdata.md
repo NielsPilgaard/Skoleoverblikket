@@ -46,7 +46,7 @@ Hanne looks for the board in the same place as staff and parents: **Stamdata**. 
 
 - [ ] [App.tsx](../../web/src/App.tsx): lazy `BoardMembersPage`, route `path="bestyrelsesmedlemmer"` wrapped in `<AdminRoute>`, next to `foraeldre`.
 - [ ] [Sidebar.tsx](../../web/src/components/Sidebar.tsx): new item per D2. Icon: the existing "users" style (two heads) or a simple people-in-a-row icon; must differ from Medarbejdere and Elever.
-- [ ] [features.tsx](../../web/src/content/features.tsx): add `'/bestyrelsesmedlemmer': 'board'` to `sidebarRouteFeatures` (tsc fails otherwise). Check the `board` feature card text still matches; update it if it mentions settings.
+- [ ] [features.ts](../../web/src/content/features.ts): add `'/bestyrelsesmedlemmer': 'board'` to `sidebarRouteFeatures` (tsc fails otherwise). Check the `board` feature card text still matches; update it if it mentions settings.
 
 ### 3. Leftovers
 

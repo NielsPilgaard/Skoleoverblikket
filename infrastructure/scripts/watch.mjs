@@ -8,7 +8,8 @@
 //   EXPECTED_VERSION       — commit sha the API must report in X-App-Version
 //
 // Optional env vars:
-//   SITE_URL               — default https://skoleoverblikket.dk
+//   SITE_URL               — the marketing site, default https://skoleoverblikket.dk
+//   APP_URL                — the app and API, default https://app.skoleoverblikket.dk
 //   KEYCLOAK_DISCOVERY_URL — default the prod realm's .well-known/openid-configuration
 //   WATCH_SECONDS          — default 900
 //   SMOKE_AT_SECONDS       — comma-separated offsets for the smoke test, default "120,600"; empty: none
@@ -30,6 +31,7 @@ const { EXPECTED_VERSION, GITHUB_ACTIONS, GITHUB_OUTPUT, GITHUB_STEP_SUMMARY } =
 if (!EXPECTED_VERSION) throw new Error("EXPECTED_VERSION is not set");
 
 const SITE_URL = (env.SITE_URL || "https://skoleoverblikket.dk").replace(/\/$/, "");
+const APP_URL = (env.APP_URL || "https://app.skoleoverblikket.dk").replace(/\/$/, "");
 const KEYCLOAK_DISCOVERY_URL = env.KEYCLOAK_DISCOVERY_URL
     || "https://auth.skoleoverblikket.dk/realms/Skoleoverblikket/.well-known/openid-configuration";
 const WATCH_MS = Number(env.WATCH_SECONDS || 900) * 1000;
@@ -54,6 +56,16 @@ const probes = [
         async check() {
             const res = await get(`${SITE_URL}/`);
             if (!res.ok) return `HTTP ${res.status}`;
+            // An empty page still answers 200, so require the page's own content. Not a stylesheet link:
+            // Astro inlines small stylesheets.
+            return /<main[\s>]/.test(await res.text()) ? null : "no <main> in the HTML";
+        },
+    },
+    {
+        name: "App",
+        async check() {
+            const res = await get(`${APP_URL}/`);
+            if (!res.ok) return `HTTP ${res.status}`;
             // A blank page still answers 200, so require Vite's hashed bundle.
             return /\/assets\/[\w-]+-[\w-]{8}\.js/.test(await res.text()) ? null : "no hashed JS bundle in the HTML";
         },
@@ -61,7 +73,7 @@ const probes = [
     {
         name: "API health",
         async check(elapsed) {
-            const res = await get(`${SITE_URL}/api/health`);
+            const res = await get(`${APP_URL}/api/health`);
             if (!res.ok) return `HTTP ${res.status}`;
             const version = res.headers.get("x-app-version");
             return elapsed >= VERSION_GRACE_MS && version !== EXPECTED_VERSION
@@ -134,7 +146,7 @@ function runSmoke() {
         console.log("Running smoke test...");
         smokeChild = spawn("npx", ["playwright", "test", "--config", "playwright.smoke.config.ts"], {
             cwd: webDir,
-            env: { ...env, SMOKE_BASE_URL: SITE_URL },
+            env: { ...env, SMOKE_BASE_URL: APP_URL, SMOKE_SITE_URL: SITE_URL },
             stdio: "inherit",
             shell: process.platform === "win32",
         });
@@ -195,7 +207,7 @@ if (smokeEnabled && !smokeConfigured) {
 const pendingSmoke = smokeConfigured ? [...SMOKE_AT_MS] : [];
 let smokeRun = Promise.resolve(true);
 
-console.log(`Watching ${SITE_URL} for ${WATCH_MS / 1000} s, expecting version ${EXPECTED_VERSION}`);
+console.log(`Watching ${SITE_URL} and ${APP_URL} for ${WATCH_MS / 1000} s, expecting version ${EXPECTED_VERSION}`);
 while (Date.now() - start < WATCH_MS) {
     const elapsed = Date.now() - start;
     if (pendingSmoke.length && elapsed >= pendingSmoke[0]) {

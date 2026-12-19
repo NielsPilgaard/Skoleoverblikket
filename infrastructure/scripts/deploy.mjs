@@ -49,6 +49,7 @@ async function saveEnvironment(compose) {
     const overrides = {
         API_IMAGE: `ghcr.io/nielspilgaard/skoleoverblikket-api:${IMAGE_TAG}`,
         WEB_IMAGE: `ghcr.io/nielspilgaard/skoleoverblikket-web:${IMAGE_TAG}`,
+        SITE_IMAGE: `ghcr.io/nielspilgaard/skoleoverblikket-site:${IMAGE_TAG}`,
         KEYCLOAK_IMAGE: `ghcr.io/nielspilgaard/skoleoverblikket-keycloak:${IMAGE_TAG}`,
     };
 

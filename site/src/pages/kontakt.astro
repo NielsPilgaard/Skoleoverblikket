@@ -1,0 +1,70 @@
+---
+import Base from '../layouts/Base.astro'
+import { appLink } from '../lib/site'
+---
+
+<Base
+  title="Kontakt"
+  description="Kontakt Skoleoverblikket. Skriv til kontakt@skoleoverblikket.dk, så svarer vi typisk inden for 1–2 hverdage."
+>
+  <main class="flex-1 py-20 px-6">
+    <div class="max-w-2xl mx-auto">
+      <div class="text-center mb-12">
+        <h1 class="font-display text-4xl sm:text-5xl font-semibold text-brand-900 leading-tight sm:leading-none mb-4">
+          Kontakt
+        </h1>
+        <p class="text-lg text-gray-600">
+          Har du spørgsmål til Skoleoverblikket? Skriv til os, så svarer vi typisk inden for 1–2
+          hverdage.
+        </p>
+      </div>
+  
+      <div class="text-center bg-brand-50 rounded-2xl border border-brand-100 px-6 py-10 mb-10">
+        <p class="text-sm font-medium text-brand-700 mb-2">E-mail</p>
+        <a
+          href="mailto:kontakt@skoleoverblikket.dk"
+          data-testid="contact-email"
+          class="font-display text-lg sm:text-3xl font-semibold text-brand-900 hover:text-brand-700 transition-colors break-words"
+        >
+          kontakt@skoleoverblikket.dk
+        </a>
+        <p class="mt-3 text-sm text-gray-600">
+          Både til nye skoler og til jer, der allerede bruger Skoleoverblikket.
+        </p>
+      </div>
+  
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <a
+          href="/book-demo"
+          data-testid="contact-link-demo"
+          class="block p-6 rounded-2xl border border-gray-200 hover:border-brand-300 hover:bg-brand-50 transition-colors"
+        >
+          <p class="font-display text-lg font-semibold text-brand-900 mb-1">
+            Vil du se systemet?
+          </p>
+          <p class="text-sm text-gray-600">
+            Book en gratis demo, så viser vi dig Skoleoverblikket. →
+          </p>
+        </a>
+        <a
+          href={appLink('/signup')}
+          data-testid="contact-link-signup"
+          class="block p-6 rounded-2xl border border-gray-200 hover:border-brand-300 hover:bg-brand-50 transition-colors"
+        >
+          <p class="font-display text-lg font-semibold text-brand-900 mb-1">
+            Vil du bare i gang?
+          </p>
+          <p class="text-sm text-gray-600">
+            Prøv gratis i 30 dage. Intet kreditkort og ingen binding. →
+          </p>
+        </a>
+      </div>
+  
+      <div class="mt-12 pt-8 border-t border-gray-100 text-sm text-gray-400 space-y-1">
+        <p class="font-medium text-gray-500">Virksomhedsoplysninger</p>
+        <p>Skoleoverblikket drives af Pilgaard Development</p>
+        <p>Nordlyvej 20, 8550 Ryomgård</p>
+      </div>
+    </div>
+  </main>
+</Base>

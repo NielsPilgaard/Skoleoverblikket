@@ -108,6 +108,13 @@ builder.AddViteApp("web", appDirectory: "../../../web", runScriptName: "dev")
        .WithExternalHttpEndpoints()
        .WithReference(api);
 
+// Astro marketing site (skoleoverblikket.dk). Port 4321 and the /api proxy are in astro.config.mjs.
+builder.AddJavaScriptApp("site", appDirectory: "../../../site", runScriptName: "dev")
+       .WithHttpEndpoint(port: 4321, isProxied: false)
+       .WithExternalHttpEndpoints()
+       .WithEnvironment("PUBLIC_APP_URL", "http://localhost:5173")
+       .WithReference(api);
+
 postgres.WithPgAdmin(pgAdmin => pgAdmin.WithContainerRuntimeArgs(
                          "--label",
                          $"com.docker.compose.project={label}"));

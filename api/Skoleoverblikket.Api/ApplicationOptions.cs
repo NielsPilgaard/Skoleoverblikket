@@ -7,6 +7,13 @@ public sealed class ApplicationOptions
 {
 	public const string SectionName = "App";
 
+	/// <summary>
+	/// The marketing site (site/ in the repo), with the public legal pages. Not configurable: it is
+	/// one public address, unlike <see cref="BaseUrl"/>, the app, which differs per environment.
+	/// </summary>
+	public const string SiteUrl = "https://skoleoverblikket.dk";
+
+	/// <summary>The app: links in emails, Stripe return URLs and the storage CORS origin.</summary>
 	[Required(AllowEmptyStrings = false)]
 	public string BaseUrl { get; init; } = "http://localhost:5173";
 

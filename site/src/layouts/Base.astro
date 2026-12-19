@@ -1,0 +1,53 @@
+---
+import '../styles/global.css'
+import Footer from '../components/Footer.astro'
+import Nav from '../components/Nav.astro'
+import { SITE_NAME, SITE_URL } from '../lib/site'
+
+interface Props {
+  title: string
+  /** At most 155 characters: search results cut the rest. */
+  description: string
+  /** Schema.org objects, one JSON-LD script each. */
+  jsonLd?: object[]
+  noindex?: boolean
+}
+
+const { title, description, jsonLd = [], noindex = false } = Astro.props
+const fullTitle = title.includes(SITE_NAME) ? title : `${title} — ${SITE_NAME}`
+const path = Astro.url.pathname.replace(/\.html$/, '').replace(/\/index$/, '/')
+const url = `${SITE_URL}${path}`
+// scripts/markdown-variants.mjs writes a Markdown copy of every page next to its HTML.
+const markdownHref = path === '/' ? '/index.md' : `${path}.md`
+---
+
+<!doctype html>
+<html lang="da">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    <meta name="robots" content={noindex ? 'noindex' : 'max-snippet:-1, max-image-preview:large'} />
+    <link rel="canonical" href={url} />
+    <link rel="alternate" type="text/markdown" href={markdownHref} />
+    <link rel="describedby" href="/llms.txt" type="text/plain" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={url} />
+    <meta property="og:image" content={`${SITE_URL}/og-image.png`} />
+    <meta property="og:site_name" content={SITE_NAME} />
+    <meta property="og:locale" content="da_DK" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/favicon.ico" />
+    <link rel="apple-touch-icon" href="/favicon_180.png" />
+    <link rel="sitemap" href="/sitemap-index.xml" />
+    {jsonLd.map((data) => <script type="application/ld+json" set:html={JSON.stringify(data)} />)}
+  </head>
+  <body class="min-h-screen bg-white font-sans text-gray-900 flex flex-col">
+    <Nav />
+    <slot />
+    <Footer />
+  </body>
+</html>
