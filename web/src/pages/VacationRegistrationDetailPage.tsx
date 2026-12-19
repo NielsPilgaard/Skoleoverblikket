@@ -61,6 +61,24 @@ function exportCsv(entries: EntryDto[], granularity: VacationRegistrationGranula
   URL.revokeObjectURL(url)
 }
 
+function LoadError({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <div
+      role="alert"
+      className="bg-red-50 border border-red-200 rounded-xl p-5 flex items-center justify-between gap-3"
+    >
+      <p className="text-red-700 text-sm font-medium">{message}</p>
+      <button
+        type="button"
+        onClick={onRetry}
+        className="text-sm px-3 py-1.5 bg-red-100 text-red-700 rounded-lg"
+      >
+        Prøv igen
+      </button>
+    </div>
+  )
+}
+
 export default function VacationRegistrationDetailPage() {
   usePageTitle('Ferietilmelding – svar')
   const { id } = useParams<{ id: string }>()
@@ -78,11 +96,21 @@ export default function VacationRegistrationDetailPage() {
 
   const WINDOWS_KEY = [{ _id: 'getApiV1VacationRegistration' }] as const
 
-  const { data: windows = [] } = useQuery(getApiV1VacationRegistrationOptions())
+  const {
+    data: windows = [],
+    isLoading: windowsLoading,
+    isError: windowsError,
+    refetch: refetchWindows,
+  } = useQuery(getApiV1VacationRegistrationOptions())
 
   const window_ = windows.find((w) => w.id === id)
 
-  const { data: entries = [] } = useQuery({
+  const {
+    data: entries = [],
+    isLoading: entriesLoading,
+    isError: entriesError,
+    refetch: refetchEntries,
+  } = useQuery({
     ...getApiV1VacationRegistrationByIdEntriesOptions({ path: { id: id! } }),
     enabled: !!id,
   })
@@ -122,7 +150,13 @@ export default function VacationRegistrationDetailPage() {
         >
           ← Tilbage
         </button>
-        <p className="text-sm text-gray-500">Indmelding ikke fundet.</p>
+        {windowsLoading ? (
+          <p className="text-sm text-gray-500">Indlæser ferietilmelding…</p>
+        ) : windowsError ? (
+          <LoadError message="Kunne ikke hente ferietilmeldingen" onRetry={refetchWindows} />
+        ) : (
+          <p className="text-sm text-gray-500">Indmelding ikke fundet.</p>
+        )}
       </div>
     )
   }
@@ -245,9 +279,11 @@ export default function VacationRegistrationDetailPage() {
         </form>
       )}
 
-      {/* Entries */}
+      {/* Entries: until they have loaded, "0 svar" would wrongly tell Hanne nobody has answered. */}
       <div className="flex items-center justify-between mb-3">
-        <h2 className="font-semibold text-gray-900 text-sm">{entries.length} svar</h2>
+        <h2 className="font-semibold text-gray-900 text-sm">
+          {entriesLoading || entriesError ? 'Svar' : `${entries.length} svar`}
+        </h2>
         {entries.length > 0 && (
           <button
             onClick={() => exportCsv(entries, window_.granularity)}
@@ -258,7 +294,13 @@ export default function VacationRegistrationDetailPage() {
         )}
       </div>
 
-      {entries.length === 0 && <p className="text-sm text-gray-500 py-4">Ingen svar endnu.</p>}
+      {entriesLoading && <p className="text-sm text-gray-500 py-4">Indlæser svar…</p>}
+
+      {entriesError && <LoadError message="Kunne ikke hente svarene" onRetry={refetchEntries} />}
+
+      {!entriesLoading && !entriesError && entries.length === 0 && (
+        <p className="text-sm text-gray-500 py-4">Ingen svar endnu.</p>
+      )}
 
       <div className="space-y-3">
         {entries.map((e) => (
