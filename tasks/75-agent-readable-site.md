@@ -47,7 +47,7 @@ status: 'In review'
 [nginx.conf](../web/nginx.conf) falls back to `/index.html` for every path. App routes need that; files don't.
 
 - [x] Paths under `/.well-known/` and paths ending in a file extension (`.json`, `.txt`, `.md`, `.xml`, images, etc.) are served with `try_files $uri =404`. Keep `/env.js`, `/assets/*`, `/silent-check-sso.html` and `/media/*` working. Check for a Stripe or Apple domain-verification file under `/.well-known/` before blocking it.
-- [x] `index.html` (the app shell) gets `<meta name="robots" content="noindex">`. [prerender.mjs](../web/scripts/prerender.mjs) strips it, and `SeoMeta` adds `max-snippet:-1, max-image-preview:large` to marketing pages instead. Today every app route is an indexable duplicate of the landing page's title.
+- [x] `index.html` (the app shell) gets `<meta name="robots" content="noindex">`. [markdown-variants.mjs](../site/scripts/markdown-variants.mjs) strips it, and `SeoMeta` adds `max-snippet:-1, max-image-preview:large` to marketing pages instead. Today every app route is an indexable duplicate of the landing page's title.
 - [x] [robots.txt](../web/public/robots.txt): add `Disallow: /api/`. Keep allowing all AI bots. Add `Content-Signal: search=yes, ai-input=yes, ai-train=yes` to the `User-agent: *` group (Cloudflare's Content Signals Policy). `ai-train=yes` was decided by Niels on 2026-11-18: the copy is marketing that should spread.
 - [x] **Gotcha:** a location that sets its own `add_header` drops the server-level security headers. Repeat them, or move them to an `include` file.
 - [x] Integration check (curl script in CI or a Playwright request test): `/.well-known/mcp.json`, `/openapi.json` and `/nope.txt` return `404`; `/om`, `/app` and `/env.js` return `200`.
@@ -56,7 +56,7 @@ status: 'In review'
 
 Everything is generated at build time from the prerendered HTML, so it can't drift from the site.
 
-- [x] Route table: replace the `PRERENDERED_PATHS` array in [PublicRoutes.tsx](../web/src/PublicRoutes.tsx) with entries of `{ path, lastModified, changefreq, priority }`. `/` and `/nyheder` take the newest entry date from [changelog.ts](../web/src/content/changelog.ts). Others take a hand-set date that a test requires.
+- [x] Route table: replace the `PRERENDERED_PATHS` array in [routes.ts](../site/src/lib/routes.ts) with entries of `{ path, lastModified, changefreq, priority }`. `/` and `/nyheder` take the newest entry date from [changelog.ts](../web/src/content/changelog.ts). Others take a hand-set date that a test requires.
 - [x] Wrap each public page's content in `<main>` (also fixes A12). `prerender.mjs` converts `<main>` to Markdown with turndown. Each page is written as `dist/md/<route>.md` (`/` → `dist/md/index.md`) with:
   - frontmatter: `title`, `description`, `url` (canonical HTML URL), `lastmod`, `lang: da`
   - a closing `## Sitemap` section that links every page's `.md`.
@@ -84,10 +84,10 @@ Everything is generated at build time from the prerendered HTML, so it can't dri
   | `application/pdf` | HTML (no 406) |
 
   Every response has `Vary: Accept`, and the HTML response has the `rel="alternate"` `Link` header.
-- [x] `/llms.txt` follows [llmstxt.org](https://llmstxt.org): `# Skoleoverblikket`, a `>` summary (what it is, for whom, price from 300 kr./md., 30-day trial, data in the EU), then `##` sections with `- [Title](url.md): note` lists. Sections: Produkt, Priser og prøveperiode, Jura og databehandling, Kontakt. Put `/nyheder` under `## Optional`. Write it in Danish and build it from [features.tsx](../web/src/content/features.tsx), the price constants and the route table. Keep any hand-written prose in a template in `scripts/`.
+- [x] `/llms.txt` follows [llmstxt.org](https://llmstxt.org): `# Skoleoverblikket`, a `>` summary (what it is, for whom, price from 300 kr./md., 30-day trial, data in the EU), then `##` sections with `- [Title](url.md): note` lists. Sections: Produkt, Priser og prøveperiode, Jura og databehandling, Kontakt. Put `/nyheder` under `## Optional`. Write it in Danish and build it from [features.ts](../web/src/content/features.ts), the price constants and the route table. Keep any hand-written prose in a template in `scripts/`.
 - [x] `/llms-full.txt` contains all page Markdown concatenated, each page under its own `#` heading with its URL.
 - [x] `.txt` is served with `charset=utf-8` (`charset utf-8;` in nginx), or æøå break.
-- [x] Generate `sitemap.xml` (with `lastmod`) and `sitemap.md` (`# Sitemap`, one `##` per section, links to the `.md` pages) from the route table. Delete the hand-written [sitemap.xml](../web/public/sitemap.xml).
+- [x] Generate `sitemap.xml` (with `lastmod`) and `sitemap.md` (`# Sitemap`, one `##` per section, links to the `.md` pages) from the route table. Delete the hand-written [sitemap.xml](../site/src/lib/routes.ts).
 - [x] `prerender.mjs` fails the build if a prerendered route has no `.md`, an `.md` file has no frontmatter, or `llms.txt` links a path that doesn't exist.
 
 ## Phase 3: Pages and forms browser agents can use (S)

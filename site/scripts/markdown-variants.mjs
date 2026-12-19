@@ -45,7 +45,9 @@ const pagePath = (file, outDir) => {
   const rel = `/${path.relative(outDir, file).replaceAll('\\', '/')}`.replace(/\.html$/, '')
   return rel === '/index' ? '/' : rel
 }
-const attr = (html, re) => html.match(re)?.[1]?.replaceAll('&amp;', '&').replaceAll('&quot;', '"')
+// &amp; last, so &amp;quot; stays the text &quot;.
+const attr = (html, re) =>
+  html.match(re)?.[1]?.replaceAll('&quot;', '"').replaceAll('&#39;', "'").replaceAll('&amp;', '&')
 const yaml = (value) => JSON.stringify(value)
 
 function toMarkdown(html) {

@@ -14,7 +14,7 @@ status: 'Ready'
 
 ## TL;DR
 
-- The clips exist but nothing shows them. [LandingPage.tsx](../web/src/pages/LandingPage.tsx) `FeatureShowcase` renders an `<img>` only.
+- The clips exist but nothing shows them. [index.astro](../site/src/pages/index.astro) `FeatureShowcase` renders an `<img>` only.
 - Add an optional `video` prop: `<video autoPlay muted loop playsInline poster={imageSrc}>` with a WebM and an MP4 `<source>`, and the existing PNG as poster and fallback.
 - Size S. Owner: Agent, with Niels approving the copy for the two new blocks.
 

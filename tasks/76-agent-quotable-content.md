@@ -19,7 +19,7 @@ status: 'Ready'
 
 ## Phase 1: Prices in one place, /priser (S)
 
-- [ ] Move the `*_PRICE_KR` constants from [LandingPage.tsx](../web/src/pages/LandingPage.tsx) into `web/src/content/pricing.ts`. The landing page, `/priser`, the JSON-LD and llms.txt all read from it.
+- [ ] Move the `*_PRICE_KR` constants from [index.astro](../site/src/pages/index.astro) into `web/src/content/pricing.ts`. The landing page, `/priser`, the JSON-LD and llms.txt all read from it.
 - [ ] `/priser` shows Basis and each module, monthly and yearly, what's included (from [docs/PRICING.md](../docs/PRICING.md)), the trial, how to cancel, and that there is no price per student.
 - [ ] JSON-LD: `SoftwareApplication` with one `Offer` per plan or module (`price`, `priceCurrency: DKK`, `priceSpecification` with billing period).
 - [ ] Add a test that fails when the Stripe price IDs configured for dev don't match `pricing.ts`, if that can be checked without calling Stripe. Otherwise add a comment in `pricing.ts` naming the Stripe config to keep in step.

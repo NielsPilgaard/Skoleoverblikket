@@ -19,9 +19,9 @@ status: 'Proposed'
 ## Context
 
 - [PRD.md:33](../docs/PRD.md#L33) and [PRD.md:253](../docs/PRD.md#L253): guided migration is a paid consulting service (~3.000 kr), and "do not build automated migration tooling as a free feature". This task reverses the first part and keeps the second.
-- [LandingPage.tsx:169](../web/src/pages/LandingPage.tsx#L169), audience card "Skoler der vil skifte system": "Hjælp til overgangen kan købes som tillægsservice."
+- [index.astro:160](../site/src/pages/index.astro#L160), audience card "Skoler der vil skifte system": "Hjælp til overgangen kan købes som tillægsservice."
 - `/import` ([ImportPage.tsx](../web/src/pages/ImportPage.tsx)) already has paste import for Elever & forældre, Medarbejdere, Klasser, Lokaler and Bestyrelse. Fag and schema have no import. Schema import via AI is [task 25](25-schema-import.md).
-- `/book-demo` ([DemoPage.tsx](../web/src/pages/DemoPage.tsx)) posts to `DemoRequestController`, which emails kontakt@skoleoverblikket.dk. The email logic sits in the controller.
+- `/book-demo` ([book-demo.astro](../site/src/pages/book-demo.astro)) posts to `DemoRequestController`, which emails kontakt@skoleoverblikket.dk. The email logic sits in the controller.
 - A superadmin can't write into a customer tenant: `tenant_id` comes from the JWT, and view-as only changes the UI mode. To do the work for a school, we need a user **in that school's tenant**.
 - One Keycloak user per e-mail, tied to one tenant (`CreateStaffUserAsync(..., tenant.TenantId)`). A support login needs its own address per school.
 - Exports from other systems: see the table in [PRD.md § Migration from competitors](../docs/PRD.md#migration-from-competitors). No standard exchange format exists. Expect Excel, CSV and PDF.
@@ -48,7 +48,7 @@ status: 'Proposed'
 - [ ] [PRD.md](../docs/PRD.md): segment B line 33 and the "Migration consulting add-on" paragraph (line 253) become one-line links to the ADR. Keep "do not build automated migration tooling" (tooling is task 25's call, not this one's).
 - [ ] [PRICING.md](../docs/PRICING.md): one line under Basis: "Gratis flyttehjælp, se ADR."
 
-### 2. Landing page — [LandingPage.tsx](../web/src/pages/LandingPage.tsx)
+### 2. Landing page — [index.astro](../site/src/pages/index.astro)
 
 - [ ] Audience card text: "Skift fra et gammelt eller dyrt system. Vi flytter jeres skema og stamdata gratis."
 - [ ] New section between Audience and Pricing, `id="flyttehjaelp"`, `data-testid="migration-section"`:
@@ -60,7 +60,7 @@ status: 'Proposed'
 - [ ] Trust row: no change. Hero: no change (keep one message).
 - [ ] [features.ts](../web/src/content/features.ts): no new card (it's a service, not a feature, and no sidebar route).
 
-### 3. Request form — [DemoPage.tsx](../web/src/pages/DemoPage.tsx)
+### 3. Request form — [book-demo.astro](../site/src/pages/book-demo.astro)
 
 - [ ] Read `emne` from the query string. `flytning` → heading "Få hjælp til at flytte jeres data", intro with what's included and not included (D2), extra field "Hvilket system bruger I i dag?" (`data-testid="demo-current-system"`), and the D4 note about not sending student lists.
 - [ ] Send `topic: 'Migration'` and `currentSystem` via the generated client (run `/codegen`).
