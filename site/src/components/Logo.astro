@@ -5,15 +5,8 @@ interface Props {
   size?: number
 }
 const { variant = 'light', size = 32 } = Astro.props
-const color = variant === 'dark' ? 'white' : '#1f6321'
-const gridColor = variant === 'dark' ? 'rgba(255,255,255,0.4)' : '#7db87d'
+// A file, not inline SVG: the logo is on every page twice, and inline markup lowers the
+// text-to-HTML ratio agents score pages by. The name next to it carries the meaning, so alt is empty.
 ---
 
-<svg width={size} height={size} viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-  <polyline points="2,14 16,3 30,14" stroke={color} stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-  <rect x="5" y="14" width="22" height="16" rx="1.5" stroke={color} stroke-width="2" />
-  <line x1="12" y1="14" x2="12" y2="30" stroke={gridColor} stroke-width="1.2" />
-  <line x1="20" y1="14" x2="20" y2="30" stroke={gridColor} stroke-width="1.2" />
-  <line x1="5" y1="19" x2="27" y2="19" stroke={gridColor} stroke-width="1.2" />
-  <line x1="5" y1="24" x2="27" y2="24" stroke={gridColor} stroke-width="1.2" />
-</svg>
+<img src={`/logo-${variant}.svg`} width={size} height={size} alt="" />
