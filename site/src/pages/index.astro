@@ -4,6 +4,7 @@ import parents from '../assets/media/forældre.png'
 import schema from '../assets/media/schema_1a.png'
 import schemaConflict from '../assets/media/schema_1a_conflict.png'
 import staaMaalMed from '../assets/media/staa-maal-med.png'
+import Founder from '../components/Founder.astro'
 import AudienceItem from '../components/landing/AudienceItem.astro'
 import FeatureCard from '../components/landing/FeatureCard.astro'
 import FeatureShowcase from '../components/landing/FeatureShowcase.astro'
@@ -347,6 +348,11 @@ const jsonLd = [
             </svg>
         </TrustItem>
       </div>
+    </section>
+
+    {/* Founder */}
+    <section class="py-20 px-6 bg-white border-t border-gray-100">
+      <Founder note />
     </section>
 
     {/* CTA footer */}

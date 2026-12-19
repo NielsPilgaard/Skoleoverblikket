@@ -1,0 +1,55 @@
+---
+// Who builds Skoleoverblikket: the header on /om, and with `note` the founder's note on the landing page.
+import { Picture } from 'astro:assets'
+import founder from '../assets/founder.jpg'
+
+interface Props {
+  /** The landing page's version: a short note above the photo. */
+  note?: boolean
+  /** Load the photo at once when it is above the fold. */
+  eager?: boolean
+}
+const { note = false, eager = false } = Astro.props
+const email = 'kontakt@skoleoverblikket.dk'
+---
+
+<div data-testid="founder" class:list={[note && 'max-w-2xl mx-auto text-left']}>
+  {
+    note && (
+      <>
+        <p class="text-xs font-semibold uppercase tracking-widest text-brand-600 mb-3">
+          En hilsen fra stifteren
+        </p>
+        <p class="text-lg text-gray-700 leading-relaxed mb-6">
+          Jeg bygger Skoleoverblikket, fordi skoleadministration ikke burde kræve et kursus eller
+          en stak forskellige systemer. Jeg står selv for udvikling, drift og support, så når du
+          skriver, er det mig, der svarer. Mangler der noget, eller driller noget, så skriv til mig.
+        </p>
+      </>
+    )
+  }
+  <div class="flex items-center gap-5">
+    <Picture
+      src={founder}
+      alt="Niels Pilgaard, stifter af Skoleoverblikket"
+      formats={['avif', 'webp']}
+      widths={[104, 208]}
+      sizes="104px"
+      loading={eager ? 'eager' : 'lazy'}
+      class="size-26 shrink-0 rounded-full object-cover ring-4 ring-brand-50"
+    />
+    <div>
+      <p class="font-semibold text-gray-900">Niels Pilgaard</p>
+      <p class="text-gray-600">Stifter · udvikling, drift og support</p>
+      {
+        note ? (
+          <a href={`mailto:${email}`} class="text-brand-700 text-sm underline hover:text-brand-900">
+            {email}
+          </a>
+        ) : (
+          <p class="text-gray-500 text-sm">Ryomgård på Djursland</p>
+        )
+      }
+    </div>
+  </div>
+</div>
