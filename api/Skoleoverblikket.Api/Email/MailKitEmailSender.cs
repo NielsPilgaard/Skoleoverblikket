@@ -12,18 +12,30 @@ public sealed class MailKitEmailSender(IOptionsMonitor<SmtpOptions> options, ILo
 
 	public async Task SendAsync(EmailMessage message, CancellationToken cancellationToken = default)
 	{
+		// Load-test schools (api/tools/Skoleoverblikket.LoadSeed) use .test addresses, also in prod. Nothing
+		// can receive them, and bounces hurt the sender's reputation.
+		// A Bcc batch goes To our own address, so it is skipped when every Bcc was dropped.
+		var bcc = message.Bcc?.Where(b => !IsReserved(b)).ToList() ?? [];
+		if (bcc.Count == 0 && (IsReserved(message.To) || message.Bcc is { Count: > 0 }))
+		{
+			return;
+		}
+
 		var mime = new MimeMessage();
 		mime.From.Add(new MailboxAddress(message.FromName ?? _options.FromName, message.FromAddress ?? _options.FromAddress));
-		mime.To.Add(MailboxAddress.Parse(message.To));
+		if (!IsReserved(message.To))
+		{
+			mime.To.Add(MailboxAddress.Parse(message.To));
+		}
 
 		mime.Subject = message.Subject;
 
-		if (message.Bcc is { Count: > 0 })
+		if (bcc.Count > 0)
 		{
-			foreach (var bcc in message.Bcc)
+			foreach (var recipient in bcc)
 			{
 				// One malformed address in a Bcc batch must not stop the message for everyone else in it.
-				if (MailboxAddress.TryParse(bcc, out var address))
+				if (MailboxAddress.TryParse(recipient, out var address))
 				{
 					mime.Bcc.Add(address);
 				}
@@ -55,6 +67,11 @@ public sealed class MailKitEmailSender(IOptionsMonitor<SmtpOptions> options, ILo
 		await smtp.SendAsync(new TolerantSendRequest(mime, logger), cancellationToken);
 		await smtp.DisconnectAsync(quit: true, cancellationToken);
 	}
+
+	/// <summary>Top-level domains reserved by RFC 2606 that never receive mail.</summary>
+	private static bool IsReserved(string address) =>
+		address.TrimEnd('>', ' ').EndsWith(".test", StringComparison.OrdinalIgnoreCase)
+		|| address.TrimEnd('>', ' ').EndsWith(".invalid", StringComparison.OrdinalIgnoreCase);
 
 	/// <summary>
 	/// MailKit throws when the server rejects any one recipient, which would drop a whole Bcc batch over a single

@@ -8,6 +8,7 @@ Production telemetry for `Skoleoverblikket.Api` goes to Grafana Cloud (`minimoed
 | `dashboards/features.json` | Feature usage: requests, errors and slowest request per product module (skema, ugeplan, vikar …) |
 | `dashboards/errors.json` | Errors & logs: exceptions, distinct error messages, warnings, startups, log volume |
 | `dashboards/vps.json` | VPS: one row per host (up, CPU, load, memory, swap, disk, reboot pending, uptime), CPU steal, OOM kills, disk, network, Alloy errors, host errors, SSH logins. Filter by service and host |
+| `dashboards/loadtest.json` | Load test: k6 runs against the local stack ([load-test skill](../../.claude/skills/load-test/SKILL.md)). p95 reads and writes, failed requests, 5xx, users, requests per second, per-endpoint latency. Pick a run by test id |
 | `alert-rules.json` | Alert rules: API down, errors logged, restart loop, slow API; VPS down, disk almost full, reboot pending (host metrics from Alloy, set up by [harden.sh](../vps/harden.sh)) |
 | `build_dashboards.py` | Generates the dashboard files |
 | `rule_groups.py` | Turns `alert-rules.json` into provisioning API request bodies |

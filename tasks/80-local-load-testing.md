@@ -8,7 +8,7 @@ description: >-
   detection, ferieindmelding evening, message to all parents) and run them
   locally, first on Aspire to find slow queries, then on containers capped to
   the prod VPS size to find capacity. Never against prod.
-status: 'Ready'
+status: 'In progress (Phase 1 done)'
 ---
 
 # Local load testing for a large school
@@ -60,18 +60,27 @@ Each one has a pass threshold in k6. Starting targets, to adjust once we see rea
 
 ## Phases
 
-### Phase 1: generator
+### Phase 1: generator (done)
 
-- A dev-only console tool, `api/tools/LoadSeed` (references the API project, builds its service provider, sets the tenant per school). It creates entities through the owning services' create methods, the same rule as `TestDataBuilder`, so the data is valid. Going through HTTP like [seed-data.ps1](../scripts/seed-data.ps1) would also work but takes far longer for ~60k rows.
-- Deterministic (fixed random seed) so runs are comparable. Danish-looking fake names, no real people.
-- Creates one Storskolen by default; `--large-schools N` creates up to 20 for scenario 6, each with its own logins.
-- Creates Keycloak users for the logins k6 needs (all 100 staff of Storskolen, ~800 distinct parents to cover the ferieindmelding peak, admins) through the Keycloak admin API, with one shared dev password. The dev realm's `skoleoverblikket-web` client already allows direct grants, which k6 uses to get tokens.
-- Refuses to run unless the connection string points at localhost and the environment is `Development`. It must not be possible to point it at prod by mistake.
-- A reset story: remove only the load-test stack's volumes, then Aspire, then the generator. Not `scripts/nuke.ps1`: it removes every `skoleoverblikket-*` volume, including everyday dev data. Needs [72](72-dev-postgres-per-worktree.md) or its own volume names, or it overwrites everyday dev data.
+[api/tools/Skoleoverblikket.LoadSeed](../api/tools/Skoleoverblikket.LoadSeed/Program.cs) is a console tool that references the API project and builds its service provider. It runs only from the Aspire dashboard: three resources with explicit start, which wait for the API so migrations have run.
+
+| Resource | Creates |
+|---|---|
+| `seed-demo` | Lærkely Friskole (100 students) and Hyldebakkeskolen (300), every login, files uploaded to Silo. For demo videos. |
+| `seed-load` | Storskolen (800 students, every login) and Typeskole 01–20 (300 each, admin login only). Args `--large-schools N` and `--typical-schools N`. |
+| `seed-reset` | Deletes every school the tool created, nothing else. |
+
+- **Realistic school.** Classes with spor from the student count, plus 2 special classes from 500 students. Rooms include homerooms, faglokaler and grupperum. Teachers get a main subject and 1–2 more. There is a conflict-free timetable with UVM-like lesson counts and double lessons. Families include siblings and single parents, and indskoling is in SFO. The tool also adds a full year of ugeplan, fravær up to today with pending leave requests, staff absences with vikarer, parent threads with replies, class chat, broadcasts, SFO shifts, files and the school year's calendar.
+- **Deterministic.** Each school's random seed is a hash of its name, so runs are comparable. Names are Danish-looking and fake. Logins are `fornavn.efternavn@<school-slug>.test`, all with the dev password `Skole-demo-2026`. The run prints a sample admin, lærer and forælder, and writes every login to `loadtest/.logins/<slug>.json` (gitignored) for k6.
+- **Write path.** Low-volume rows go through the owning services: signup (school, Hanne, courses, DPA), free access, courses, rooms and deletion. Bulk rows (students, schemas, slots, ugeplan, fravær, messages) are written straight to `AppDbContext` in batches of 5,000. This is the one sanctioned exception to "only the owner creates": it's dev-only, and going through ~20 services one row at a time would take far too long. Logins go through `KeycloakAdminService`, 6 in parallel.
+- **Local only.** It refuses unless the environment is `Development` and the database, Keycloak, object storage and SMTP all point at localhost.
+- **Reset without volumes.** Generated schools are found by their contact email domain (`@<slug>.test`) and deleted with `SchoolDeletionService`, which removes their rows, files and Keycloak logins. A re-run deletes the schools it is about to create first. Debugskolen, e2e schools and other dev data are never touched, so neither `nuke.ps1` nor [72](72-dev-postgres-per-worktree.md) is needed.
+- **Timing** (laptop, Aspire): `seed-demo` takes under 1 minute. `seed-load` takes about 2 minutes. Fravær covers the school year so far (about 3,000 reports for Storskolen in December), not a full year.
 
 ### Phase 2: find slow code (Aspire)
 
 - k6 scripts in `loadtest/` (one file per scenario, a shared login helper). k6 is a single binary, free, and fits the Grafana stack we already use. `scripts/loadtest.ps1 -Scenario morning` runs one.
+  - **Started:** the shared helper ([lib.js](../loadtest/lib.js)), scenario 1 ([morning.js](../loadtest/morning.js)), the runner, and the Grafana dashboard *Skoleoverblikket – Load test*, fed by k6 Prometheus remote write and tagged per run. How to run and read them: the [load-test skill](../.claude/skills/load-test/SKILL.md). Scenarios 2–5 are still to write.
 - Turn on `pg_stat_statements` in the dev Postgres config to rank queries by total time. Use the Aspire dashboard traces to count queries per request.
 - For every endpoint over target: find the cause, fix it in a separate PR (a new migration for indexes via `/add-migration`), re-run. Expect most of the work in the conflict check and list endpoints without paging.
 - Machine speed doesn't matter much here: query counts, rows read and O(n²) loops are the same on a laptop.

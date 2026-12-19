@@ -2,6 +2,9 @@
   <Folder Name="/api/">
     <Project Path="api/Skoleoverblikket.Api/Skoleoverblikket.Api.csproj" />
   </Folder>
+  <Folder Name="/api/tools/">
+    <Project Path="api/tools/Skoleoverblikket.LoadSeed/Skoleoverblikket.LoadSeed.csproj" />
+  </Folder>
   <Folder Name="/api/tests/">
     <Project Path="api/tests/Skoleoverblikket.Api.IntegrationTests/Skoleoverblikket.Api.IntegrationTests.csproj" />
   </Folder>
