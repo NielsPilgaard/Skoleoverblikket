@@ -83,6 +83,23 @@ var api = builder.AddProject<Projects.Skoleoverblikket_Api>("api")
                      url.DisplayText = "Swagger UI";
                  });
 
+// Realistic schools for demos and load tests (api/tools/Skoleoverblikket.LoadSeed, task 80). Start one
+// from the dashboard: demo = Lærkely Friskole (100) + Hyldebakkeskolen (300); load = Storskolen (800) +
+// 20 typical schools; reset deletes only the generated schools. WaitFor(api) so migrations have run.
+// Each school's logins land in loadtest/.logins/ (gitignored) for k6: see .claude/skills/load-test.
+var loginsDir = Path.GetFullPath(Path.Combine(builder.AppHostDirectory, "../../../loadtest/.logins"));
+foreach (var (name, mode) in new[] { ("seed-demo", "demo"), ("seed-load", "load"), ("seed-reset", "reset") })
+{
+    builder.AddProject<Projects.Skoleoverblikket_LoadSeed>(name)
+           .WithArgs(mode)
+           .WithEnvironment("DOTNET_ENVIRONMENT", "Development")
+           .WithEnvironment("LoadSeed__LoginsDir", loginsDir)
+           .WithReference(db)
+           .WaitFor(api)
+           .WithExplicitStart()
+           .ExcludeFromManifest();
+}
+
 // React + Vite frontend
 builder.AddViteApp("web", appDirectory: "../../../web", runScriptName: "dev")
        .WithEndpoint("http", e => e.Port = 5173)

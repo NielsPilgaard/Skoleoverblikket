@@ -51,7 +51,7 @@ status: 'Active'
 | 24 | [46 Feedback AI triage](feedback/46-feedback-ai-triage.md) | M | Niels + agent | 45, model eval | Only pays off once 45 produces real report volume. |
 | 25 | [47 Feedback AI fix PRs](feedback/47-feedback-ai-fix-prs.md) | M | Agent | 46 (44 done) | Last link in the feedback chain. Auto-merge ships disabled. |
 | 26 | [21 AI schema suggestions](21-ai-suggestions-for-schema.md) | M | Agent | 25 (shared LLM client) | Nice to have. Hanne builds a schema once a year, and 25 covers the switching case. |
-| 27 | [80 Local load testing for a large school](80-local-load-testing.md) | M | Agent | 72 or a separate worktree | Nobody knows how an ~800-student school performs, and the conflict check loads every slot in the school on each edit. Move up before a school over ~500 students signs up. |
+| 27 | [80 Local load testing for a large school](80-local-load-testing.md) | M | Agent | None (Phase 1, the generator, is done) | Nobody knows how an ~800-student school performs, and the conflict check loads every slot in the school on each edit. Move up before a school over ~500 students signs up. |
 | 28 | [72 One dev Postgres per worktree](72-dev-postgres-per-worktree.md) | S | Agent | None | Aspire stacks in different worktrees run separate Postgres servers on the same data volume, which can corrupt dev data. Dev only, but every parallel agent session risks it. |
 
 ## Held-back dependency upgrades
