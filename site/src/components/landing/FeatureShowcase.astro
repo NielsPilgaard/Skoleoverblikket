@@ -90,6 +90,7 @@ const {
     if (!frame || !button) continue
     // What the visitor chose with the button. Until then the motion preference decides.
     let chosen: boolean | undefined
+    let visible = false
     const wanted = () => chosen ?? !reducedMotion.matches
     // A browser may refuse to play (data saver). Then the screenshot and the play button stay.
     const play = () => {
@@ -116,10 +117,12 @@ const {
     })
     reducedMotion.addEventListener('change', () => {
       if (!wanted()) video.pause()
+      else if (visible) play()
     })
     new IntersectionObserver(
       ([entry]) => {
-        if (!entry?.isIntersecting) video.pause()
+        visible = entry?.isIntersecting ?? false
+        if (!visible) video.pause()
         else if (wanted()) play()
       },
       { threshold: 0.3 },
