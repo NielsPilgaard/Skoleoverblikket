@@ -96,7 +96,7 @@ function Invoke-Seed([string]$Arguments) {
     # Only the settings the tool needs are copied from the API, straight into docker, never to disk.
     Invoke-Vps @"
 docker run --rm --network container:$apiId --user "`$(id -u):`$(id -g)" -e HOME=/tmp \
-  --env-file <(docker exec $apiId env | grep -E '^(ConnectionStrings__|Keycloak__|ObjectStorage__)') \
+  --env-file <(docker exec $apiId env | grep -E '^(ConnectionStrings__|Keycloak__|ObjectStorage__|Stripe__)') \
   -e DOTNET_ENVIRONMENT=Production -e LoadSeed__LoginsDir=/seed/logins \
   -v ${remote}:/seed --entrypoint dotnet $image /seed/Skoleoverblikket.LoadSeed.dll $Arguments
 "@
