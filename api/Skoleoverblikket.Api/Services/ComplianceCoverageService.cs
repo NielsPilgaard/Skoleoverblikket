@@ -32,6 +32,23 @@ public sealed record CoverageSnapshotDetailDto(Guid Id, string SchoolYear, DateT
 
 public enum CoverageSnapshotLookup { Found, NotFound, UnsupportedVersion }
 
+/// <summary>The first thing to fix in a klasse's schema, in the order it must be fixed: UVM's
+/// timetal can only be checked once the klasse has a schema, a klassetrin and categorised fag.</summary>
+public enum ClassGapKind { NoSchema, NoGradeLevel, CoursesWithoutCategory, BelowTimetal }
+
+public sealed record SubjectShortfallDto(string Category, double MissingWeeklyHours);
+
+/// <param name="SchemaId">The active schema; null for <see cref="ClassGapKind.NoSchema"/>.</param>
+/// <param name="Shortfalls">Subjects missing or well below UVM's timetal, largest gap first.</param>
+/// <param name="CourseNames">Fag in the schema without a UVM category.</param>
+public sealed record ClassGapDto(
+	Guid ClassId,
+	string ClassName,
+	Guid? SchemaId,
+	ClassGapKind Kind,
+	List<SubjectShortfallDto> Shortfalls,
+	List<string> CourseNames);
+
 /// <summary>
 /// Stå mål med: measures each graded klasse's active schema against UVM's vejledende timetal, and
 /// owns the saved <see cref="ComplianceCoverageSnapshot"/> versions of that measurement.
@@ -187,6 +204,78 @@ public sealed class ComplianceCoverageService(AppDbContext db, UvmTimetableServi
 			.CountAsync(s => s.StartDate <= today && s.EndDate >= today, cancellationToken);
 
 		return new CoverageResponseDto(classes, classesMissingGradeLevel, activeSchemaCount);
+	}
+
+	/// <summary>
+	/// Klasser whose schema needs fixing, one row each with the first thing to fix. Empty grid
+	/// cells are not a gap: a 0. klasse that goes home at noon is correct. Only red and missing
+	/// subjects count as below timetal; yellow is close enough not to nag about.
+	/// </summary>
+	public async Task<List<ClassGapDto>> GetClassGapsAsync(CancellationToken cancellationToken)
+	{
+		var today = DateOnly.FromDateTime(DateTime.UtcNow);
+		var classes = await db.Classes
+			.AsNoTracking()
+			.Select(c => new { c.Id, c.Name, c.GradeLevel })
+			.ToListAsync(cancellationToken);
+
+		var activeSchemas = await db.Schemas
+			.AsNoTracking()
+			.Where(s => s.StartDate <= today && s.EndDate >= today)
+			.OrderBy(s => s.StartDate)
+			.Select(s => new { s.Id, s.ClassId })
+			.ToListAsync(cancellationToken);
+		var schemaByClass = activeSchemas
+			.GroupBy(s => s.ClassId)
+			.ToDictionary(g => g.Key, g => g.First().Id);
+
+		var uncategorised = await db.SchemaSlots
+			.AsNoTracking()
+			.Where(s => s.Schema.StartDate <= today && s.Schema.EndDate >= today && s.Course.Category == null)
+			.Select(s => new { s.Schema.ClassId, s.Course.Name })
+			.Distinct()
+			.ToListAsync(cancellationToken);
+		var uncategorisedByClass = uncategorised
+			.GroupBy(u => u.ClassId)
+			.ToDictionary(g => g.Key, g => g.Select(u => u.Name).Order(StringComparer.Ordinal).ToList());
+
+		var coverage = (await GetCoverageAsync(cancellationToken)).Classes.ToDictionary(c => c.ClassId);
+
+		var gaps = new List<ClassGapDto>();
+		foreach (var klass in classes)
+		{
+			if (!schemaByClass.TryGetValue(klass.Id, out var schemaId))
+			{
+				gaps.Add(new ClassGapDto(klass.Id, klass.Name, null, ClassGapKind.NoSchema, [], []));
+			}
+			else if (klass.GradeLevel is null)
+			{
+				gaps.Add(new ClassGapDto(klass.Id, klass.Name, schemaId, ClassGapKind.NoGradeLevel, [], []));
+			}
+			else if (uncategorisedByClass.TryGetValue(klass.Id, out var courseNames))
+			{
+				gaps.Add(new ClassGapDto(klass.Id, klass.Name, schemaId, ClassGapKind.CoursesWithoutCategory, [], courseNames));
+			}
+			else if (coverage.TryGetValue(klass.Id, out var classCoverage))
+			{
+				var shortfalls = classCoverage.Subjects
+					.Where(s => s.Status is "missing" or "red")
+					.Select(s => new SubjectShortfallDto(s.Category, Math.Round(s.VejledendeWeeklyHours - s.WeeklyHours, 1)))
+					.OrderByDescending(s => s.MissingWeeklyHours)
+					.ThenBy(s => s.Category, StringComparer.Ordinal)
+					.ToList();
+				if (shortfalls.Count > 0)
+				{
+					gaps.Add(new ClassGapDto(klass.Id, klass.Name, schemaId, ClassGapKind.BelowTimetal, shortfalls, []));
+				}
+			}
+		}
+
+		return gaps
+			.OrderBy(g => g.Kind)
+			.ThenByDescending(g => g.Shortfalls.Sum(s => s.MissingWeeklyHours))
+			.ThenBy(g => g.ClassName, StringComparer.Ordinal)
+			.ToList();
 	}
 
 	/// <summary>Saves the current coverage as a version. Null when the caller isn't a staff member.</summary>

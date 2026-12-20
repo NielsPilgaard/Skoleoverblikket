@@ -279,13 +279,62 @@ public sealed class StatsControllerTests(ApiFactory factory)
 		await Assert.That(stats.HoursPerStaff[1].Role).IsEqualTo(StaffRole.Aide);
 		await Assert.That(stats.HoursPerStaff[1].Hours).IsEqualTo(0.75);
 
-		// The class without a schema comes first; 2.b has one time slot × 5 days − 2 lektioner = 3 gaps.
-		await Assert.That(stats.UnassignedClasses.Count).IsEqualTo(2);
-		await Assert.That(stats.UnassignedClasses[0].ClassName).IsEqualTo("3.a");
-		await Assert.That(stats.UnassignedClasses[0].HasSchema).IsFalse();
-		await Assert.That(stats.UnassignedClasses[1].ClassId).IsEqualTo(klass.Id);
-		await Assert.That(stats.UnassignedClasses[1].HasSchema).IsTrue();
-		await Assert.That(stats.UnassignedClasses[1].EmptySlots).IsEqualTo(3);
+		// 3.a has no schema; 2.b has one but no klassetrin, so UVM's timetal can't be checked yet.
+		await Assert.That(stats.ClassGaps.Count).IsEqualTo(2);
+		await Assert.That(stats.ClassGaps[0].ClassName).IsEqualTo("3.a");
+		await Assert.That(stats.ClassGaps[0].Kind).IsEqualTo(ClassGapKind.NoSchema);
+		await Assert.That(stats.ClassGaps[1].ClassId).IsEqualTo(klass.Id);
+		await Assert.That(stats.ClassGaps[1].SchemaId).IsEqualTo(schema.Id);
+		await Assert.That(stats.ClassGaps[1].Kind).IsEqualTo(ClassGapKind.NoGradeLevel);
+	}
+
+	[Test]
+	public async Task GetDashboard_ClassGaps_NameTheFirstThingToFix()
+	{
+		var tenantId = await CreateTenantAsync();
+		var teacher = await TestDataBuilder.CreateStaffAsync(
+			_factory.Services, tenantId, "Anders Lærer", StaffRole.Teacher);
+		var timeSlot = await TestDataBuilder.CreateTimeSlotAsync(
+			_factory.Services, tenantId, new TimeOnly(8, 0), new TimeOnly(8, 45));
+		var dansk = await TestDataBuilder.CreateCourseAsync(_factory.Services, tenantId, "Dansk", SubjectCategory.Dansk);
+		var klassensTid = await TestDataBuilder.CreateCourseAsync(_factory.Services, tenantId, "Klassens tid");
+
+		var (uncategorised, uncategorisedSchema) = await CreateGradedClassWithSchemaAsync(tenantId, "1.a", 1);
+		await TestDataBuilder.CreateSchemaSlotAsync(
+			_factory.Services, tenantId, uncategorisedSchema.Id, timeSlot.Id, klassensTid.Id, teacher.Id, DayOfWeek.Monday);
+		var (below, belowSchema) = await CreateGradedClassWithSchemaAsync(tenantId, "2.a", 2);
+		await TestDataBuilder.CreateSchemaSlotAsync(
+			_factory.Services, tenantId, belowSchema.Id, timeSlot.Id, dansk.Id, teacher.Id, DayOfWeek.Monday);
+
+		using var client = CreateClient(tenantId, "admin", TestDataBuilder.DefaultSubject);
+		var stats = await client.GetFromJsonAsync<StatsController.DashboardStats>(
+			"/api/v1/stats/dashboard", JsonOpts);
+
+		await Assert.That(stats!.ClassGaps.Count).IsEqualTo(2);
+
+		var first = stats.ClassGaps[0];
+		await Assert.That(first.ClassId).IsEqualTo(uncategorised.Id);
+		await Assert.That(first.Kind).IsEqualTo(ClassGapKind.CoursesWithoutCategory);
+		await Assert.That(first.CourseNames).IsEquivalentTo(new[] { "Klassens tid" });
+
+		// One 45-minute dansk lektion is far below timetal; matematik isn't taught at all.
+		var second = stats.ClassGaps[1];
+		await Assert.That(second.ClassId).IsEqualTo(below.Id);
+		await Assert.That(second.SchemaId).IsEqualTo(belowSchema.Id);
+		await Assert.That(second.Kind).IsEqualTo(ClassGapKind.BelowTimetal);
+		var danskGap = second.Shortfalls.Single(s => s.Category == nameof(SubjectCategory.Dansk));
+		await Assert.That(danskGap.MissingWeeklyHours).IsGreaterThan(0);
+		await Assert.That(second.Shortfalls.Any(s => s.Category == nameof(SubjectCategory.Matematik))).IsTrue();
+	}
+
+	private async Task<(Class klass, Schema schema)> CreateGradedClassWithSchemaAsync(Guid tenantId, string name, int gradeLevel)
+	{
+		var (klass, schema) = await TestDataBuilder.CreateClassWithSchemaAsync(_factory.Services, tenantId, name);
+		using var admin = CreateClient(tenantId, "admin", TestDataBuilder.DefaultSubject);
+		var response = await admin.PutAsJsonAsync(
+			$"/api/v1/classes/{klass.Id}", new ClassesController.UpsertClassRequest(name, null, gradeLevel));
+		response.EnsureSuccessStatusCode();
+		return (klass, schema);
 	}
 
 	private async Task CreateClassWithoutSchemaAsync(Guid tenantId, string name)

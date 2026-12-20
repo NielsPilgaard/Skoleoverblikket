@@ -18,9 +18,9 @@ public sealed class StatsController(
 	ITenantContext tenantContext,
 	AbsenceService absence,
 	SubstituteService substitutes,
-	StaffAbsenceService staffAbsences) : ControllerBase
+	StaffAbsenceService staffAbsences,
+	ComplianceCoverageService coverage) : ControllerBase
 {
-	private const int SchoolDaysPerWeek = 5; // Mon–Fri
 	private const int UncoveredLessonDays = 7; // today and the next 6 days
 	public record DashboardStats(
 		int ClassCount,
@@ -31,7 +31,7 @@ public sealed class StatsController(
 		int SchemasTotal,
 		IReadOnlyList<HoursPerCourse> HoursPerCourse,
 		IReadOnlyList<HoursPerStaff> HoursPerStaff,
-		IReadOnlyList<UnassignedClass> UnassignedClasses,
+		IReadOnlyList<ClassGapDto> ClassGaps,
 		int PendingAbsenceCount,
 		int MissingAttendanceCount,
 		OpenVacationWindowDto? OpenVacationWindow,
@@ -41,7 +41,6 @@ public sealed class StatsController(
 
 	public record HoursPerCourse(Guid CourseId, string CourseName, Guid ClassId, string ClassName, double Hours);
 	public record HoursPerStaff(Guid StaffId, string StaffName, StaffRole Role, double Hours);
-	public record UnassignedClass(Guid ClassId, string ClassName, int EmptySlots, bool HasSchema);
 	public record OpenVacationWindowDto(Guid WindowId, string Title, DateOnly RegistrationDeadline, int EntryCount);
 
 	/// <param name="PendingAttendance">Klasser still missing fremmøde today; null without the parent module.</param>
@@ -125,39 +124,7 @@ public sealed class StatsController(
 			.OrderBy(h => h.StaffName)
 			.ToList();
 
-		// Unassigned slots: classes with no active schema, or active schemas with empty time slots
-		var activeSchemas = await db.Schemas
-			.AsNoTracking()
-			.Where(s => s.StartDate <= today && s.EndDate >= today)
-			.Select(s => new { s.ClassId, ClassName = s.Class.Name, SlotCount = s.Slots.Count })
-			.ToListAsync(cancellationToken);
-
-		var timeSlotClassIds = await db.TimeSlots.AsNoTracking().Select(ts => ts.ClassId).ToListAsync(cancellationToken);
-
-		var activeSchemaClassIds = activeSchemas.Select(s => s.ClassId).ToHashSet();
-
-		var allClasses = await db.Classes.AsNoTracking().Select(c => new { c.Id, c.Name }).ToListAsync(cancellationToken);
-
-		// Classes with no active schema at all
-		var classesWithoutSchema = allClasses
-			.Where(c => !activeSchemaClassIds.Contains(c.Id))
-			.Select(c => new UnassignedClass(c.Id, c.Name, 0, HasSchema: false));
-
-		// Classes with an active schema but empty slots
-		var classesWithGaps = activeSchemas.Select(schema =>
-		{
-			var applicable = timeSlotClassIds.Count(id => id == schema.ClassId || id == null);
-			var emptySlots = applicable * SchoolDaysPerWeek - schema.SlotCount;
-			return new UnassignedClass(schema.ClassId, schema.ClassName, Math.Max(0, emptySlots), HasSchema: true);
-		})
-		.Where(u => u.EmptySlots > 0);
-
-		var unassigned = classesWithoutSchema
-			.Concat(classesWithGaps)
-			.OrderBy(u => u.HasSchema)
-			.ThenByDescending(u => u.EmptySlots)
-			.ThenBy(u => u.ClassName)
-			.ToList();
+		var classGaps = await coverage.GetClassGapsAsync(cancellationToken);
 
 		// Attention alerts — leave requests, missing fremmøde and open vacation window are not module-gated.
 		var pendingAbsenceCount = await absence.CountPendingLeaveRequestsAsync(cancellationToken);
@@ -177,7 +144,7 @@ public sealed class StatsController(
 		return Ok(new DashboardStats(
 			classCount, staffCount, courseCount, roomCount,
 			schemasComplete, schemasTotal,
-			hoursPerCourse, hoursPerStaff, unassigned,
+			hoursPerCourse, hoursPerStaff, classGaps,
 			pendingAbsenceCount, missingAttendanceCount, openVacationWindow,
 			unreadMessages, unreadKontaktbog, uncoveredLessonCount));
 	}

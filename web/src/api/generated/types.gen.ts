@@ -405,6 +405,17 @@ export type ClassCoverageDto = {
     unexpectedGradeCategories?: Array<string>;
 };
 
+export type ClassGapDto = {
+    classId: string;
+    className: string;
+    schemaId?: string | null;
+    kind: ClassGapKind;
+    shortfalls?: Array<SubjectShortfallDto>;
+    courseNames?: Array<string>;
+};
+
+export type ClassGapKind = 'NoSchema' | 'NoGradeLevel' | 'CoursesWithoutCategory' | 'BelowTimetal';
+
 export type ClassPermissionDto = {
     staffId: string;
     staffName: string;
@@ -1438,7 +1449,7 @@ export type StatsControllerDashboardStats = {
     schemasTotal: number;
     hoursPerCourse?: Array<StatsControllerHoursPerCourse>;
     hoursPerStaff?: Array<StatsControllerHoursPerStaff>;
-    unassignedClasses?: Array<StatsControllerUnassignedClass>;
+    classGaps?: Array<ClassGapDto>;
     pendingAbsenceCount: number;
     missingAttendanceCount: number;
     openVacationWindow?: StatsControllerOpenVacationWindowDto;
@@ -1485,13 +1496,6 @@ export type StatsControllerTodayLektion = {
     className: string;
     roomName?: string | null;
     substituteName?: string | null;
-};
-
-export type StatsControllerUnassignedClass = {
-    classId: string;
-    className: string;
-    emptySlots: number;
-    hasSchema: boolean;
 };
 
 export type StudentAttendanceDto = {
@@ -1587,6 +1591,11 @@ export type SubjectCoverageDto = {
     annualHours: number;
     vejledendeAnnualHours: number;
     status: string;
+};
+
+export type SubjectShortfallDto = {
+    category: string;
+    missingWeeklyHours: number;
 };
 
 export type SubscriptionModule = 'ParentModule' | 'BoardModule';
