@@ -112,8 +112,8 @@ const {
     button.hidden = false
     button.addEventListener('click', () => {
       chosen = video.paused
-      if (chosen) play()
-      else video.pause()
+      if (!chosen) video.pause()
+      else if (visible) play()
     })
     reducedMotion.addEventListener('change', () => {
       if (!wanted()) video.pause()
