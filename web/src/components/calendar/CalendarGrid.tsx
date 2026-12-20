@@ -121,7 +121,11 @@ interface DayPopoverProps {
   onEdit?: (entry: CalendarEntryDto) => void
   onDelete?: (entry: CalendarEntryDto) => void
   onClose: () => void
+  /** Weekday column (0 = Monday), so edge columns open inward instead of off-screen. */
+  column: number
 }
+
+const POPOVER_ALIGN = ['left-0', 'left-0', 'left-1/2 -translate-x-1/2', 'right-0', 'right-0']
 
 function DayPopover({
   year,
@@ -133,6 +137,7 @@ function DayPopover({
   onEdit,
   onDelete,
   onClose,
+  column,
 }: DayPopoverProps) {
   const ref = useRef<HTMLDivElement>(null)
   const dateStr = toDateString(year, month, day)
@@ -168,7 +173,7 @@ function DayPopover({
   return (
     <div
       ref={ref}
-      className="absolute z-30 top-full left-1/2 -translate-x-1/2 mt-1 bg-white rounded-xl shadow-lg border border-gray-200 w-52 text-left"
+      className={`absolute z-30 top-full ${POPOVER_ALIGN[column] ?? POPOVER_ALIGN[2]} mt-1 bg-white rounded-xl shadow-lg border border-gray-200 w-64 max-w-[calc(100vw-2rem)] text-left`}
       onClick={(e) => e.stopPropagation()}
       onPointerDown={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
@@ -188,15 +193,17 @@ function DayPopover({
           <p className="text-xs text-gray-400 italic">Ingen begivenheder</p>
         )}
         {dayEntries.map((entry) => (
-          <div key={`${entry.id}-${entry.startDate}`} className="flex items-center gap-1.5">
+          <div key={`${entry.id}-${entry.startDate}`} className="flex items-start gap-1.5">
             <span
-              className={`inline-block px-1.5 py-0.5 rounded-full text-xs font-medium ${TYPE_BADGE_COLORS[entry.type ?? ''] ?? 'bg-gray-100 text-gray-700'}`}
+              className={`shrink-0 inline-block px-1.5 py-0.5 rounded-full text-xs font-medium ${TYPE_BADGE_COLORS[entry.type ?? ''] ?? 'bg-gray-100 text-gray-700'}`}
             >
               {TYPE_LABELS[entry.type ?? ''] ?? entry.type}
             </span>
-            <span className="text-xs text-gray-800 flex-1 truncate">{entry.title}</span>
+            <span className="text-xs text-gray-800 flex-1 min-w-0 break-words py-0.5">
+              {entry.title}
+            </span>
             {isAdmin && (
-              <div className="flex items-center gap-1 shrink-0">
+              <div className="flex items-center gap-1 shrink-0 py-0.5">
                 <button
                   onClick={() => {
                     onEdit?.(entry)
@@ -437,6 +444,7 @@ export function CalendarGrid({
                         onEdit={onEdit}
                         onDelete={onDelete}
                         onClose={() => setOpenPopover(null)}
+                        column={di}
                       />
                     )}
                   </div>
