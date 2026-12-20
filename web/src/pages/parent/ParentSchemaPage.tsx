@@ -119,16 +119,42 @@ export default function ParentSchemaPage() {
     <div className="p-4 md:p-6 space-y-6" data-testid="parent-schema-page">
       <div className="flex items-center justify-between gap-4 flex-wrap">
         <h1 className="text-xl font-semibold text-gray-900">Skema</h1>
-        {students.length > 1 && (
-          <Select
-            label="Barn"
-            hideLabel
-            options={students.map((s) => ({ value: s.studentId, label: s.studentName }))}
-            value={selectedStudent?.studentId ?? ''}
-            onChange={setSelectedStudentId}
-            testId="child-picker"
-          />
-        )}
+        <div className="flex items-center gap-2 flex-wrap">
+          {students.length > 1 && (
+            <Select
+              label="Barn"
+              hideLabel
+              options={students.map((s) => ({ value: s.studentId, label: s.studentName }))}
+              value={selectedStudent?.studentId ?? ''}
+              onChange={setSelectedStudentId}
+              testId="child-picker"
+            />
+          )}
+          {selectedStudent?.classId && (
+            <a
+              href={`/udskriv/klasse/${selectedStudent.classId}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="parent-schema-print"
+              className="flex items-center gap-1.5 px-3 py-1.5 text-sm text-gray-600 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
+            >
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                aria-hidden="true"
+              >
+                <polyline points="6 9 6 2 18 2 18 9" />
+                <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+                <rect x="6" y="14" width="12" height="8" />
+              </svg>
+              Udskriv
+            </a>
+          )}
+        </div>
       </div>
       {students.length === 0 ? (
         <p className="text-sm text-gray-500">
