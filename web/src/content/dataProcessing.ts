@@ -8,8 +8,8 @@
  * Changing SUB_PROCESSORS: send the 30-day notice from the backoffice first, then update the list
  * on the date given in the notice.
  */
-export const DPA_VERSION = '1.1'
-export const DPA_UPDATED = 'november 2026'
+export const DPA_VERSION = '1.2'
+export const DPA_UPDATED = 'december 2026'
 
 /** Days of notice schools get before a new sub-processor is used. */
 export const SUB_PROCESSOR_NOTICE_DAYS = 30
@@ -17,7 +17,7 @@ export const SUB_PROCESSOR_NOTICE_DAYS = 30
 /** Days a school's data is kept after the subscription is canceled. Matches the API. */
 export const RETENTION_DAYS_AFTER_CANCELLATION = 90
 
-/** Days production database backups are kept before they are overwritten. */
+/** Days backups of the database and uploaded files are kept before they are deleted. */
 export const BACKUP_RETENTION_DAYS = 14
 
 /** The legal entity behind Skoleoverblikket: data processor in the DPA, controller in the privacy policy. */

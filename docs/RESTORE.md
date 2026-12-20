@@ -255,6 +255,6 @@ rclone lsf offsitecrypt:files/<school id>/      # decrypted listing, same keys a
 - **One file deleted before last night's sync:** it's an old version in `files/` for 12 days. `rclone cryptdecode --reverse offsitecrypt: files/<school id>/<file id>.<ext>` gives its encrypted name; restore that version in the Scaleway console, then copy it back as above.
 - Uploads since the last sync aren't in the copy.
 
-### After setting it up
+### What we've promised about it
 
-When the first off-site copy has run, the DPA's security section must say so ("backups are encrypted and stored with a second EU provider"), which is a change to the agreement: bump `DPA_VERSION` and `CurrentVersion` (task [53](../tasks/53-restore-drill.md) Phase 2).
+Since version 1.2 the DPA says that the database and uploaded files are backed up daily, that backups are encrypted with a copy at a second EU provider, and that no copy is older than 14 days (§5 and §10). Changing the provider, the encryption or the retention means changing the agreement: bump `DPA_VERSION` and `CurrentVersion`.

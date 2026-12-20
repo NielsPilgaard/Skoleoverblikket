@@ -50,7 +50,7 @@ The backup agent copies the database and uploaded files, encrypted, to Scaleway 
 6. Dokploy → the compose's environment: the `Offsite_*` lines from `backup.env`, and `Heartbeats_Offsite` ([RESTORE.md §15](../../docs/RESTORE.md#15-off-site-copy-scaleway) step 8).
 7. Set the `backup-agent` image tag in [docker-compose.prod.yml](../docker/docker-compose.prod.yml) to the merge commit's sha (a PR), and deploy.
 8. Check: `pwsh scripts/backup-console.ps1 debian@<vps>`. The overview's "Off-site copy" card shows a full backup and files within minutes. Then **Drills → Drill now**: the target ends in "(off-site repo)" and every check is green.
-9. After the first upload: update the DPA security section ("backups are encrypted and stored with a second EU provider") and bump `DPA_VERSION` and `CurrentVersion` (an agent can do this PR).
+9. The DPA describes this copy since version 1.2 ([RESTORE.md §15](../../docs/RESTORE.md#what-weve-promised-about-it)). Nothing to do unless the setup differs from it.
 10. Scaleway billing: an alert at 60 GB (free tier is 75 GB).
 11. Once: delete a test file in the files bucket and confirm it is still at Scaleway. (The script in step 1 has already checked that nobody can delete a locked version.)
 

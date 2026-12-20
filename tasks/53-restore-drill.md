@@ -152,9 +152,9 @@ Niels (also in [manual-steps.md](../infrastructure/vps/manual-steps.md#off-site-
 - [ ] Scaleway API key scoped to that bucket only, unable to change its policy, lifecycle or Object Lock. Read-only OVH key for the files bucket. §15 steps 4–5.
 - [ ] Off-site cipher pass, crypt password and crypt salt in the password manager. Printed copy in a safe place. Without them the off-site copy is useless.
 - [ ] Healthchecks.io check "Off-site copy" (1 day, grace 3 h), Dokploy env (§15 step 8), and bump the `backup-agent` image tag in `docker-compose.prod.yml` to the merge commit's sha.
-- [ ] First run: the off-site card shows a full backup and files, and **Drill now** is green from "(off-site repo)".
+- [x] (2026-12-20) First run: the off-site card shows a full backup and files, and **Drill now** is green from "(off-site repo)".
 - [x] **Sub-processor change**: Scaleway's "encrypted backup copy" purpose was added to `dataProcessing.ts` on 2026-10-31 without a notice, because there were no customers ([task 48](completed/48-databehandleraftale.md)).
-- [ ] When the first upload runs, update the DPA security section ("backups are encrypted and stored with a second EU provider"). That is a change to the agreement text, so bump `DPA_VERSION` and `CurrentVersion`.
+- [x] DPA 1.2 (2026-12-20): §5 says backups are encrypted with a copy at a second EU provider, and §10's 14 days cover uploaded files too.
 - [ ] Cost check: estimate 14 days of backups and WAL + files total against Scaleway's 75 GB free tier. Set a billing alert at 60 GB in the Scaleway console.
 
 ### Phase 3 — Quarterly full-rebuild drill (manual, ~2h)
