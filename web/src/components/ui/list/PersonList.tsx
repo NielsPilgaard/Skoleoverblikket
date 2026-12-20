@@ -96,25 +96,26 @@ export function PersonList<T>({
     setOpen((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]))
   }
 
-  function focusRow(key: string, behavior: ScrollBehavior) {
+  function showRow(key: string, behavior: ScrollBehavior, focus: boolean) {
     const row = document.getElementById(`${baseId}-${key}-row`)
     row?.scrollIntoView({ behavior, block: 'center' })
-    row?.focus({ preventScroll: true })
+    if (focus) row?.focus({ preventScroll: true })
   }
 
   function openPerson(key: string) {
     // A search or filter may hide the row; clear them so it can be shown.
     if (!list.visible.some((item) => toPerson(item).key === key)) list.clear()
     setOpen((prev) => [...prev.filter((k) => k !== key), key])
-    requestAnimationFrame(() => focusRow(key, 'smooth'))
+    requestAnimationFrame(() => showRow(key, 'smooth', true))
   }
 
-  // Back on the page: put the row the user left from where they can see it.
+  // Back on the page (or reloaded): scroll the row the user left from into view. Not
+  // focused: with no click before it, the browser would draw a focus ring around it.
   useEffect(() => {
     if (!restoring.current || !items || isLoading) return
     restoring.current = false
     const last = open[open.length - 1]
-    if (last) focusRow(last, 'instant')
+    if (last) showRow(last, 'instant', false)
   })
 
   if (isLoading) {
@@ -160,7 +161,7 @@ export function PersonList<T>({
                   aria-expanded={isOpen}
                   aria-controls={panelId}
                   onClick={() => toggle(p.key)}
-                  className="group w-full flex items-center gap-3 px-4 min-h-[64px] py-2 text-left hover:bg-gray-50 aria-expanded:bg-gray-50"
+                  className="group w-full flex items-center gap-3 px-4 min-h-[64px] py-2 text-left hover:bg-gray-50 aria-expanded:bg-gray-50 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500"
                 >
                   <span
                     aria-hidden="true"
