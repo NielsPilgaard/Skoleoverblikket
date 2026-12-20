@@ -88,7 +88,9 @@ const {
     const frame = video.parentElement
     const button = frame?.querySelector<HTMLButtonElement>('[data-clip-toggle]')
     if (!frame || !button) continue
-    let wanted = !reducedMotion.matches
+    // What the visitor chose with the button. Until then the motion preference decides.
+    let chosen: boolean | undefined
+    const wanted = () => chosen ?? !reducedMotion.matches
     // A browser may refuse to play (data saver). Then the screenshot and the play button stay.
     const play = () => {
       // Not in the HTML: WebKit holds back the page's load event for sources, even with preload="none".
@@ -108,14 +110,17 @@ const {
     video.addEventListener('pause', show)
     button.hidden = false
     button.addEventListener('click', () => {
-      wanted = video.paused
-      if (wanted) play()
+      chosen = video.paused
+      if (chosen) play()
       else video.pause()
+    })
+    reducedMotion.addEventListener('change', () => {
+      if (!wanted()) video.pause()
     })
     new IntersectionObserver(
       ([entry]) => {
         if (!entry?.isIntersecting) video.pause()
-        else if (wanted) play()
+        else if (wanted()) play()
       },
       { threshold: 0.3 },
     ).observe(video)
