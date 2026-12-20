@@ -1,3 +1,5 @@
+using Aspire.Hosting.JavaScript;
+
 const string label = "skoleoverblikket";
 
 // The dev stack. Prod is the hand-written infrastructure/docker/docker-compose.prod.yml, which may
@@ -126,6 +128,12 @@ builder.AddJavaScriptApp("site", appDirectory: "../../../site", runScriptName: "
        .WithExternalHttpEndpoints()
        .WithEnvironment("PUBLIC_APP_URL", "http://localhost:5173")
        .WithReference(api);
+
+// The npm installers of web and site: hidden once they succeed, so a failed install still shows.
+foreach (var installer in builder.Resources.OfType<JavaScriptInstallerResource>().ToList())
+{
+    builder.CreateResourceBuilder(installer).WithHiddenOnCompletion();
+}
 
 postgres.WithPgAdmin(pgAdmin => pgAdmin
                          .WithHostPort(5050)
