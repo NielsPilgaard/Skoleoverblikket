@@ -1,5 +1,6 @@
 ---
 import { features } from '../../../web/src/content/features'
+import notifications from '../assets/media/notifikationer.png'
 import parentPhone from '../assets/media/foraeldre-mobil.png'
 import classChat from '../assets/media/klassechat.png'
 import staffPhone from '../assets/media/medarbejder-mobil.png'
@@ -186,7 +187,7 @@ const jsonLd = [
         <FeatureShowcase
           eyebrow="Klassechat"
           title="Hele klassen i én samtale"
-          description="Forældre og lærere i klassen skriver sammen ét sted. Her aftaler de julehygge, kørsel og glemte madkasser, uden at nogen skal oprette en gruppe et andet sted. Alle vælger selv, hvad de vil have besked om, og chatten sender ikke e-mails, medmindre man beder om det. Ingen drukner i notifikationer. Klassechat er en del af forældremodulet."
+          description="Forældre og lærere i klassen skriver sammen ét sted. Her aftaler de julehygge, kørsel og glemte madkasser, uden at nogen skal oprette en gruppe et andet sted. Klassechat er en del af forældremodulet."
           imageSrc={classChat}
           imageAlt="4.A’s klassechat på en forælders telefon, hvor forældrene aftaler, hvad de tager med til julehygge"
           video="klassechat"
@@ -194,11 +195,20 @@ const jsonLd = [
           imageRight
         />
         <FeatureShowcase
+          eyebrow="Notifikationer"
+          title="Besked om det vigtige — ikke om alt"
+          description="Hver forælder og medarbejder vælger selv, hvad de vil have besked om, i appen og på e-mail. Klassechatten sender ikke e-mails, medmindre man beder om det. Ingen bliver druknet i notifikationer."
+          imageSrc={notifications}
+          imageAlt="En forælders notifikationsindstillinger på telefonen: hver hændelse kan slås til og fra i appen og på e-mail"
+          phone
+        />
+        <FeatureShowcase
           eyebrow="Stå mål med"
           title="Hold styr på minimumstimetallet"
           description="Se på ét skærmbillede om alle klasser opfylder UVM's vejledende timetal pr. fag. Rød, gul, grøn — opdateres automatisk."
           imageSrc={staaMaalMed}
           imageAlt="Alle klasser med en farvet prik pr. fag, der viser om timetallet er opfyldt"
+          imageRight
         />
       </div>
     </section>
