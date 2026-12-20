@@ -71,6 +71,9 @@ services:
       KC_DB_URL: ${KEYCLOAK_DB_URL}
       KC_DB_USERNAME: ${KEYCLOAK_DB_USERNAME}
       KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD}
+      # Connection budget: max_connections is 100 and deploys run old and new side by side (start-first),
+      # so 2 × 15 here + 2 × 30 in the API stays under it.
+      KC_DB_POOL_MAX_SIZE: "15"
       KC_HOSTNAME: https://auth.skoleoverblikket.dk
       KC_HOSTNAME_ADMIN: http://localhost:8180
       KC_PROXY_HEADERS: xforwarded
