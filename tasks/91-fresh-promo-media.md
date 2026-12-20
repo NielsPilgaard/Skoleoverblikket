@@ -26,7 +26,7 @@ Five clips (`skema-konflikt`, `vikardaekning`, `ugeplan`, `foraeldre-mobil` and 
 
 Left for Niels:
 
-- [x] Approve the Danish copy of the new landing blocks: Søgning, Vikardækning, Medarbejdere, Ugeplan, Forslag til ugeplanen and Klassechat (2026-12-20).
+- [x] Approve the Danish copy of the new landing blocks: Søgning, Vikardækning, Medarbejdere, Ugeplan, Forslag til ugeplanen, Klassechat and Notifikationer (2026-12-20).
 - [ ] Check autoplay, loop and reduced motion in Safari on a Mac and an iPhone. Chromium, Firefox and Playwright's WebKit pass.
 
 Choices made:
