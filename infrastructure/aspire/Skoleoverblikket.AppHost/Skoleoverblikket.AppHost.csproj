@@ -5,6 +5,8 @@
         <TargetFramework>net10.0</TargetFramework>
         <IsAspireHost>true</IsAspireHost>
         <UserSecretsId>skoleoverblikket-aspire</UserSecretsId>
+        <!-- WithDisplayOrder (dashboard order) is still marked experimental. -->
+        <NoWarn>$(NoWarn);ASPIRERESOURCETRAITS001</NoWarn>
     </PropertyGroup>
 
     <ItemGroup>

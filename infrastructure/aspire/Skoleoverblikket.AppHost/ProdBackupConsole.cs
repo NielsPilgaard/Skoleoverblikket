@@ -23,6 +23,7 @@ internal static class ProdBackupConsole
         builder.AddExecutable("prod-backup-console", "ssh", ".",
                               "-N", "-o", "ExitOnForwardFailure=yes", "-o", "ServerAliveInterval=30",
                               "-L", $"{LocalPort}:127.0.0.1:9090", server)
+               .WithDisplayOrder(-10)
                .WithExplicitStart()
                .WithCommand("open-console", "Open console", async context =>
                {

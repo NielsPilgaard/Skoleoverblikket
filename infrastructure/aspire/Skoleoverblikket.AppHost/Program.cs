@@ -2,6 +2,8 @@ const string label = "skoleoverblikket";
 
 // The dev stack. Prod is the hand-written infrastructure/docker/docker-compose.prod.yml, which may
 // drift from this file: a change here that matters in prod goes there too.
+// Dashboard layout: what you open daily comes first (WithDisplayOrder, higher is first: web, site, api,
+// mailpit, keycloak). Helpers are nested under what they serve, and non-browser URLs show only in details.
 var builder = DistributedApplication.CreateBuilder(args);
 
 // PostgreSQL — the prod image (infrastructure/postgres): one cluster for the API and Keycloak databases,
@@ -22,6 +24,7 @@ var postgres = builder.AddPostgres("postgres", userName: pgUsername, password: p
                       .WithVolume("skoleoverblikket-pgdata-b", "/pgdata/b")
                       .WithVolume("skoleoverblikket-pg-control", "/pg-control")
                       .WithVolume("skoleoverblikket-pg-socket", "/var/run/postgresql")
+                      .WithUrlForEndpoint("tcp", url => url.DisplayLocation = UrlDisplayLocation.DetailsOnly)
                       .WithContainerRuntimeArgs("--label", $"com.docker.compose.project={label}");
 
 // Same database names as prod, created by initdb/10-roles.sh.
@@ -34,6 +37,8 @@ var keycloak = builder.AddContainer("keycloak", "quay.io/keycloak/keycloak", "26
                       .WithImageSHA256("c68e286cacd87b942ac1939a0a1481461109d6acd3a57dc496969a319a76bbf0")
                       .WithLifetime(ContainerLifetime.Persistent)
                       .WithHttpEndpoint(port: 8080, targetPort: 8080, name: "http")
+                      .WithUrlForEndpoint("http", url => url.DisplayText = "Keycloak admin")
+                      .WithDisplayOrder(60)
                       .WithEnvironment("KC_BOOTSTRAP_ADMIN_USERNAME", "admin")
                       .WithEnvironment("KC_BOOTSTRAP_ADMIN_PASSWORD",
                                        builder.AddParameter("keycloak-admin-password", secret: true))
@@ -68,6 +73,7 @@ var backupAgent = builder.AddDockerfile("backup-agent", "../../..", "infrastruct
                          .WithVolume("skoleoverblikket-wal-receive", "/wal-receive")
                          .WithVolume("skoleoverblikket-backup-agent-state", "/var/lib/backup-agent")
                          .WithVolume("skoleoverblikket-drill", "/drill")
+                         .WithParentRelationship(postgres)
                          .WithContainerRuntimeArgs("--label", $"com.docker.compose.project={label}");
 
 // API — port 5000 is pinned so the Vite proxy target (http://127.0.0.1:5000) always resolves correctly.
@@ -79,6 +85,7 @@ var api = builder.AddProject<Projects.Skoleoverblikket_Api>("api")
                  .WaitFor(keycloak)
                  // /health answers only once migrations have run (the listener starts after them), so WaitFor(api) means migrated.
                  .WithHttpHealthCheck("/health")
+                 .WithDisplayOrder(80)
                  .WithUrlForEndpoint("http", url =>
                  {
                      url.Url += "/api/v1/openapi";
@@ -98,6 +105,7 @@ foreach (var (name, mode) in new[] { ("seed-demo", "demo"), ("seed-load", "load"
            .WithEnvironment("LoadSeed__LoginsDir", loginsDir)
            .WithReference(db)
            .WaitFor(api)
+           .WithParentRelationship(api)
            .WithExplicitStart()
            .ExcludeFromManifest();
 }
@@ -105,25 +113,33 @@ foreach (var (name, mode) in new[] { ("seed-demo", "demo"), ("seed-load", "load"
 // React + Vite frontend
 builder.AddViteApp("web", appDirectory: "../../../web", runScriptName: "dev")
        .WithEndpoint("http", e => e.Port = 5173)
+       .WithUrlForEndpoint("http", url => url.DisplayText = "App")
+       .WithDisplayOrder(100)
        .WithExternalHttpEndpoints()
        .WithReference(api);
 
 // Astro marketing site (skoleoverblikket.dk). Port 4321 and the /api proxy are in astro.config.mjs.
 builder.AddJavaScriptApp("site", appDirectory: "../../../site", runScriptName: "dev")
        .WithHttpEndpoint(port: 4321, isProxied: false)
+       .WithUrlForEndpoint("http", url => url.DisplayText = "Site")
+       .WithDisplayOrder(90)
        .WithExternalHttpEndpoints()
        .WithEnvironment("PUBLIC_APP_URL", "http://localhost:5173")
        .WithReference(api);
 
-postgres.WithPgAdmin(pgAdmin => pgAdmin.WithContainerRuntimeArgs(
-                         "--label",
-                         $"com.docker.compose.project={label}"));
+postgres.WithPgAdmin(pgAdmin => pgAdmin
+                         .WithHostPort(5050)
+                         .WithParentRelationship(postgres)
+                         .WithContainerRuntimeArgs("--label", $"com.docker.compose.project={label}"));
 
 // Mailpit — local SMTP catch-all (captures all outbound email in dev)
 var mailpit = builder.AddContainer("mailpit", "axllent/mailpit", "latest")
                      .WithLifetime(ContainerLifetime.Persistent)
                      .WithHttpEndpoint(port: 8025, targetPort: 8025, name: "ui")
                      .WithEndpoint(port: 1025, targetPort: 1025, name: "smtp", scheme: "tcp")
+                     .WithUrlForEndpoint("ui", url => url.DisplayText = "Mailpit")
+                     .WithUrlForEndpoint("smtp", url => url.DisplayLocation = UrlDisplayLocation.DetailsOnly)
+                     .WithDisplayOrder(70)
                      .WithContainerRuntimeArgs("--label", $"com.docker.compose.project={label}");
 keycloak.WaitFor(mailpit);
 
@@ -133,6 +149,8 @@ var silo = builder.AddContainer("silo", "pgsty/silo", "RELEASE.2026-09-16T00-00-
                   .WithVolume("skoleoverblikket-silo", "/data")
                   .WithHttpEndpoint(port: 9000, targetPort: 9000, name: "s3")
                   .WithHttpEndpoint(port: 9001, targetPort: 9001, name: "console")
+                  .WithUrlForEndpoint("console", url => url.DisplayText = "Silo console")
+                  .WithUrlForEndpoint("s3", url => url.DisplayLocation = UrlDisplayLocation.DetailsOnly)
                   .WithEnvironment("MINIO_ROOT_USER", "minioadmin")
                   .WithEnvironment("MINIO_ROOT_PASSWORD", "minioadmin")
                   .WithArgs("server", "/data", "--console-address", ":9001")
@@ -146,6 +164,8 @@ var siloBuckets = builder.AddContainer("silo-buckets", "pgsty/silo", "RELEASE.20
                          .WithArgs("-c", ReferenceExpression.Create(
                                        $"until mcli alias set local http://{siloS3.Property(EndpointProperty.Host)}:{siloS3.Property(EndpointProperty.Port)} minioadmin minioadmin; do sleep 1; done && mcli mb --ignore-existing local/pgbackrest local/offsite local/skoleoverblikket-ops local/skoleoverblikket"))
                          .WithContainerRuntimeArgs("--label", $"com.docker.compose.project={label}")
+                         .WithParentRelationship(silo)
+                         .WithHiddenOnCompletion()
                          .WaitFor(silo);
 
 backupAgent.WithUrlForEndpoint("console", url =>
@@ -211,6 +231,7 @@ builder.AddContainer("stripe-listen", "stripe/stripe-cli", "latest")
            "listen",
            "--forward-to", "http://host.docker.internal:5000/api/v1/stripe/webhook",
            "--skip-verify")
+       .WithParentRelationship(api)
        .WithContainerRuntimeArgs("--label", $"com.docker.compose.project={label}")
        .WaitFor(api);
 
