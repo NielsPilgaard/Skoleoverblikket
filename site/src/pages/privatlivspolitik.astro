@@ -15,7 +15,7 @@ import LegalPage from '../layouts/LegalPage.astro'
 <LegalPage
   title="Privatlivspolitik"
   description="Læs Skoleoverblikkets privatlivspolitik om behandling af personoplysninger for skoler, medarbejdere og forældre."
-  updated="Senest opdateret: oktober 2026"
+  updated="Senest opdateret: december 2026"
 >
   <Section title="1. Hvem er vi?">
     <p>Skoleoverblikket drives af:</p>
@@ -117,8 +117,8 @@ import LegalPage from '../layouts/LegalPage.astro'
       </Li>
       <Li>
         <strong>OVH SAS</strong> (Frankrig) driver vores servere, og{' '}
-        <strong>Scaleway SAS</strong> (Frankrig) sender vores e-mails og kører vores
-        AI-funktioner.
+        <strong>Scaleway SAS</strong> (Frankrig) sender vores e-mails, kører vores
+        AI-funktioner og opbevarer en krypteret kopi af vores sikkerhedskopier.
       </Li>
       <Li>
         <strong>elmah.io ApS</strong> (Danmark) opbevarer vores fejllogs hos Microsoft Azure i
@@ -145,8 +145,8 @@ import LegalPage from '../layouts/LegalPage.astro'
       {RETENTION_DAYS_AFTER_CANCELLATION} dage for at give mulighed for genaktivering eller
       eksport. Skolens administratorer får en e-mail 7 dage før, og derefter slettes alle
       skolens data automatisk og permanent, også uploadede filer og brugernes logins.
-      Sikkerhedskopier af databasen gemmes i {BACKUP_RETENTION_DAYS} dage og overskrives
-      derefter.
+      Sikkerhedskopier af databasen og de uploadede filer gemmes i højst{' '}
+      {BACKUP_RETENTION_DAYS} dage.
     </p>
     <p>
       Elevers fravær og fremmøde gemmes i indeværende og forrige skoleår. Skoleåret skifter 1.

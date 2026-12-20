@@ -38,7 +38,7 @@ public sealed class DataProcessingAgreementService(
 	ILogger<DataProcessingAgreementService> logger)
 {
 	/// <summary>Must match DPA_VERSION in web/src/content/dataProcessing.ts (shown on the site's /databehandleraftale).</summary>
-	public const string CurrentVersion = "1.1";
+	public const string CurrentVersion = "1.2";
 
 	/// <summary>The agreement promises schools this much notice before a new sub-processor is used.</summary>
 	public static readonly TimeSpan SubProcessorNotice = TimeSpan.FromDays(30);
