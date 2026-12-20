@@ -42,7 +42,8 @@ internal static class Reset
 			await scope.ServiceProvider.GetRequiredService<SubscriptionService>().RevokeFreeAccessAsync(school.Id);
 			var result = await scope.ServiceProvider.GetRequiredService<SchoolDeletionService>()
 				.DeleteNowAsync(school.Id, school.Name, CallerSubject, CancellationToken.None);
-			if (result != SchoolDeletionService.DeleteNowResult.Deleted)
+			// SchoolNotFound: another run's reset deleted it after the list above was read.
+			if (result is not (SchoolDeletionService.DeleteNowResult.Deleted or SchoolDeletionService.DeleteNowResult.SchoolNotFound))
 			{
 				throw new InvalidOperationException($"Could not delete {school.Name}: {result}");
 			}

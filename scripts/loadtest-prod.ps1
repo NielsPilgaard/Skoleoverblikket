@@ -94,11 +94,13 @@ $remote = Invoke-Vps 'mktemp -d /tmp/loadseed.XXXXXX' -Capture
 function Invoke-Seed([string]$Arguments) {
     # --network container: shares the API's network, so the database resolves as it does for the API.
     # Only the settings the tool needs are copied from the API, straight into docker, never to disk.
+    # The container is looked up again each time: a deploy during the run replaces it.
     Invoke-Vps @"
-docker run --rm --network container:$apiId --user "`$(id -u):`$(id -g)" -e HOME=/tmp \
-  --env-file <(docker exec $apiId env | grep -E '^(ConnectionStrings__|Keycloak__|ObjectStorage__|Stripe__)') \
+read -r api image < <(docker ps --filter label=com.docker.compose.service=api --format '{{.ID}} {{.Image}}' | grep 'skoleoverblikket-api' | head -n 1)
+docker run --rm --network container:`$api --user "`$(id -u):`$(id -g)" -e HOME=/tmp \
+  --env-file <(docker exec `$api env | grep -E '^(ConnectionStrings__|Keycloak__|ObjectStorage__|Stripe__)') \
   -e DOTNET_ENVIRONMENT=Production -e LoadSeed__LoginsDir=/seed/logins \
-  -v ${remote}:/seed --entrypoint dotnet $image /seed/Skoleoverblikket.LoadSeed.dll $Arguments
+  -v ${remote}:/seed --entrypoint dotnet `$image /seed/Skoleoverblikket.LoadSeed.dll $Arguments
 "@
 }
 function Receive-Logins {
