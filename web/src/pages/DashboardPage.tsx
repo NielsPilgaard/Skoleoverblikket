@@ -5,11 +5,12 @@ import {
   getApiV1SchoolsOnboardingStatusOptions,
 } from '../api/generated/@tanstack/react-query.gen'
 import type { OnboardingStatusDto } from '../api/client'
-import type { StatsControllerDashboardStats } from '../api/generated/types.gen'
+import type { ClassGapDto, StatsControllerDashboardStats } from '../api/generated/types.gen'
 import LinksCard from '../components/LinksCard'
 import { DataTable } from '../components/ui/list'
 import { usePageTitle } from '../hooks/usePageTitle'
 import { staffRoleLabel } from '../lib/staffRole'
+import { SUBJECT_CATEGORY_LABELS } from '../utils/subjectCategory'
 
 function OnboardingCard({ status }: { status: OnboardingStatusDto }) {
   const steps = [
@@ -369,7 +370,7 @@ export default function DashboardPage() {
     )
   }
 
-  const classesWithoutSchema = data?.unassignedClasses?.filter((c) => !c.hasSchema).length ?? 0
+  const classesWithoutSchema = data?.classGaps?.filter((c) => c.kind === 'NoSchema').length ?? 0
 
   return (
     <div className="p-6 lg:p-8 max-w-6xl mx-auto space-y-8" data-testid="admin-dashboard">
@@ -454,14 +455,16 @@ export default function DashboardPage() {
         <section className="space-y-2">
           <h2 className="text-sm font-semibold text-gray-700">Klasser med mangler</h2>
           <DataTable
-            items={data?.unassignedClasses ?? undefined}
+            items={data?.classGaps ?? undefined}
             isLoading={!data}
             caption="Klasser med mangler"
             rowKey={(c) => c.classId ?? c.className ?? ''}
             noun={{ one: 'klasse', other: 'klasser' }}
             empty={
               (data?.classCount ?? 0) > 0 ? (
-                <p className="text-brand-800 font-semibold">Alle klasser har et færdigt skema</p>
+                <p className="text-brand-800 font-semibold">
+                  Alle klasser har et skema, der når UVM's timetal
+                </p>
               ) : (
                 <p>Ingen klasser oprettet endnu</p>
               )
@@ -474,22 +477,9 @@ export default function DashboardPage() {
                 sortValue: (c) => c.className ?? '',
               },
               {
-                key: 'status',
-                header: 'Status',
-                align: 'right',
-                cell: (c) =>
-                  c.hasSchema ? (
-                    <span className="tabular-nums">
-                      {c.emptySlots === 1 ? '1 tom lektion' : `${c.emptySlots} tomme lektioner`}
-                    </span>
-                  ) : (
-                    <Link
-                      to={`/klasser?classId=${c.classId}&action=new-schema`}
-                      className="inline-flex items-center min-h-[44px] font-semibold text-brand-700 underline"
-                    >
-                      Opret skema
-                    </Link>
-                  ),
+                key: 'gap',
+                header: 'Det mangler',
+                cell: (c) => <ClassGapCell gap={c} />,
               },
             ]}
           />
@@ -497,4 +487,65 @@ export default function DashboardPage() {
       </div>
     </div>
   )
+}
+
+const MAX_SHORTFALLS_SHOWN = 3
+
+function formatHours(hours: number): string {
+  return `${hours.toLocaleString('da-DK', { maximumFractionDigits: 1 })} t.`
+}
+
+/** What a klasse lacks, in words, and the one link that fixes it. */
+function ClassGapCell({ gap }: { gap: ClassGapDto }) {
+  const { text, action, to } = describeGap(gap)
+  return (
+    <div data-testid={`class-gap-${gap.classId}`}>
+      <p className="text-gray-700">{text}</p>
+      <Link
+        to={to}
+        className="inline-flex items-center min-h-[44px] font-semibold text-brand-700 underline"
+      >
+        {action}
+      </Link>
+    </div>
+  )
+}
+
+function describeGap(gap: ClassGapDto): { text: string; action: string; to: string } {
+  switch (gap.kind) {
+    case 'NoSchema':
+      return {
+        text: 'Har intet skema',
+        action: 'Opret skema',
+        to: `/klasser?classId=${gap.classId}&action=new-schema`,
+      }
+    case 'NoGradeLevel':
+      return {
+        text: 'Klassetrin mangler, så timetallet kan ikke tjekkes',
+        action: 'Vælg klassetrin',
+        to: `/klasser?classId=${gap.classId}`,
+      }
+    case 'CoursesWithoutCategory':
+      return {
+        text: `Fag uden UVM-fag: ${(gap.courseNames ?? []).join(', ')}`,
+        action: 'Vælg UVM-fag',
+        to: '/fag',
+      }
+    default: {
+      const shortfalls = gap.shortfalls ?? []
+      const shown = shortfalls
+        .slice(0, MAX_SHORTFALLS_SHOWN)
+        .map(
+          (s) =>
+            `${SUBJECT_CATEGORY_LABELS[s.category as keyof typeof SUBJECT_CATEGORY_LABELS] ?? s.category} ${formatHours(s.missingWeeklyHours ?? 0)}`
+        )
+        .join(', ')
+      const rest = shortfalls.length - MAX_SHORTFALLS_SHOWN
+      return {
+        text: `Mangler timer om ugen: ${shown}${rest > 0 ? ` og ${rest} fag mere` : ''}`,
+        action: 'Åbn skema',
+        to: `/klasser/${gap.classId}/skema/${gap.schemaId}`,
+      }
+    }
+  }
 }

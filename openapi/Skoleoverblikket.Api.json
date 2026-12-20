@@ -13061,6 +13061,53 @@
         },
         "additionalProperties": false
       },
+      "ClassGapDto": {
+        "required": [
+          "classId",
+          "className",
+          "kind"
+        ],
+        "type": "object",
+        "properties": {
+          "classId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "className": {
+            "type": "string"
+          },
+          "schemaId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ClassGapKind"
+          },
+          "shortfalls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubjectShortfallDto"
+            }
+          },
+          "courseNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "ClassGapKind": {
+        "enum": [
+          "NoSchema",
+          "NoGradeLevel",
+          "CoursesWithoutCategory",
+          "BelowTimetal"
+        ],
+        "type": "string"
+      },
       "ClassPermissionDto": {
         "required": [
           "grantedAt",
@@ -17013,10 +17060,10 @@
               "$ref": "#/components/schemas/StatsController_HoursPerStaff"
             }
           },
-          "unassignedClasses": {
+          "classGaps": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/StatsController_UnassignedClass"
+              "$ref": "#/components/schemas/ClassGapDto"
             }
           },
           "pendingAbsenceCount": {
@@ -17201,32 +17248,6 @@
           "substituteName": {
             "type": "string",
             "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "StatsController_UnassignedClass": {
-        "required": [
-          "classId",
-          "className",
-          "emptySlots",
-          "hasSchema"
-        ],
-        "type": "object",
-        "properties": {
-          "classId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "className": {
-            "type": "string"
-          },
-          "emptySlots": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "hasSchema": {
-            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -17597,6 +17618,23 @@
           },
           "status": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SubjectShortfallDto": {
+        "required": [
+          "category",
+          "missingWeeklyHours"
+        ],
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "missingWeeklyHours": {
+            "type": "number",
+            "format": "double"
           }
         },
         "additionalProperties": false
