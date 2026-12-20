@@ -1,9 +1,12 @@
 ---
 import { features } from '../../../web/src/content/features'
-import parents from '../assets/media/forældre.png'
+import parentPhone from '../assets/media/foraeldre-mobil.png'
+import staffPhone from '../assets/media/medarbejder-mobil.png'
 import schema from '../assets/media/schema_1a.png'
 import schemaConflict from '../assets/media/schema_1a_conflict.png'
 import staaMaalMed from '../assets/media/staa-maal-med.png'
+import weekPlan from '../assets/media/ugeplan.png'
+import substitutes from '../assets/media/vikardaekning.png'
 import Founder from '../components/Founder.astro'
 import AudienceItem from '../components/landing/AudienceItem.astro'
 import FeatureCard from '../components/landing/FeatureCard.astro'
@@ -113,7 +116,8 @@ const jsonLd = [
           title="Træk og slip — konflikter opdages med det samme"
           description="Byg hele ugeskemaet visuelt. Systemet viser øjeblikkeligt om en lærer eller et lokale er dobbeltbooket — ingen manuel kontrol."
           imageSrc={schema}
-          imageAlt="Skemabygger med ugeoversigt"
+          imageAlt="1.A's skema for hele ugen med fag, lærer og lokale i hver lektion"
+          video="skema-konflikt"
           imageRight
         />
         <FeatureShowcase
@@ -121,22 +125,51 @@ const jsonLd = [
           title="Ingen overraskelser når skemaet er sat"
           description="Konfliktpanelet viser præcis hvilke lektioner der kolliderer og hvorfor. Ret dem direkte — uden at starte forfra."
           imageSrc={schemaConflict}
-          imageAlt="Konfliktoverblik"
+          imageAlt="Skema med 1 konflikt: en lærer er booket til to klasser samtidig"
+        />
+        <FeatureShowcase
+          eyebrow="Vikardækning"
+          title="Vikaren er på plads, før klokken ringer"
+          description="Når en kollega er væk, ser kontoret straks, hvilke lektioner der mangler dækning. Vælg en ledig kollega til den enkelte lektion, eller sæt samme vikar på det hele på én gang."
+          imageSrc={substitutes}
+          imageAlt="En lærers lektioner over to dage, hvor alle har fået en vikar"
+          video="vikardaekning"
+          imageRight
+        />
+        <FeatureShowcase
+          eyebrow="Ugeplan"
+          title="Skriv ugeplanen — forældrene ser den med det samme"
+          description="Læreren skriver, hvad klassen skal lave, og hvilke lektier der er for. Det gemmes af sig selv, og læreren kan se ugeplanen, præcis som forældrene ser den."
+          imageSrc={weekPlan}
+          imageAlt="4.A's ugeplan med emner, lektier og vikarer for hver lektion"
+          video="ugeplan"
         />
         <FeatureShowcase
           eyebrow="Forældremodul"
           title="Forældre med i loopet — uden ekstra arbejde"
           description="Forældre inviteres med ét klik og ser klassens skema, kalender og ugeplan. Kontaktbog, gruppebesked og fravær med daglig fremmøde er inkluderet."
-          imageSrc={parents}
-          imageAlt="Forældreoversigt"
+          imageSrc={parentPhone}
+          imageAlt="Ugeplanen på en forælders telefon: to vikarer i dansk og dagens lektier"
+          video="foraeldre-mobil"
+          phone
           imageRight
+        />
+        <FeatureShowcase
+          eyebrow="Medarbejdere"
+          title="Dagens skema ligger i lommen"
+          description="Lærere og pædagoger ser dagens lektioner på telefonen, og hvor de skal være vikar. Hele ugens skema er ét tryk væk."
+          imageSrc={staffPhone}
+          imageAlt="En lærers telefon med dagens skema og en vikartime i morgen"
+          video="medarbejder-mobil"
+          phone
         />
         <FeatureShowcase
           eyebrow="Stå mål med"
           title="Hold styr på minimumstimetallet"
           description="Se på ét skærmbillede om alle klasser opfylder UVM's vejledende timetal pr. fag. Rød, gul, grøn — opdateres automatisk."
           imageSrc={staaMaalMed}
-          imageAlt="Stå mål med-overblik"
+          imageAlt="Alle klasser med en farvet prik pr. fag, der viser om timetallet er opfyldt"
+          imageRight
         />
       </div>
     </section>
