@@ -24,9 +24,8 @@ const recordIcons: Record<SearchHitKind, ReactNode> = {
 
 /**
  * "Hvad vil du?" at the top of the laptop sidebar (task 90, phase 1): finds pages, also by other
- * words for them, and klasser, medarbejdere, lokaler and elever. The field grows over the page
- * while she types, because the sidebar is too narrow for a sentence. Staff and admins only;
- * phones search in Mere.
+ * words for them, and klasser, medarbejdere, lokaler and elever. The field and its results stay
+ * inside the sidebar, and long names wrap. Staff and admins only; phones search in Mere.
  */
 export default function SidebarSearch({ pages }: { pages: readonly NavItem[] }) {
   const navigate = useNavigate()
@@ -102,7 +101,7 @@ export default function SidebarSearch({ pages }: { pages: readonly NavItem[] }) 
       <label htmlFor={inputId} className="block mb-1.5 text-sm font-bold text-white">
         Hvad vil du?
       </label>
-      <div className={`relative ${open ? 'w-[30rem]' : 'w-full'}`}>
+      <div className="relative">
         <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-gray-500">
           <svg
             width="16"
@@ -144,7 +143,7 @@ export default function SidebarSearch({ pages }: { pages: readonly NavItem[] }) 
         <div
           hidden={!open}
           data-testid="sidebar-search-results"
-          className="absolute inset-x-0 top-full mt-1.5 max-h-[min(35rem,calc(100dvh-9rem))] overflow-y-auto rounded-xl border border-gray-200 bg-white p-2 text-gray-900 shadow-xl"
+          className="absolute inset-x-0 top-full mt-1.5 max-h-[min(35rem,calc(100dvh-9rem))] overflow-y-auto rounded-xl border border-gray-200 bg-white p-1 text-gray-900 shadow-xl"
         >
           <div id={listboxId} role="listbox" aria-label="Resultater">
             {options.map((option, i) => (
@@ -159,15 +158,17 @@ export default function SidebarSearch({ pages }: { pages: readonly NavItem[] }) 
                 onMouseDown={(e) => e.preventDefault()}
                 onMouseMove={() => i !== activeIndex && setActive(i)}
                 onClick={() => go(option.path)}
-                className={`flex items-center gap-3 min-h-11 px-3 py-1.5 rounded-lg cursor-pointer ${
+                className={`flex items-center gap-2.5 min-h-11 px-2 py-1.5 rounded-lg cursor-pointer ${
                   i === firstRecord && i > 0 ? 'mt-2 border-t border-gray-100 pt-2.5' : ''
                 } ${i === activeIndex ? 'bg-brand-50 text-brand-900' : 'text-gray-800'}`}
               >
                 {option.icon && <span className="shrink-0 text-gray-500">{option.icon}</span>}
                 <span className="min-w-0 flex-1">
-                  <span className="block text-[15px] truncate">{option.label}</span>
+                  <span className="block text-sm wrap-break-word">{option.label}</span>
                   {option.sublabel && (
-                    <span className="block text-xs text-gray-500 truncate">{option.sublabel}</span>
+                    <span className="block text-xs text-gray-500 wrap-break-word">
+                      {option.sublabel}
+                    </span>
                   )}
                 </span>
               </div>

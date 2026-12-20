@@ -7,14 +7,16 @@ description: >-
   MP4. FeatureShowcase only takes an image today; this adds an optional video
   with the current screenshot as poster, maps the clips to blocks and adds two
   blocks for vikardækning and ugeplan.
-status: 'Ready'
+status: 'Done, built as part of 91'
 ---
 
 # Promo videos on the landing page
 
+Built in [91](../91-fresh-promo-media.md), which re-recorded the clips in a seeded school. The copy approval and the Safari/iPhone check that are still open are listed there. The rest of this file is the original plan.
+
 ## TL;DR
 
-- The clips exist but nothing shows them. [index.astro](../site/src/pages/index.astro) `FeatureShowcase` renders an `<img>` only.
+- The clips exist but nothing shows them. [index.astro](../../site/src/pages/index.astro) `FeatureShowcase` renders an `<img>` only.
 - Add an optional `video` prop: `<video autoPlay muted loop playsInline poster={imageSrc}>` with a WebM and an MP4 `<source>`, and the existing PNG as poster and fallback.
 - Size S. Owner: Agent, with Niels approving the copy for the two new blocks.
 
@@ -38,7 +40,7 @@ They're recorded with fictional demo data ("Lindely Friskole") and have no audio
 - [ ] `prefers-reduced-motion: reduce`: show the poster image instead of the video.
 - [ ] Phone clip: `foraeldre-mobil` is portrait. Show it in a narrow phone-shaped frame, centred in the 7/12 column, not stretched to full width.
 - [ ] Wire `skema-konflikt` and `foraeldre-mobil` into the existing blocks. The Skemabygger and Konfliktkontrol blocks show nearly the same thing in motion, so pick one for the video and keep the other a screenshot.
-- [ ] Add Vikardækning and Ugeplan blocks. Niels approves the Danish eyebrow, title and description. Check that they match the cards in [features.ts](../web/src/content/features.ts).
+- [ ] Add Vikardækning and Ugeplan blocks. Niels approves the Danish eyebrow, title and description. Check that they match the cards in [features.ts](../../web/src/content/features.ts).
 - [ ] Posters for the new blocks: a still from each clip's last frame, saved as PNG next to the existing screenshots in `site/src/assets/media/`.
 - [ ] Check page weight: about 3 MB in total for the four MP4s, and `preload="metadata"` keeps that off the first paint. Check Lighthouse on `/` before and after.
 - [ ] Check in Chrome, Firefox and Safari (desktop and iPhone): autoplay, loop, the poster fallback and reduced motion.

@@ -86,8 +86,10 @@ This starts:
 | Service | URL |
 | ---------- | ---------------------------- |
 | Web app | http://localhost:5173 |
+| Site | http://localhost:4321 |
 | API | http://localhost:5000 |
 | Swagger UI | http://localhost:5000/api/v1/openapi |
+| Mailpit | http://localhost:8025 |
 | Keycloak | http://localhost:8080 |
 | PgAdmin | http://localhost:5050 |
 | Silo (S3) | http://localhost:9000 |
