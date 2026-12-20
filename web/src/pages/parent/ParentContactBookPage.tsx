@@ -1,5 +1,4 @@
 import { useState, useEffect, useRef } from 'react'
-import { Modal } from '../../components/Modal'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { usePageTitle } from '../../hooks/usePageTitle'
 import { formatMessageTime, truncate } from '../../lib/messageFormat'
@@ -137,19 +136,70 @@ function NotifyStaffPicker({ studentId, selectedIds, onChange }: NotifyStaffPick
   )
 }
 
+interface NotifyStaffToggleProps {
+  studentId: string
+  selectedIds: string[]
+  onChange: (ids: string[]) => void
+}
+
+/** Optional recipient picker; when nobody is picked the API notifies the class's staff. */
+function NotifyStaffToggle({ studentId, selectedIds, onChange }: NotifyStaffToggleProps) {
+  return (
+    <details className="group text-left">
+      <summary className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-gray-300 bg-white text-sm text-gray-700 hover:border-brand-400 hover:text-brand-700 cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden">
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="shrink-0"
+        >
+          <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+          <circle cx="9" cy="7" r="4" />
+          <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+          <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+        </svg>
+        {selectedIds.length > 0
+          ? `${selectedIds.length} ${selectedIds.length === 1 ? 'modtager' : 'modtagere'} valgt`
+          : 'Vælg modtagere'}
+        <svg
+          width="14"
+          height="14"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="shrink-0 transition-transform group-open:rotate-180"
+        >
+          <polyline points="6 9 12 15 18 9" />
+        </svg>
+      </summary>
+      <div className="mt-2 space-y-2">
+        <p className="text-xs text-gray-500">
+          Valgfrit. Vælger du ingen, får klassens lærere og pædagoger besked.
+        </p>
+        <NotifyStaffPicker studentId={studentId} selectedIds={selectedIds} onChange={onChange} />
+      </div>
+    </details>
+  )
+}
+
 export default function ParentContactBookPage() {
   usePageTitle('Kontaktbog')
   const qc = useQueryClient()
-  const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null)
+  const [pickedStudentId, setPickedStudentId] = useState<string | null>(null)
   const [messageBody, setMessageBody] = useState('')
   const [replyNotifyStaffIds, setReplyNotifyStaffIds] = useState<string[]>([])
   const [newMessageBody, setNewMessageBody] = useState('')
   const [newNotifyStaffIds, setNewNotifyStaffIds] = useState<string[]>([])
   const [showMobileMessages, setShowMobileMessages] = useState(false)
   const messagesEndRef = useRef<HTMLDivElement>(null)
-
-  // Student picker state (for starting a new thread when parent has multiple children)
-  const [studentPickerOpen, setStudentPickerOpen] = useState(false)
 
   const threadsQueryKey = [{ _id: 'getApiV1ContactThreads' }] as const
 
@@ -170,6 +220,26 @@ export default function ParentContactBookPage() {
   })
 
   const students = (parentMe?.students ?? []) as ParentStudentDto[]
+  const validStudents = students.filter(
+    (s): s is { studentId: string; studentName?: string | null } => !!s.studentId
+  )
+
+  // One conversation per child: every child gets a row, with its thread if one exists.
+  const rows = [
+    ...validStudents.map((s) => ({
+      studentId: s.studentId,
+      studentName: s.studentName ?? '',
+      thread: threads.find((t) => t.studentId === s.studentId),
+    })),
+    ...threads
+      .filter((t) => !validStudents.some((s) => s.studentId === t.studentId))
+      .map((t) => ({ studentId: t.studentId, studentName: t.studentName, thread: t })),
+  ]
+  // With one child there is nothing to choose, so open it straight away.
+  const selectedStudentId = pickedStudentId ?? (rows.length === 1 ? rows[0].studentId : null)
+  const selectedRow = rows.find((r) => r.studentId === selectedStudentId)
+  const selectedThread = selectedRow?.thread
+  const selectedThreadId = selectedThread?.id ?? null
 
   const { data: messagesData } = useQuery({
     queryKey: [
@@ -244,26 +314,24 @@ export default function ParentContactBookPage() {
         body: { studentId, body, notifyStaffIds },
         throwOnError: true,
       })
-      return data as { threadId: string }
+      return data
     },
-    onSuccess: (data) => {
+    onSuccess: () => {
       qc.invalidateQueries({ queryKey: threadsQueryKey })
-      setSelectedThreadId(data.threadId)
       setNewMessageBody('')
       setNewNotifyStaffIds([])
       setShowMobileMessages(true)
     },
   })
 
-  const validStudents = students.filter(
-    (s): s is { studentId: string; studentName?: string | null } => !!s.studentId
-  )
-
-  function handleSelectThread(threadId: string) {
-    setSelectedThreadId(threadId)
+  function handleSelectStudent(studentId: string, threadId: string | undefined) {
+    setPickedStudentId(studentId)
     setShowMobileMessages(true)
     setReplyNotifyStaffIds([])
-    readMutation.mutate(threadId)
+    setNewNotifyStaffIds([])
+    if (threadId) {
+      readMutation.mutate(threadId)
+    }
   }
 
   function handleSend() {
@@ -278,30 +346,11 @@ export default function ParentContactBookPage() {
   }
 
   function handleStartNewThread() {
-    if (!newMessageBody.trim()) {
-      return
-    }
-    if (validStudents.length === 0) {
-      return
-    }
-    if (validStudents.length === 1) {
-      createThreadMutation.mutate({
-        studentId: validStudents[0].studentId,
-        body: newMessageBody.trim(),
-        notifyStaffIds: newNotifyStaffIds,
-      })
-    } else {
-      setStudentPickerOpen(true)
-    }
-  }
-
-  function handleStudentPick(studentId: string) {
-    setStudentPickerOpen(false)
-    if (!newMessageBody.trim()) {
+    if (!selectedStudentId || !newMessageBody.trim()) {
       return
     }
     createThreadMutation.mutate({
-      studentId,
+      studentId: selectedStudentId,
       body: newMessageBody.trim(),
       notifyStaffIds: newNotifyStaffIds,
     })
@@ -311,256 +360,206 @@ export default function ParentContactBookPage() {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages.length])
 
-  const selectedThread = threads.find((t) => t.id === selectedThreadId)
-
   return (
-    <div className="flex h-full min-h-0 overflow-hidden">
-      {/* Sidebar — hidden on mobile when message panel is open */}
-      <div
-        className={`w-full lg:w-80 shrink-0 border-r border-gray-200 bg-white flex flex-col ${showMobileMessages ? 'hidden lg:flex' : 'flex'}`}
-      >
-        {/* Sidebar header */}
-        <div className="px-4 pt-4 pb-3 border-b border-gray-100 flex items-center justify-between gap-3">
-          <h1 className="font-display text-xl font-semibold text-gray-900">Kontaktbog</h1>
-          {threads.length > 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedThreadId(null)
-                setShowMobileMessages(true)
-              }}
-              className="shrink-0 px-3 py-1.5 bg-brand-600 text-white text-sm font-medium rounded-lg hover:bg-brand-700 transition-colors"
-            >
-              Ny besked
-            </button>
+    <div className="h-full min-h-0 lg:p-6 bg-gray-50">
+      <div className="flex h-full min-h-0 overflow-hidden bg-white lg:rounded-xl lg:border lg:border-gray-200 lg:shadow-sm">
+        {/* Children list — hidden on mobile when the message panel is open */}
+        <div
+          className={`w-full lg:w-96 xl:w-[26rem] shrink-0 border-r border-gray-200 bg-white flex flex-col ${showMobileMessages ? 'hidden lg:flex' : 'flex'}`}
+        >
+          <div className="px-5 py-5 border-b border-gray-100">
+            <h1 className="font-display text-2xl font-semibold text-gray-900">Kontaktbog</h1>
+            <p className="mt-1 text-sm text-gray-500">Én samtale med skolen pr. barn</p>
+          </div>
+
+          {threadsLoading && (
+            <div className="flex-1 flex items-center justify-center text-sm text-gray-500">
+              Indlæser…
+            </div>
           )}
-        </div>
 
-        {threadsLoading && (
-          <div className="flex-1 flex items-center justify-center text-sm text-gray-500">
-            Indlæser…
-          </div>
-        )}
-
-        {!threadsLoading && threads.length === 0 && (
-          <div className="flex-1 flex flex-col items-center justify-center px-6 text-center gap-4">
-            <p className="text-sm text-gray-500">Ingen beskeder endnu</p>
-          </div>
-        )}
-
-        <div className="flex-1 overflow-y-auto divide-y divide-gray-100">
-          {threads.map((thread) => (
-            <button
-              key={thread.id}
-              data-testid="parent-contact-thread-row"
-              onClick={() => handleSelectThread(thread.id)}
-              className={`w-full text-left px-4 py-3 hover:bg-gray-50 transition-colors ${selectedThreadId === thread.id ? 'bg-brand-50' : ''}`}
-            >
-              <div className="flex items-center justify-between mb-0.5">
-                <span className="font-medium text-sm text-gray-900">{thread.studentName}</span>
-                {thread.unreadCount > 0 && (
-                  <span className="inline-flex items-center justify-center h-5 min-w-5 px-1.5 rounded-full bg-brand-600 text-white text-xs font-semibold">
-                    {thread.unreadCount}
-                  </span>
-                )}
-              </div>
-              {thread.lastMessageBody && (
-                <p className="text-xs text-gray-500 truncate">
-                  {truncate(thread.lastMessageBody, 50)}
-                </p>
-              )}
-              {thread.lastMessageSentAt && (
-                <p className="text-xs text-gray-400 mt-0.5">
-                  {formatMessageTime(thread.lastMessageSentAt)}
-                </p>
-              )}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Message panel */}
-      <div
-        className={`flex-1 flex flex-col bg-gray-50 min-w-0 ${showMobileMessages ? 'flex' : 'hidden lg:flex'}`}
-      >
-        {selectedThread ? (
-          <>
-            {/* Header */}
-            <div className="px-4 py-3 bg-white border-b border-gray-200 flex items-center gap-3">
-              <button
-                onClick={() => setShowMobileMessages(false)}
-                className="lg:hidden p-1 rounded-sm text-gray-500 hover:text-gray-700"
-                aria-label="Tilbage"
-              >
-                <svg
-                  width="18"
-                  height="18"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <polyline points="15 18 9 12 15 6" />
-                </svg>
-              </button>
-              <div>
-                <p className="font-semibold text-sm text-gray-900">{selectedThread.studentName}</p>
-                <p className="text-xs text-gray-500">Besked til skolen</p>
-              </div>
-            </div>
-
-            {/* Messages */}
-            <div
-              data-testid="parent-contact-conversation"
-              className="flex-1 overflow-y-auto px-4 py-4 space-y-3"
-            >
-              {messages.map((msg) => {
-                const isOwn = msg.senderType === 'Parent'
-                return (
-                  <div
-                    key={msg.id}
-                    className={`flex flex-col ${isOwn ? 'items-end' : 'items-start'}`}
-                  >
-                    <div
-                      className={`max-w-sm px-3 py-2 rounded-xl text-sm ${isOwn ? 'bg-blue-100 text-gray-900' : 'bg-white border border-gray-200 text-gray-900'}`}
-                    >
-                      {!isOwn && (
-                        <p className="text-xs font-medium text-gray-600 mb-1">{msg.senderName}</p>
-                      )}
-                      <p className="whitespace-pre-wrap">{msg.body}</p>
-                    </div>
-                    <p className="text-xs text-gray-400 mt-1 px-1">
-                      {formatMessageTime(msg.sentAt)}
-                    </p>
-                  </div>
-                )
-              })}
-              <div ref={messagesEndRef} />
-            </div>
-
-            {/* Input */}
-            <div className="px-4 py-3 bg-white border-t border-gray-200 space-y-2">
-              <details className="group">
-                <summary className="cursor-pointer text-xs font-medium text-gray-500 hover:text-brand-600 select-none list-none flex items-center gap-1">
-                  <span>
-                    Giv besked til personale
-                    {replyNotifyStaffIds.length > 0 ? ` (${replyNotifyStaffIds.length})` : ''}
-                  </span>
-                </summary>
-                <div className="mt-2">
-                  <NotifyStaffPicker
-                    studentId={selectedThread.studentId}
-                    selectedIds={replyNotifyStaffIds}
-                    onChange={setReplyNotifyStaffIds}
-                  />
-                </div>
-              </details>
-              <div className="flex gap-2 items-end">
-                <textarea
-                  value={messageBody}
-                  onChange={(e) => setMessageBody(e.target.value)}
-                  rows={3}
-                  placeholder="Skriv en besked…"
-                  data-testid="parent-contact-composer"
-                  className="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-hidden focus:ring-2 focus:ring-brand-500 resize-none"
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-                      e.preventDefault()
-                      handleSend()
-                    }
-                  }}
-                />
+          <div className="flex-1 overflow-y-auto divide-y divide-gray-100">
+            {!threadsLoading &&
+              rows.map((row) => (
                 <button
-                  onClick={handleSend}
-                  data-testid="parent-contact-send"
-                  disabled={sendMessageMutation.isPending || !messageBody.trim()}
-                  className="px-4 py-2 bg-brand-600 text-white text-sm font-medium rounded-lg hover:bg-brand-700 transition-colors disabled:opacity-50 shrink-0"
+                  key={row.studentId}
+                  data-testid="parent-contact-thread-row"
+                  onClick={() => handleSelectStudent(row.studentId, row.thread?.id)}
+                  className={`w-full text-left px-5 py-4 hover:bg-gray-50 transition-colors ${selectedStudentId === row.studentId ? 'bg-brand-50' : ''}`}
                 >
-                  {sendMessageMutation.isPending ? 'Sender…' : 'Send'}
+                  <div className="flex items-center gap-2 mb-1">
+                    <span className="flex-1 min-w-0 truncate font-medium text-gray-900">
+                      {row.studentName}
+                    </span>
+                    {row.thread?.lastMessageSentAt && (
+                      <span className="shrink-0 text-xs text-gray-400">
+                        {formatMessageTime(row.thread.lastMessageSentAt)}
+                      </span>
+                    )}
+                    {(row.thread?.unreadCount ?? 0) > 0 && (
+                      <span className="inline-flex items-center justify-center h-5 min-w-5 px-1.5 rounded-full bg-brand-600 text-white text-xs font-semibold">
+                        {row.thread?.unreadCount}
+                      </span>
+                    )}
+                  </div>
+                  {row.thread?.lastMessageBody ? (
+                    <p className="text-sm text-gray-500 truncate">
+                      {truncate(row.thread.lastMessageBody, 80)}
+                    </p>
+                  ) : (
+                    <p className="text-sm text-gray-400">Ingen beskeder endnu</p>
+                  )}
                 </button>
+              ))}
+          </div>
+        </div>
+
+        {/* Message panel */}
+        <div
+          className={`flex-1 flex flex-col bg-gray-50 min-w-0 ${showMobileMessages ? 'flex' : 'hidden lg:flex'}`}
+        >
+          {selectedRow ? (
+            <>
+              {/* Header */}
+              <div className="px-5 py-4 bg-white border-b border-gray-200 flex items-center gap-3">
+                <button
+                  onClick={() => setShowMobileMessages(false)}
+                  className="lg:hidden p-1 rounded-sm text-gray-500 hover:text-gray-700"
+                  aria-label="Tilbage"
+                >
+                  <svg
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <polyline points="15 18 9 12 15 6" />
+                  </svg>
+                </button>
+                <div className="min-w-0">
+                  <p className="font-semibold text-gray-900 truncate">{selectedRow.studentName}</p>
+                  <p className="text-sm text-gray-500">Samtale med skolen</p>
+                </div>
               </div>
-              {sendMessageMutation.isError && (
-                <p className="text-xs text-red-600 mt-1">Der opstod en fejl. Prøv igen.</p>
-              )}
-            </div>
-          </>
-        ) : (
-          <div className="flex-1 flex flex-col items-center justify-center px-6 text-center gap-4">
-            <p className="text-sm text-gray-500">
-              {threads.length === 0 ? 'Ingen beskeder endnu' : 'Skriv en ny besked'}
-            </p>
-            <div className="w-full max-w-sm space-y-2">
-              <textarea
-                value={newMessageBody}
-                onChange={(e) => setNewMessageBody(e.target.value)}
-                rows={3}
-                placeholder="Skriv din første besked til læreren…"
-                data-testid="parent-contact-new-body"
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-hidden focus:ring-2 focus:ring-brand-500 resize-none"
-              />
-              {validStudents.length === 1 && (
-                <details className="group text-left">
-                  <summary className="cursor-pointer text-xs font-medium text-gray-500 hover:text-brand-600 select-none list-none">
-                    Giv besked til personale
-                    {newNotifyStaffIds.length > 0 ? ` (${newNotifyStaffIds.length})` : ''}
-                  </summary>
-                  <div className="mt-2">
-                    <NotifyStaffPicker
-                      studentId={validStudents[0].studentId}
+
+              {selectedThread ? (
+                <>
+                  {/* Messages */}
+                  <div
+                    data-testid="parent-contact-conversation"
+                    className="flex-1 overflow-y-auto px-5 py-5 space-y-4"
+                  >
+                    {messages.map((msg) => {
+                      const isOwn = msg.senderType === 'Parent'
+                      return (
+                        <div
+                          key={msg.id}
+                          className={`flex flex-col ${isOwn ? 'items-end' : 'items-start'}`}
+                        >
+                          <div
+                            className={`max-w-[85%] lg:max-w-2xl px-4 py-2.5 rounded-xl text-sm lg:text-base ${isOwn ? 'bg-blue-100 text-gray-900' : 'bg-white border border-gray-200 text-gray-900'}`}
+                          >
+                            {!isOwn && (
+                              <p className="text-xs lg:text-sm font-medium text-gray-600 mb-1">
+                                {msg.senderName}
+                              </p>
+                            )}
+                            <p className="whitespace-pre-wrap">{msg.body}</p>
+                          </div>
+                          <p className="text-xs text-gray-400 mt-1 px-1">
+                            {formatMessageTime(msg.sentAt)}
+                          </p>
+                        </div>
+                      )
+                    })}
+                    <div ref={messagesEndRef} />
+                  </div>
+
+                  {/* Input */}
+                  <div className="px-5 py-4 bg-white border-t border-gray-200 space-y-3">
+                    <NotifyStaffToggle
+                      studentId={selectedThread.studentId}
+                      selectedIds={replyNotifyStaffIds}
+                      onChange={setReplyNotifyStaffIds}
+                    />
+                    <div className="flex gap-2 items-end">
+                      <textarea
+                        value={messageBody}
+                        onChange={(e) => setMessageBody(e.target.value)}
+                        rows={3}
+                        placeholder="Skriv en besked…"
+                        data-testid="parent-contact-composer"
+                        className="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm lg:text-base focus:outline-hidden focus:ring-2 focus:ring-brand-500 resize-none"
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                            e.preventDefault()
+                            handleSend()
+                          }
+                        }}
+                      />
+                      <button
+                        onClick={handleSend}
+                        data-testid="parent-contact-send"
+                        disabled={sendMessageMutation.isPending || !messageBody.trim()}
+                        className="px-5 py-2.5 bg-brand-600 text-white text-sm font-medium rounded-lg hover:bg-brand-700 transition-colors disabled:opacity-50 shrink-0"
+                      >
+                        {sendMessageMutation.isPending ? 'Sender…' : 'Send'}
+                      </button>
+                    </div>
+                    {sendMessageMutation.isError && (
+                      <p className="text-xs text-red-600">Der opstod en fejl. Prøv igen.</p>
+                    )}
+                  </div>
+                </>
+              ) : (
+                /* First message about this child */
+                <div className="flex-1 flex flex-col items-center justify-center px-6 py-8">
+                  <div className="w-full max-w-xl space-y-3">
+                    <p className="text-gray-700">
+                      Skriv den første besked om {selectedRow.studentName}.
+                    </p>
+                    <textarea
+                      value={newMessageBody}
+                      onChange={(e) => setNewMessageBody(e.target.value)}
+                      rows={5}
+                      placeholder="Skriv din besked til skolen…"
+                      data-testid="parent-contact-new-body"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm lg:text-base focus:outline-hidden focus:ring-2 focus:ring-brand-500 resize-none"
+                    />
+                    <NotifyStaffToggle
+                      studentId={selectedRow.studentId}
                       selectedIds={newNotifyStaffIds}
                       onChange={setNewNotifyStaffIds}
                     />
+                    <button
+                      onClick={handleStartNewThread}
+                      data-testid="parent-contact-start"
+                      disabled={createThreadMutation.isPending || !newMessageBody.trim()}
+                      className="w-full px-4 py-2.5 bg-brand-600 text-white text-sm font-medium rounded-lg hover:bg-brand-700 transition-colors disabled:opacity-50"
+                    >
+                      {createThreadMutation.isPending ? 'Sender…' : 'Send'}
+                    </button>
+                    {createThreadMutation.isError && (
+                      <p className="text-xs text-red-600">Der opstod en fejl. Prøv igen.</p>
+                    )}
                   </div>
-                </details>
+                </div>
               )}
-              <button
-                onClick={handleStartNewThread}
-                data-testid="parent-contact-start"
-                disabled={createThreadMutation.isPending || !newMessageBody.trim()}
-                className="w-full px-4 py-2 bg-brand-600 text-white text-sm font-medium rounded-lg hover:bg-brand-700 transition-colors disabled:opacity-50"
-              >
-                {createThreadMutation.isPending ? 'Sender…' : 'Skriv til læreren'}
-              </button>
-              {createThreadMutation.isError && (
-                <p className="text-xs text-red-600">Der opstod en fejl. Prøv igen.</p>
-              )}
+            </>
+          ) : (
+            <div className="flex-1 flex flex-col items-center justify-center gap-3 px-8 text-center">
+              <p className="font-medium text-gray-900">Vælg et barn</p>
+              <p className="max-w-xs text-sm text-gray-500">
+                Klik på dit barn til venstre for at skrive til skolen.
+              </p>
             </div>
-          </div>
-        )}
-      </div>
-
-      {/* Student picker modal */}
-      <Modal
-        isOpen={studentPickerOpen}
-        onClose={() => setStudentPickerOpen(false)}
-        title="Vælg barn"
-        size="sm"
-      >
-        <div className="px-6 py-5 space-y-4">
-          <p className="text-sm text-gray-500">Hvilket barn gælder beskeden?</p>
-          <div className="space-y-2">
-            {validStudents.map((s) => (
-              <button
-                type="button"
-                key={s.studentId}
-                onClick={() => handleStudentPick(s.studentId)}
-                className="w-full text-left px-4 py-3 rounded-lg border border-gray-200 hover:border-brand-400 hover:bg-brand-50 transition-colors text-sm font-medium text-gray-900"
-              >
-                {s.studentName}
-              </button>
-            ))}
-          </div>
-          <button
-            type="button"
-            onClick={() => setStudentPickerOpen(false)}
-            className="w-full text-sm text-gray-500 hover:text-gray-700"
-          >
-            Annuller
-          </button>
+          )}
         </div>
-      </Modal>
+      </div>
     </div>
   )
 }
