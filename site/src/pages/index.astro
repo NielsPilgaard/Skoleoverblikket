@@ -1,11 +1,14 @@
 ---
 import { features } from '../../../web/src/content/features'
 import parentPhone from '../assets/media/foraeldre-mobil.png'
+import classChat from '../assets/media/klassechat.png'
 import staffPhone from '../assets/media/medarbejder-mobil.png'
 import schema from '../assets/media/schema_1a.png'
 import schemaConflict from '../assets/media/schema_1a_conflict.png'
+import search from '../assets/media/soegning.png'
 import staaMaalMed from '../assets/media/staa-maal-med.png'
 import weekPlan from '../assets/media/ugeplan.png'
+import weekPlanSuggestion from '../assets/media/ugeplan-forslag.png'
 import substitutes from '../assets/media/vikardaekning.png'
 import Founder from '../components/Founder.astro'
 import AudienceItem from '../components/landing/AudienceItem.astro'
@@ -128,12 +131,30 @@ const jsonLd = [
           imageAlt="Skema med 1 konflikt: en lærer er booket til to klasser samtidig"
         />
         <FeatureShowcase
+          eyebrow="Søgning"
+          title="Skriv, hvad du vil — så er du der"
+          description="Søg efter en elev, en klasse, en kollega eller det, du skal i gang med. Skriv “sygemelding”, og du får Vikardækning. Du behøver ikke vide, hvor tingene ligger i menuen."
+          imageSrc={search}
+          imageAlt="Der er skrevet “sygemelding” i søgefeltet, og siden Vikardækning kommer frem"
+          video="soegning"
+          imageRight
+        />
+        <FeatureShowcase
           eyebrow="Vikardækning"
           title="Vikaren er på plads, før klokken ringer"
           description="Når en kollega er væk, ser kontoret straks, hvilke lektioner der mangler dækning. Vælg en ledig kollega til den enkelte lektion, eller sæt samme vikar på det hele på én gang."
           imageSrc={substitutes}
           imageAlt="En lærers lektioner over to dage, hvor alle har fået en vikar"
           video="vikardaekning"
+        />
+        <FeatureShowcase
+          eyebrow="Medarbejdere"
+          title="Dagens skema ligger i lommen"
+          description="Lærere og pædagoger ser dagens lektioner på telefonen, og hvor de skal være vikar. Hele ugens skema er ét tryk væk."
+          imageSrc={staffPhone}
+          imageAlt="En lærers telefon med dagens skema og en vikartime i morgen"
+          video="medarbejder-mobil"
+          phone
           imageRight
         />
         <FeatureShowcase
@@ -145,23 +166,32 @@ const jsonLd = [
           video="ugeplan"
         />
         <FeatureShowcase
+          eyebrow="Forslag til ugeplanen"
+          title="Få et udkast til næste lektion"
+          description="Tryk på “Foreslå indhold”, så skriver AI et udkast, der bygger videre på det, klassen har lavet i faget. Læreren retter det til. Navne på elever og medarbejdere fjernes, før teksten sendes til AI, og skolen kan slå AI fra."
+          imageSrc={weekPlanSuggestion}
+          imageAlt="Et udkast til torsdagens matematik om brøker, hvor læreren har tilføjet: Husk farveblyanter!"
+          video="ugeplan-forslag"
+          imageRight
+        />
+        <FeatureShowcase
           eyebrow="Forældremodul"
           title="Forældre med i loopet — uden ekstra arbejde"
           description="Forældre inviteres med ét klik og ser klassens skema, kalender og ugeplan. Kontaktbog, gruppebesked og fravær med daglig fremmøde er inkluderet."
           imageSrc={parentPhone}
-          imageAlt="Ugeplanen på en forælders telefon: to vikarer i dansk og dagens lektier"
+          imageAlt="Ugeplanen på en forælders telefon: to vikarer i dansk og lektierne til dagen"
           video="foraeldre-mobil"
           phone
-          imageRight
         />
         <FeatureShowcase
-          eyebrow="Medarbejdere"
-          title="Dagens skema ligger i lommen"
-          description="Lærere og pædagoger ser dagens lektioner på telefonen, og hvor de skal være vikar. Hele ugens skema er ét tryk væk."
-          imageSrc={staffPhone}
-          imageAlt="En lærers telefon med dagens skema og en vikartime i morgen"
-          video="medarbejder-mobil"
+          eyebrow="Klassechat"
+          title="Hele klassen i én samtale"
+          description="Forældre og lærere i klassen skriver sammen ét sted. Her aftaler de julehygge, kørsel og glemte madkasser, uden at nogen skal oprette en gruppe et andet sted. Klassechat er en del af forældremodulet."
+          imageSrc={classChat}
+          imageAlt="4.A’s klassechat på en forælders telefon, hvor forældrene aftaler, hvad de tager med til julehygge"
+          video="klassechat"
           phone
+          imageRight
         />
         <FeatureShowcase
           eyebrow="Stå mål med"
@@ -169,7 +199,6 @@ const jsonLd = [
           description="Se på ét skærmbillede om alle klasser opfylder UVM's vejledende timetal pr. fag. Rød, gul, grøn — opdateres automatisk."
           imageSrc={staaMaalMed}
           imageAlt="Alle klasser med en farvet prik pr. fag, der viser om timetallet er opfyldt"
-          imageRight
         />
       </div>
     </section>
