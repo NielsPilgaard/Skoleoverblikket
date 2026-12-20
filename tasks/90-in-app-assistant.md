@@ -182,7 +182,7 @@ Code in `../Kupro`: `src/Kupro.Api/Features/Voice/`, `web/src/features/voice/`, 
 - [x] Niels picks a layout.
 - [x] Niels decides on messages to parents and the 60 seconds (2026-12-14).
 
-**Pick (2026-12-14): A1.** The box is at the top of the sidebar on every page, with "Hvad vil du?" above the field and "Fx: meld Frank syg" in it. The field grows over the page while she types, because the sidebar is too narrow for a sentence. On the phone it is the search field in Mere. Permission is asked with one quiet line.
+**Pick (2026-12-14): A1.** The box is at the top of the sidebar on every page, with "Hvad vil du?" above the field and "Fx: meld Frank syg" in it. The field and its results stay inside the sidebar, and long names wrap (changed 2026-12-20: growing out of the sidebar looked broken). On the phone it is the search field in Mere. Permission is asked with one quiet line.
 
 ### Phase 1: search on laptop, no AI
 
