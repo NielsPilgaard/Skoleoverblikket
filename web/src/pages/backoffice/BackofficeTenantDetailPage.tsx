@@ -380,7 +380,8 @@ function DeleteSchoolCard({ tenant }: { tenant: TenantDetailDto }) {
       <p className="mt-1 text-sm text-gray-600">
         Sletter skolen med det samme: skemaer, klasser, medarbejdere, elever, forældre, beskeder,
         fravær, filer og alle logins. Det kan ikke fortrydes. En backup kan gendanne skolens data og
-        logins i 14 dage. Uploadede filer er ikke med i backuppen og kan ikke gendannes.
+        logins i 14 dage og uploadede filer i 12 dage. Filer uploadet efter nattens kopi kan ikke
+        gendannes.
       </p>
 
       {blockedReason ? (

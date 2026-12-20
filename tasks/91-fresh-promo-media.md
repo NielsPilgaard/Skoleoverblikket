@@ -8,7 +8,7 @@ description: >-
   year of data and real admin, lærer and forælder logins. Then re-record the
   clips, add a staff phone clip, re-take the landing screenshots and show the
   videos on skoleoverblikket.dk.
-status: 'Built, waiting for copy approval'
+status: 'Built, waiting for a Safari check'
 ---
 
 # Fresh promo media from the seed-demo schools
@@ -26,7 +26,7 @@ Five clips (`skema-konflikt`, `vikardaekning`, `ugeplan`, `foraeldre-mobil` and 
 
 Left for Niels:
 
-- [ ] Approve the Danish copy of the three new landing blocks: Vikardækning, Ugeplan and Medarbejdere.
+- [x] Approve the Danish copy of the new landing blocks: Søgning, Vikardækning, Medarbejdere, Ugeplan, Forslag til ugeplanen and Klassechat (2026-12-20).
 - [ ] Check autoplay, loop and reduced motion in Safari on a Mac and an iPhone. Chromium, Firefox and Playwright's WebKit pass.
 
 Choices made:

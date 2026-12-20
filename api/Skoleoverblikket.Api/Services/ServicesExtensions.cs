@@ -11,6 +11,7 @@ public static class ServicesExtensions
 		services.AddScoped<ConflictDetectionService>();
 		services.AddScoped<StaffInvitationService>();
 		services.AddScoped<StaffService>();
+		services.AddScoped<ScheduleService>();
 		services.AddScoped<SchoolLoginService>();
 		services.AddScoped<AccountService>();
 		services.AddScoped<ParentInvitationService>();
