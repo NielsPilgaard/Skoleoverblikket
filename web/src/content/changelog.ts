@@ -12,6 +12,18 @@ interface ChangelogEntry {
  */
 export const changelog: ChangelogEntry[] = [
   {
+    date: '2026-12-21',
+    title: 'Importér klassens gamle skema',
+    changes: [
+      'I skemabyggeren kan du trykke "Importer skema" og hente klassens gamle skema fra Excel, CSV eller PDF. Lektionerne vises som forslag, og intet gemmes, før du selv tilføjer dem. Funktionen slås til under skolens indstillinger med "Tillad AI-funktioner".',
+      'Lærere kan trykke "Foreslå indhold" i ugeplanen og få et udkast til beskrivelse og lektier ud fra klassens seneste lektioner i faget.',
+      "Forsiden viser for hver klasse, hvad der mangler i skemaet, fx et klassetrin eller timer i forhold til UVM's timetal, med et link direkte til der, hvor det rettes.",
+      'På computeren kan du søge øverst i menuen efter sider, klasser, medarbejdere, lokaler og elever. Sider findes også med de ord, man selv bruger: "sygemelding" finder fx Vikardækning.',
+      'Forældre kan udskrive deres barns skema, og udskrevne skemaer og ugeplaner viser, hvornår hver lektion slutter.',
+      'I kontaktbogen har hvert barn én samtale, som både forældre og medarbejdere skriver videre i. Forældre kan vælge, hvem der skal have beskeden, og vælger de ingen, får klassens lærere og pædagoger besked.',
+    ],
+  },
+  {
     date: '2026-12-14',
     title: 'Ny menu og søgning på telefonen',
     changes: [
