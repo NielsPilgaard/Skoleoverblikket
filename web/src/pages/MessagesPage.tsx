@@ -56,6 +56,21 @@ interface SentMessageDto {
   inReplyToId?: string
 }
 
+type SelectedMessage =
+  | { kind: 'inbox'; msg: InboxMessageDto }
+  | { kind: 'sent'; msg: SentMessageDto }
+
+/** The other party of a one-to-one message: the sender of a received one, the recipient of a sent one. */
+function counterpartOf(selected: SelectedMessage): RecipientDto {
+  return selected.kind === 'inbox'
+    ? { id: selected.msg.senderId, name: selected.msg.senderName, type: selected.msg.senderType }
+    : {
+        id: selected.msg.recipientId,
+        name: selected.msg.recipientName,
+        type: selected.msg.recipientType,
+      }
+}
+
 type ThreadMessageDto = MessagesControllerThreadMessageDto
 
 interface RecipientDto {
@@ -717,7 +732,8 @@ export default function MessagesPage() {
   }
 
   function handleReply() {
-    if (!selectedMsg || threadLoading) return
+    if (!selected || threadLoading) return
+    const selectedMsg = selected.msg
 
     // Reply to the last message in the thread, so multi-hop conversations
     // always append to the end regardless of which row was clicked.
@@ -735,17 +751,7 @@ export default function MessagesPage() {
             name: lastMsg.senderName,
             type: toMessageRecipientType(lastMsg.senderType),
           }
-      : tab === 'inbox'
-        ? {
-            id: (selectedMsg as InboxMessageDto).senderId,
-            name: (selectedMsg as InboxMessageDto).senderName,
-            type: (selectedMsg as InboxMessageDto).senderType,
-          }
-        : {
-            id: (selectedMsg as SentMessageDto).recipientId,
-            name: (selectedMsg as SentMessageDto).recipientName,
-            type: (selectedMsg as SentMessageDto).recipientType,
-          }
+      : counterpartOf(selected)
 
     handleOpenCompose(recipient, {
       subject: selectedMsg.subject,
@@ -788,9 +794,13 @@ export default function MessagesPage() {
   const groupedInbox = groupByThread(inbox, threadRoots)
   const groupedSent = groupByThread(sent, threadRoots)
   const currentMessages = tab === 'inbox' ? groupedInbox : groupedSent
-  const selectedInboxMsg = tab === 'inbox' ? inbox.find((m) => m.id === selectedId) : null
-  const selectedSentMsg = tab === 'sent' ? sent.find((m) => m.id === selectedId) : null
-  const selectedMsg = selectedInboxMsg ?? selectedSentMsg
+  const selectedInboxMsg = tab === 'inbox' ? inbox.find((m) => m.id === selectedId) : undefined
+  const selectedSentMsg = tab === 'sent' ? sent.find((m) => m.id === selectedId) : undefined
+  const selected: SelectedMessage | null = selectedInboxMsg
+    ? { kind: 'inbox', msg: selectedInboxMsg }
+    : selectedSentMsg
+      ? { kind: 'sent', msg: selectedSentMsg }
+      : null
 
   return (
     <div className="flex flex-col h-full min-h-0">
@@ -1079,7 +1089,7 @@ export default function MessagesPage() {
         <div
           className={`flex-1 bg-gray-50 min-w-0 flex flex-col ${mobilePanel === 'detail' ? 'flex' : 'hidden lg:flex'}`}
         >
-          {selectedMsg ? (
+          {selected ? (
             <div className="flex flex-col h-full">
               <div className="lg:hidden px-4 pt-3">
                 <button
@@ -1104,9 +1114,9 @@ export default function MessagesPage() {
                 </button>
               </div>
               {(() => {
-                const isGroup =
-                  (tab === 'sent' && (selectedMsg as SentMessageDto).isGroup) ||
-                  (tab === 'inbox' && (selectedMsg as InboxMessageDto).isGroup)
+                const selectedMsg = selected.msg
+                const isGroup = selectedMsg.isGroup
+                const counterpart = counterpartOf(selected)
 
                 return (
                   <div className="flex-1 overflow-y-auto px-6 py-6">
@@ -1146,18 +1156,16 @@ export default function MessagesPage() {
                         <>
                           <div className="flex items-start gap-3 mb-6 pb-4 border-b border-gray-200">
                             <div className="flex items-center justify-center h-9 w-9 rounded-full bg-brand-100 text-brand-700 text-sm font-semibold shrink-0">
-                              {tab === 'inbox'
-                                ? getInitials((selectedMsg as InboxMessageDto).senderName)
-                                : getInitials((selectedMsg as SentMessageDto).recipientName)}
+                              {getInitials(counterpart.name)}
                             </div>
                             <div className="min-w-0">
-                              {tab === 'inbox' ? (
+                              {selected.kind === 'inbox' ? (
                                 <>
                                   <p className="text-sm font-medium text-gray-900">
-                                    {(selectedMsg as InboxMessageDto).senderName}
+                                    {selected.msg.senderName}
                                   </p>
                                   <p className="text-xs text-gray-500">
-                                    {(selectedMsg as InboxMessageDto).senderType === 'Parent'
+                                    {selected.msg.senderType === 'Parent'
                                       ? 'Forælder'
                                       : 'Medarbejder'}
                                     {' · '}
@@ -1171,13 +1179,11 @@ export default function MessagesPage() {
                                       Gruppe
                                     </span>
                                     <p className="text-sm font-medium text-gray-900">
-                                      {(selectedMsg as SentMessageDto).audienceLabel}
+                                      {selected.msg.audienceLabel}
                                     </p>
-                                    {(selectedMsg as SentMessageDto).groupRecipientCount !=
-                                      null && (
+                                    {selected.msg.groupRecipientCount != null && (
                                       <span className="text-xs text-gray-400">
-                                        ({(selectedMsg as SentMessageDto).groupRecipientCount}{' '}
-                                        modtagere)
+                                        ({selected.msg.groupRecipientCount} modtagere)
                                       </span>
                                     )}
                                   </div>
@@ -1205,15 +1211,13 @@ export default function MessagesPage() {
                           {!threadLoading && !threadError && thread.length === 0 && (
                             <div className="flex items-start gap-3 pb-4 border-b border-gray-200">
                               <div className="flex items-center justify-center h-9 w-9 rounded-full bg-brand-100 text-brand-700 text-sm font-semibold shrink-0">
-                                {tab === 'inbox'
-                                  ? getInitials((selectedMsg as InboxMessageDto).senderName)
-                                  : getInitials((selectedMsg as SentMessageDto).recipientName)}
+                                {getInitials(counterpart.name)}
                               </div>
                               <div className="min-w-0">
                                 <p className="text-sm font-medium text-gray-900">
-                                  {tab === 'inbox'
-                                    ? (selectedMsg as InboxMessageDto).senderName
-                                    : `Til: ${(selectedMsg as SentMessageDto).recipientName}`}
+                                  {selected.kind === 'inbox'
+                                    ? counterpart.name
+                                    : `Til: ${counterpart.name}`}
                                 </p>
                                 <p className="text-xs text-gray-500">
                                   {formatRelativeTime(selectedMsg.sentAt)}
