@@ -31,7 +31,7 @@ A prospect with Skoleintra or Untis asks one thing first: "how much work is it t
 - Hero: "Skift uden at taste det hele ind igen." One line: we move your data for free, and we can read your schema from what you use today.
 - **Tre trin**: 1. Send os jeres skema (eller indlæs det selv). 2. I sætter elever og forældre ind ved at kopiere fra jeres nuværende system (minutes, not hours). 3. Vi tjekker det sammen med jer.
 - **Per system** (short cards, product names only, no logos, no partnership claims): gp-Untis, Tabulex, Lexon, tplan, GAS skema, PC-tavlen/Emos, Iterna, Skoleintra/Forældreintra, Lectio, Excel/regneark. Each: what to export (menu path where known), and whether it's self-serve or "send den til os".
-- **"Bruger I noget andet?"**: send one or two example files, we reply the same day and make it work within a few working days.
+- **"Bruger I noget andet?"**: send a few of your schemas as CSV, PDF or Excel (the more, and the more different, the better). We reply the same day, and within a few working days you can import the rest yourselves. Self-serve import is always there if you'd rather start now.
 - What happens to personal data: students and parents are pasted in by the school; sample files stay in the EU and are deleted afterwards. Link to /databehandleraftale.
 - One button: **Få hjælp til at flytte** → `/book-demo?emne=flytning`.
 

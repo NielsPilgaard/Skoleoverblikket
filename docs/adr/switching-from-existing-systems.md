@@ -10,8 +10,8 @@ description: >-
   Most schools already run something (Skoleintra, Untis, Tabulex, Lectio,
   spreadsheets). Winning them means their data comes in without effort and
   keeps flowing from tools they keep. Migration help is free, importers for
-  common systems are built features, any format is supported on request from
-  a sample file, and the public site leads with it. Reverses the PRD's
+  common systems are built features, any export format is supported on request
+  from a few samples, and the public site leads with it. Reverses the PRD's
   paid-migration and no-migration-tooling lines.
 ---
 
@@ -37,7 +37,7 @@ Nearly every school already has a system. They won't switch if switching means r
 
 1. **Free migration help** for every school, during the trial too ([56](../../tasks/56-free-migration-help.md)).
 2. **Importers are product features.** Self-serve, repeatable, with a preview before anything is saved: paste import for people (exists), per-klasse AI schema import (exists, [25](../../tasks/25-schema-import.md)), whole-school import from timetabling tools ([100](../../tasks/100-whole-school-schedule-import.md)), and our own tooling for doing migrations fast ([57](../../tasks/57-migration-cli.md)).
-3. **Any format, on request.** A school whose tool we can't read yet sends one or two sample exports; we reply the same day and ship a reader within a few working days. The app never dead-ends on an unknown file.
+3. **Any format, on request.** Self-serve import stays the default and needs nothing from us. On top of it we offer migration: a school whose exports we can't read yet sends a few sample schemas as CSV, PDF or Excel. The more samples, and the more they differ (big and small klasser, samlæsning, aide, empty days), the better. We reply the same day, and within a few working days the school imports **the rest of its schemas itself** on the website. The app never dead-ends on an unknown file.
 4. **Show it first.** The landing page (prices included) and the book-a-demo flow lead with "Vi flytter jeres data gratis, og vi kan indlæse jeres skema fra det I bruger i dag", naming the systems.
 5. **Rank it high.** Tasks that remove switching cost rank above new modules in [tasks/INDEX.md](../../tasks/INDEX.md).
 
@@ -69,7 +69,7 @@ Nearly every school already has a system. They won't switch if switching means r
 
 ## Implementation Notes
 
-- **IMP-001**: Sample exports contain staff names and initials. Per [ai-data-boundary](ai-data-boundary.md) they stay in the EU zone. Before an agent (Claude, GitHub) sees one, replace every name and initial locally with made-up values, keeping the layout. Only the anonymised file becomes a test fixture. Delete the original when the reader ships.
+- **IMP-001**: Sample exports contain staff names and initials. Per [ai-data-boundary](ai-data-boundary.md) they stay in the EU zone. Before an agent (Claude, GitHub) sees one, run it through the local pseudonymisation tool ([102](../../tasks/102-local-pseudonymizer.md)), which swaps names, initials and the school's own details for opaque identifiers and keeps the key on our machine. Only pseudonymised files become test fixtures or agent input. Delete the originals when the reader ships.
 - **IMP-002**: Every importer shows a preview with matches, unmatched items and conflicts, and writes nothing until the admin confirms.
 - **IMP-003**: Re-imports update in place (source keys on imported rows) and never silently delete content attached to future dates.
 - **IMP-004**: Public copy names systems only by their product names, never with their logos or a claim of partnership.
@@ -83,4 +83,4 @@ Nearly every school already has a system. They won't switch if switching means r
 ## References
 
 - **REF-001**: [PRD § Migration from competitors](../PRD.md#migration-from-competitors)
-- **REF-002**: Tasks [56](../../tasks/56-free-migration-help.md), [57](../../tasks/57-migration-cli.md), [100](../../tasks/100-whole-school-schedule-import.md), [101](../../tasks/101-switching-pages.md)
+- **REF-002**: Tasks [56](../../tasks/56-free-migration-help.md), [57](../../tasks/57-migration-cli.md), [100](../../tasks/100-whole-school-schedule-import.md), [101](../../tasks/101-switching-pages.md), [102](../../tasks/102-local-pseudonymizer.md)
