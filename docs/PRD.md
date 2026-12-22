@@ -269,4 +269,4 @@ Open implementation tasks are tracked in [tasks/INDEX.md](../tasks/INDEX.md). Fe
 - Native mobile app
 - Aula widget integration (deferred — low priority for v1; relevant only for folkeskoler who want schedule data embedded in Aula)
 - STIL/WS17 integration (low priority for v1; targets folkeskoler specifically)
-- Accounting software integration
+- Collecting payments from parents, payroll. We connect to the school's accounting and payroll systems instead ([build-or-integrate](adr/build-or-integrate.md))

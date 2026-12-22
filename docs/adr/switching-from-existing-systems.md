@@ -79,6 +79,7 @@ Nearly every school already has a system. They won't switch if switching means r
 - [ai-data-boundary](ai-data-boundary.md) — governs sample files and agent work on readers (IMP-001).
 - [free-trial](free-trial.md) — migration help is free during the trial.
 - [marketing-site-astro](marketing-site-astro.md) — where the switching message is published.
+- [build-or-integrate](build-or-integrate.md) — the same idea for data going out to accounting and payroll.
 
 ## References
 
