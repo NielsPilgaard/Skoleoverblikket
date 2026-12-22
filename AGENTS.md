@@ -76,7 +76,7 @@ The repo is public. These rules come from a security review; each has a check th
 - Function components with hooks only.
 - `web/` is the app only, on `app.skoleoverblikket.dk` (noindex). Public pages (landing, om, priser, legal, /nyheder) are the static Astro site in `site/` on `skoleoverblikket.dk`. Adding a page there: [FEATURES.md](docs/FEATURES.md#agent-readable-site).
 - Landing page cards come from `web/src/content/features.ts` (icons are SVG markup strings, so both builds can use them). Every sidebar route must be mapped in `web/src/content/sidebarRouteFeatures.ts` (to a feature or `null`), or `tsc` fails. A new user-facing feature adds or updates its card in the same PR.
-- Help articles ("Sådan gør du", found by the search box) are Markdown files in `api/Skoleoverblikket.Api/HelpArticles/`. A change to how something is done, such as a renamed button, a new step or a moved page, updates its article in the same PR, as for landing page cards. Button names in **bold** match the screen exactly.
+- Help articles ("Sådan gør du", found by the search box) are Markdown files in `api/Skoleoverblikket.Api/HelpArticles/`. A change to how something is done, such as a renamed button, a new step or a moved page, updates its article in the same PR, as for landing page cards. Button names in **bold** match the screen exactly. Write a menu page as a link: `[**Kalender**](/kalender)`.
 - `feat:` commit subjects feed the weekly `/nyheder` changelog draft (`.github/workflows/changelog.yml`), so describe what the user gets.
 
 ## Naming
