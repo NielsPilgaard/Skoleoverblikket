@@ -41,7 +41,7 @@ For e-conomic, Uniconta, Dinero and Business Central, find out from their public
 
 **Skolepenge** page under **Administration**, admin only. Three parts, top to bottom:
 
-1. **Priser** (once a year). Skolepenge per month per klassetrin range, entered as rows ("0.–5. klasse: 1.450 kr", "6.–9. klasse: 1.650 kr"), one row by default. SFO per month (one price). Søskenderabat: % off for the 2nd child and for the 3rd and later children. Betalingsfri måneder for skolepenge: tick boxes for the 12 months, July ticked by default (SFO has its own rule, below). **SFO i ferier**: **Alle indmeldte betaler** (default) or **Kun børn meldt til i ferieindmeldingen betaler**. Varenummer (product number) per charge type, empty by default, for schools whose accounting system needs one.
+1. **Priser** (once a year). Skolepenge per month per klassetrin range, entered as rows ("0.–5. klasse: 1.450 kr", "6.–9. klasse: 1.650 kr"), one row by default. SFO per month (one price). Søskenderabat: % off for the 2nd child and for the 3rd and later children. Betalingsfri måneder for skolepenge: tick boxes for the 12 months, July ticked by default (SFO has its own rule, below). **SFO i sommerferien**: **Som resten af året** (default) or **Pr. uge efter ferieindmeldingen**, with a price per week. Varenummer (product number) per charge type, empty by default, for schools whose accounting system needs one.
 2. **Betalere** (once per family, then when families change). A list of students by klasse showing who pays what. Students with no payer or a payer without debitornr. are listed first in red, with a count. Per student, Hanne picks one of four choices, each a single form:
    - **Én betaler** (default: the first parent).
    - **Delt i procent**: two payers and a split, 50/50 filled in, any whole percent (60/40, 70/30).
@@ -55,12 +55,12 @@ For e-conomic, Uniconta, Dinero and Business Central, find out from their public
 
 - A student is charged skolepenge for a month if enrolled when the file is made. No proration; changes during the month show in next month's change list, where Hanne can handle them in the accounting system.
 - Per student and charge, in this order: price, then friplads, then søskenderabat (skolepenge only), then the split. Each payer pays their share of the discounted price.
-- Siblings (automatic): students who share at least one parent in the system, so half-siblings in two households count too. The oldest by klassetrin pays full price, the next gets the 2nd-child discount, the rest the 3rd-child discount. The per-student override replaces this for that student.
+- Siblings (automatic): students who share at least one parent in the system, so half-siblings in two households count too (decided, not per household). The oldest by klassetrin pays full price, the next gets the 2nd-child discount, the rest the 3rd-child discount. The per-student override replaces this for that student.
 - Split: each payer gets their own line with their percentage, rounded to øre. The largest share takes the remainder, so the lines add up to the total. Shares per charge type must add up to 100 %, or the form doesn't save.
 - A payer change applies from the first month not yet downloaded.
 - Betalingsfri months produce no skolepenge lines. The month picker still shows them, with "Betalingsfri måned for skolepenge".
 - SFO is charged for each month the student is enrolled in SFO, whatever the skolepenge months. Today SFO enrollment is on/off (`Student.IsEnrolledInSfo`). Add **Indmeldt i SFO fra** and **Udmeldt fra** (first of a month), so a family that takes its child out of SFO for July pays no SFO for July. `IsEnrolledInSfo` stays, kept in step by the same service, so SFO features that read it don't change.
-- With **Kun børn meldt til i ferieindmeldingen betaler**: in a month that a ferieindmelding window covers, an enrolled SFO child is charged only if the parents registered at least one SFO day in that window. This follows the existing rule that SFO holidays come from ferieindmelding, not from the school's Ferie days.
+- With **Pr. uge efter ferieindmeldingen**: the summer window is the ferieindmelding window that covers all of July. Months entirely inside it (normally July) get no monthly SFO line. Instead, an enrolled SFO child gets one line at the weekly price for each week starting in those months in which the parents registered at least one SFO day. These lines go on the file for the first such month, so the registration deadline must be before the 1st; if the window is still open when Hanne downloads, the page warns her. Months only partly inside the window (late June, early August) keep their monthly price. Other holidays always follow the monthly rule. This follows the existing rule that SFO holidays come from ferieindmelding, not from the school's Ferie days.
 - Amounts are kroner with two decimals. No VAT (skolepenge are VAT-exempt). The accounting system's own VAT setup per product decides anything else.
 - The file is generated from current data at download time. We store each download (month, who, when, total, the lines) so the change list and the "already downloaded" check work, and so Hanne can download the same month again unchanged.
 
@@ -106,7 +106,7 @@ One ZIP named `skolepenge-2027-01.zip` with two files. Semicolon-separated, UTF-
 
 ### Tests
 
-- Integration, through the endpoints: prices and payers saved, a month's lines for a family with three children (one in SFO, one with 50 % friplads, skolepenge split 60/40, SFO paid by one parent), half-siblings in two households, a kommune as payer, shares that don't add up to 100 % are refused, betalingsfri month gives no skolepenge lines but SFO lines for enrolled children, a child taken out of SFO for July gets no SFO line, the ferieindmelding rule, re-download asks and gives the same file, a student added after download shows in the change list, another tenant's admin gets 404.
+- Integration, through the endpoints: prices and payers saved, a month's lines for a family with three children (one in SFO, one with 50 % friplads, skolepenge split 60/40, SFO paid by one parent), half-siblings in two households, a kommune as payer, shares that don't add up to 100 % are refused, betalingsfri month gives no skolepenge lines but SFO lines for enrolled children, a child taken out of SFO for July gets no SFO line, the weekly summer rule (a child registered for 2 of 4 July weeks gets 2 weekly lines and no monthly line), re-download asks and gives the same file, a student added after download shows in the change list, another tenant's admin gets 404.
 - The pure calculation: sibling order and overrides, discount after friplads, split rounding, SFO months.
 - e2e: Hanne sets one price, picks a payer, downloads the month, the file has the right number of lines.
 
@@ -133,9 +133,5 @@ For each system phase 0 marked **file** or **file + manual step**, in the order 
 
 - **Parent module**, not Basis: payers are parents. A plain file export stays inside the module. A live sync, with more code and more risk, gets its own module.
 - **All split options from day one**: separated parents need them before the first invoice, not after.
-- **SFO doesn't follow the skolepenge betalingsfri months**: it follows SFO enrollment and, if the school picks it, ferieindmelding.
-
-## Open questions
-
-- [ ] Is "shares a parent" the right automatic sibling rule, or do schools count per household? Ask the first school. The per-student override covers both until then.
-- [ ] With the ferieindmelding rule, is one registered day enough to charge the full month, or do schools charge per week? Ask the first school.
+- **SFO doesn't follow the skolepenge betalingsfri months**: it follows SFO enrollment, and in the summer holiday, if the school picks it, a weekly price per week registered in the ferieindmelding. Other holidays: no weekly option.
+- **Siblings share a parent**, not a household.
