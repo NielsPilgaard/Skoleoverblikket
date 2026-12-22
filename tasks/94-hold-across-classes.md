@@ -46,6 +46,16 @@ Recommendation to test in planning: (a) first, with hold names as a label. It fi
 - Ugeplan: Beskrivelse and Lektier entered once show for all klasser in the group. Decide whether that's shared or per klasse.
 - Vikar: assigning a vikar to one covers the group.
 
+## Særlig uge (emneuge, temauge)
+
+Emneuger mix students from several klasser into new hold for a week, and the normal schema pauses. Today a dated `Schema` (`StartDate`/`EndDate`) for that week already wins in `ActiveSchemas`, but only per klasse, and not every reader agrees: `AbsenceService` and `ClassMembershipService` filter on `StartDate` only, so the week schema and the year schema may both count.
+
+- Build on the hold from this task: **Særlig uge** picks dates and klasser, then the admin builds the week's hold and lektioner once.
+- For those dates, the klasser's normal schema is replaced, not added to. One rule in one place (extend `ActiveSchemas` to a date), used by every reader.
+- Ugeplan, vikar, fravær and parent views show the special week.
+- Don't create temporary klasser for hold: they would mix up student lists and parent links.
+- Overlaps with [93](93-cancelled-and-changed-lessons.md) (cancelled and changed lektioner): decide during planning whether a special week is a set of changes or its own schema.
+
 ## Out of scope
 
 - Hold made of some students only (needs [20](20-student-module.md)).

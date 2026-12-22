@@ -67,12 +67,15 @@ Gaps found by comparing with Lectio. Not ranked yet: place each in **Up next** o
 | Task | Size | Owner | Note |
 |---|---|---|---|
 | [93 Aflyste og ændrede lektioner](93-cancelled-and-changed-lessons.md) | M | Agent | Parents and teachers see it every week. Makes 41's count exact. Suggested first. |
-| [94 Hold på tværs af klasser](94-hold-across-classes.md) | M–L | Niels + agent | Shared lektioner show as teacher conflicts today. Pick model (a) or (b) first. |
+| [94 Hold på tværs af klasser](94-hold-across-classes.md) | M–L | Niels + agent | Shared lektioner show as teacher conflicts today. Pick model (a) or (b) first. Also covers Særlig uge (emneuger). |
 | [95 Fagfordeling](95-fagfordeling.md) | L | Niels + agent | Saves the most time once a year. Ask pilot schools for their spreadsheet first. |
 | [96 Booking af lokaler og ressourcer](96-room-and-resource-booking.md) | M | Agent | Better after 93 (room overrides). |
 | [97 Spørgeskemaer](97-surveys.md) | M | Niels | **Flagged:** may not fit the product. Decide whether to build at all. |
 | [98 Prøveplanlægning](98-exam-planning.md) | M | Niels | **Flagged:** only schools with 8.–10. klasse. Depends on 93 and 96. |
 | [99 Personligt kalenderabonnement](99-personal-calendar-feed.md) | M | Agent | Anonymous token endpoint: security review needed. Better after 93. |
+| [104 Klasser med flere klassetrin](104-mixed-grade-classes.md) | S–M | Agent | Coverage checks each trin of a 2.–3. klasse. Small, and sells to small friskoler. Suggested first of these. |
+| [105 Lektionstider der varierer per dag](105-time-slots-per-weekday.md) | M–L | Agent | Short fredag, long onsdag. Most work is the schema builder grid. |
+| [106 Projektundervisning](106-project-lessons.md) | M | Niels + agent | Several teachers per lektion; one fag counting for several. Ask pilot schools about Part 2 first. |
 
 ## Held-back dependency upgrades
 
