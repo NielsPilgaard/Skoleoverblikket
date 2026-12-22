@@ -2,8 +2,9 @@
 title: 'Skolepenge og SFO-betaling til regnskabsprogrammet'
 purpose: 'Scope the first outgoing connection: a monthly file of what each family owes for skolepenge and SFO, in a format the school''s accounting system imports.'
 description: >-
-  Hanne sets the school's prices once (skolepenge per klassetrin, SFO,
-  søskenderabat, betalingsfri måneder) and marks who pays for each student.
+  Part of the Parent module. Hanne sets the school's prices once (skolepenge
+  per klassetrin, SFO, søskenderabat, betalingsfri måneder) and who pays for
+  each student, with every split separated parents need.
   Every month she downloads one file with a line per family and charge and
   imports it in e-conomic, Uniconta or Dinero. Skoleoverblikket never collects
   money. Phase 0 checks what each system can import; phase 1 builds the
@@ -16,7 +17,7 @@ status: 'Proposed'
 
 ## TL;DR
 
-Under [build-or-integrate](../docs/adr/build-or-integrate.md), the first outgoing connection. Hanne sets prices once (**Skolepenge** page: skolepenge per klassetrin, SFO per month, søskenderabat, betalingsfri måneder, friplads per student) and picks who pays for each student. On the 1st of each month she presses **Hent opkrævninger for januar** and gets one file: a line per payer and charge, with the debtor number from her accounting system. She imports it there, and the accounting system invoices and collects through Betalingsservice as it does today. We define our own file format now, since we have no customers to ask. Per-system layouts come after phase 0 has checked what each system can import.
+Under [build-or-integrate](../docs/adr/build-or-integrate.md), the first outgoing connection. Hanne sets prices once (**Skolepenge** page: skolepenge per klassetrin, SFO per month, søskenderabat, betalingsfri måneder, friplads per student) and picks who pays what for each student: one payer, a split in percent, one parent for skolepenge and the other for SFO, or any mix, and also payers who aren't parents, such as a kommune. SFO is charged by SFO enrollment, not the skolepenge betalingsfri months. Part of the Parent module. On the 1st of each month she presses **Hent opkrævninger for januar** and gets one file: a line per payer and charge, with the debtor number from her accounting system. She imports it there, and the accounting system invoices and collects through Betalingsservice as it does today. We define our own file format now, since we have no customers to ask. Per-system layouts come after phase 0 has checked what each system can import.
 
 ## Context
 
