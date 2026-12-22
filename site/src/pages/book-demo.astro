@@ -143,6 +143,7 @@ import Base from '../layouts/Base.astro'
         </p>
         <button
           type="submit"
+          disabled
           data-testid="demo-submit"
           class="w-full py-3 bg-brand-600 text-white font-medium rounded-lg hover:bg-brand-700 transition-colors disabled:opacity-60"
         >
@@ -183,9 +184,9 @@ import Base from '../layouts/Base.astro'
   const form = document.getElementById('demo-form') as HTMLFormElement | null
   const error = document.getElementById('demo-error')
   const done = document.getElementById('demo-done')
+  const button = form?.querySelector('button[type="submit"]') as HTMLButtonElement | null
   form?.addEventListener('submit', async (event) => {
     event.preventDefault()
-    const button = form.querySelector('button[type="submit"]') as HTMLButtonElement | null
     // innerHTML keeps the variant spans, so the right label comes back after sending.
     const label = button?.innerHTML ?? ''
     if (button) {
@@ -221,4 +222,7 @@ import Base from '../layouts/Base.astro'
       }
     }
   })
+  // The button starts disabled so a click before this script loads can't submit the form
+  // natively, which would reload the page with the details in the URL.
+  if (button) button.disabled = false
 </script>
