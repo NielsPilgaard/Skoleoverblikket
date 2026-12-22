@@ -29,6 +29,13 @@ export const features = [
     icon: '<rect x="3" y="3" width="18" height="18" rx="2" /> <path d="M3 9h18M9 21V9" />',
   },
   {
+    key: 'search',
+    title: 'Søg dig frem',
+    description:
+      'Skriv det, du leder efter: en elev, en klasse, en kollega eller fx “sygemelding”, så kommer du til den rigtige side. Du behøver ikke kende menuen.',
+    icon: '<circle cx="11" cy="11" r="8" /> <path d="m21 21-4.3-4.3" />',
+  },
+  {
     key: 'staffSchedules',
     title: 'Medarbejderoversigt',
     description: 'Se alle medarbejderes skemaer samlet — lærere, pædagoger og vikarer.',
@@ -71,7 +78,7 @@ export const features = [
     key: 'parentModule',
     title: 'Forældremodul',
     description:
-      'Forældre får adgang til klassens skema, kalender og ugeplan. Kontaktbog, beskeder og kontaktbibliotek inkluderet.',
+      'Forældre ser klassens skema, kalender og ugeplan. Kontaktbog med én samtale pr. barn, klassechat, beskeder og kontaktbibliotek er med.',
     icon: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /> <circle cx="9" cy="7" r="4" /> <path d="M23 21v-2a4 4 0 0 0-3-3.87" /> <path d="M16 3.13a4 4 0 0 1 0 7.75" /> <path d="M3 13h4M9 13h4" />',
   },
   {
@@ -83,10 +90,17 @@ export const features = [
   },
   {
     key: 'board',
-    title: 'Bestyrelse & Tilsyn',
+    title: 'Bestyrelse',
     description:
-      'Bestyrelsesmedlemmer får dedikeret adgang med statistikker og dokumentdeling. Inkluderer overblik over "stå mål med"-dækning pr. fag og klasse.',
+      'Bestyrelsesmedlemmer får deres eget login med statistikker, deres egne dokumenter og skolens stå mål med-overblik.',
     icon: '<rect x="2" y="7" width="20" height="14" rx="2" /> <path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2" /> <line x1="12" y1="12" x2="12" y2="16" /> <line x1="10" y1="14" x2="14" y2="14" />',
+  },
+  {
+    key: 'complianceCoverage',
+    title: 'Stå mål med',
+    description:
+      "Se for hver klasse og hvert fag, om skemaet giver de timer, UVM's vejledende timetal lægger op til. Gem et øjebliksbillede til tilsynet.",
+    icon: '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" /> <polyline points="22 4 12 14.01 9 11.01" />',
   },
   {
     key: 'links',
@@ -122,6 +136,13 @@ export const features = [
     description:
       'Indsæt data fra Excel — elever, forældre, medarbejdere og lokaler oprettes på få minutter. Ingen manuel indtastning.',
     icon: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /> <polyline points="17 8 12 3 7 8" /> <line x1="12" y1="3" x2="12" y2="15" />',
+  },
+  {
+    key: 'security',
+    title: 'Sikkert login',
+    description:
+      'Alle kan slå tofaktor til med en app på telefonen eller en adgangsnøgle og logge ud på alle enheder. Data gemmes i EU, og databehandleraftalen er klar, når skolen opretter sig.',
+    icon: '<rect x="3" y="11" width="18" height="11" rx="2" /> <path d="M7 11V7a5 5 0 0 1 10 0v4" />',
   },
 ] as const satisfies readonly Feature[]
 

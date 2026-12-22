@@ -116,7 +116,10 @@ jobs:
                web/src/content/features.ts (title, one or two sentence description for Hanne, an icon as SVG markup in
                the same style). If a new sidebar item was added, map its route in
                web/src/content/sidebarRouteFeatures.ts, using an existing
-               feature key, the new key, or null for plain setup pages. Do not rewrite existing features.
+               feature key, the new key, or null for plain setup pages.
+               If a change adds something users can see to an area an existing card covers, and the card doesn't
+               mention it, update that card's description (keep it one or two sentences; drop the weakest detail
+               rather than growing it). Leave cards alone for polish, layout or fixes.
                Never promise more than the feature does: Danish schools read words like "vikardækning" or
                "fraværsregistrering" with specific expectations, so say exactly what it does and doesn't do.
             5. Verify: `npm --prefix web run lint`, `npm --prefix web run build 2>&1 | tail -n 40` and

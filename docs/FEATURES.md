@@ -20,7 +20,7 @@ Built features beyond the core schema planner, with the controllers and services
 - Class permissions (`ClassPermissionsController`, `ClassPermissionService`) — per-class edit grants (superadmin vs. restricted mode)
 - File explorer (`FilesController`, `FileUploadService`) — upload files, link to courses, browse by course, OVHCloud object storage
 - Bestyrelse / board module (`BoardMembersController`, `BoardInvitationsController`, `BoardMemberInvitationService`, `BoardFilesController`) — board member invitations and a board-only file space, separate from staff/parent files
-- Stå mål med / compliance publishing (`ComplianceCoverageController`, `ComplianceCoverageService`) — lets friskoler publish teaching goals and plans per course/grade to satisfy Friskoleloven §1a public-disclosure requirements
+- Stå mål med / compliance coverage (`ComplianceCoverageController`, `ComplianceCoverageService`) — per klasse and fag, schema hours against UVM's vejledende timetal (green/yellow/red), with saved snapshots for tilsyn; admins and the board see it
 - Stats dashboard (`StatsController`) — school-wide overview numbers (classes, staff, schema completeness) for the admin dashboard
 - Reports (`ReportsController`) — Excel export of teacher/staff hours, hours per course, the full schema and UVM timetal comparisons
 - Navigation and search (`web/src/components/nav/`, `SearchController`, `SearchService`) — phones: bottom bar with four tabs per role and Mere. Search finds pages by label or another word for them (`pageKeywords.ts`), and for staff and admins klasser, medarbejdere (admins), lokaler and elever. Laptops search from **Hvad vil du?** at the top of the sidebar (`SidebarSearch`, staff and admins), phones in Mere
