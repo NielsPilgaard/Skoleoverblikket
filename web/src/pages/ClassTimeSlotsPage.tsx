@@ -25,6 +25,15 @@ function toMinutes(t: string): number {
   return h * 60 + m
 }
 
+/** The most frequent value; ties go to the earliest seen. */
+function mostCommon(values: number[]): number {
+  const counts = new Map<number, number>()
+  for (const v of values) counts.set(v, (counts.get(v) ?? 0) + 1)
+  let best = values[0]
+  for (const [v, c] of counts) if (c > (counts.get(best) ?? 0)) best = v
+  return best
+}
+
 /** "HH:mm" from an API time ("HH:mm:ss"), or the fallback when it is missing. */
 function hhmm(time: string | null | undefined, fallback: string): string {
   return time?.slice(0, 5) ?? fallback
@@ -135,13 +144,18 @@ export default function ClassTimeSlotsPage() {
     ...getApiV1ClassesByClassIdTimeSlotsOptions({ path: { classId } }),
     enabled: !!classId && !schemaId,
   })
-  const { data: rawSchemaTimeSlots, isLoading: isLoadingSchema } = useQuery({
+  const {
+    data: rawSchemaTimeSlots,
+    isSuccess: isSchemaLoaded,
+    isFetching: isFetchingSchema,
+    isError: isSchemaError,
+    refetch: refetchSchema,
+  } = useQuery({
     ...getApiV1ClassesByClassIdSchemasBySchemaIdTimeSlotsOptions({
       path: { classId, schemaId: schemaId ?? '' },
     }),
     enabled: !!classId && !!schemaId,
   })
-  const isLoading = schemaId ? isLoadingSchema : isLoadingClass
   const timeSlots = useMemo(
     () => (schemaId ? rawSchemaTimeSlots : rawClassTimeSlots) ?? [],
     [schemaId, rawSchemaTimeSlots, rawClassTimeSlots]
@@ -166,27 +180,38 @@ export default function ClassTimeSlotsPage() {
   const [dayStart, setDayStart] = useState('08:00')
   const [dayEnd, setDayEnd] = useState('15:00')
   const [breaks, setBreaks] = useState<BreakEntry[]>([])
-  const [initialized, setInitialized] = useState(false)
+  // The schema the form was seeded from; null until seeded. Switching schema re-seeds.
+  const [seededFor, setSeededFor] = useState<string | null>(null)
+  const [mixedDurations, setMixedDurations] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [saveSuccess, setSaveSuccess] = useState(false)
 
-  // Seed the edit form from the saved time slots once they have loaded. Seeding while the query
-  // is still loading would lock in the defaults, and saving would then overwrite the real structure.
-  useEffect(() => {
-    if (!schemaId || initialized || isLoadingSchema) return
+  const isSeeded = !!schemaId && seededFor === schemaId
+  const isLoading = schemaId ? !isSeeded && !isSchemaError : isLoadingClass
 
-    const lessons = timeSlots.filter((s) => !s.isBreak)
-    if (lessons.length > 0) {
-      const first = lessons[0]
-      const firstStart = hhmm(first.startTime, '08:00')
-      setDayStart(firstStart)
-      setDayEnd(hhmm(lessons[lessons.length - 1].endTime, '15:00'))
-      setLessonDuration(toMinutes(hhmm(first.endTime, '08:45')) - toMinutes(firstStart))
-    }
+  // Seed the edit form only from a successful, settled load. Seeding from defaults (still loading,
+  // failed load) or stale cache would make Gem overwrite the real structure.
+  useEffect(() => {
+    if (!schemaId || isSeeded || !isSchemaLoaded || isFetchingSchema) return
+
+    const byStart = (a: TimeSlotDto, b: TimeSlotDto) =>
+      toMinutes(hhmm(a.startTime, '00:00')) - toMinutes(hhmm(b.startTime, '00:00'))
+    const lessons = timeSlots.filter((s) => !s.isBreak).sort(byStart)
+    const lengths = lessons
+      .map((l) => toMinutes(hhmm(l.endTime, '00:00')) - toMinutes(hhmm(l.startTime, '00:00')))
+      .filter((m) => Number.isFinite(m) && m > 0)
+
+    setDayStart(lessons.length > 0 ? hhmm(lessons[0].startTime, '08:00') : '08:00')
+    setDayEnd(lessons.length > 0 ? hhmm(lessons[lessons.length - 1].endTime, '15:00') : '15:00')
+    setLessonDuration(lengths.length > 0 ? mostCommon(lengths) : 45)
+    setMixedDurations(new Set(lengths).size > 1)
+    setSaveError(null)
+    setSaveSuccess(false)
 
     setBreaks(
       timeSlots
         .filter((s) => s.isBreak)
+        .sort(byStart)
         .map((b) => {
           const startTime = hhmm(b.startTime, '10:00')
           return {
@@ -194,9 +219,10 @@ export default function ClassTimeSlotsPage() {
             durationMinutes: toMinutes(hhmm(b.endTime, '10:15')) - toMinutes(startTime),
           }
         })
+        .filter((b) => Number.isFinite(b.durationMinutes) && b.durationMinutes > 0)
     )
-    setInitialized(true)
-  }, [schemaId, timeSlots, initialized, isLoadingSchema])
+    setSeededFor(schemaId)
+  }, [schemaId, timeSlots, isSeeded, isSchemaLoaded, isFetchingSchema])
 
   const saveMutation = useMutation({
     ...putApiV1ClassesByClassIdSchemasBySchemaIdTimeSlotsMutation(),
@@ -281,6 +307,19 @@ export default function ClassTimeSlotsPage() {
               <div key={i} className="h-10 bg-gray-100 rounded-lg" />
             ))}
           </div>
+        ) : schemaId && !isSeeded ? (
+          <div className="max-w-sm space-y-3" data-testid="schema-timeslots-load-error">
+            <p className="text-sm text-red-600">
+              Kunne ikke hente lektionsstrukturen. Tjek din forbindelse og prøv igen.
+            </p>
+            <button
+              onClick={() => refetchSchema()}
+              disabled={isFetchingSchema}
+              className="px-4 py-2 text-sm bg-brand-600 text-white rounded-lg hover:bg-brand-700 disabled:opacity-50 transition-colors"
+            >
+              {isFetchingSchema ? 'Henter...' : 'Prøv igen'}
+            </button>
+          </div>
         ) : schemaId ? (
           /* ── Schema-scoped edit form ── */
           <div className="max-w-sm space-y-5">
@@ -308,6 +347,12 @@ export default function ClassTimeSlotsPage() {
               onChange={setLessonDuration}
               data-testid="schema-lesson-duration"
             />
+            {mixedDurations && (
+              <p className="text-sm text-amber-700" data-testid="schema-mixed-durations">
+                Lektionerne i dette skema har forskellig længde. Gemmer du, får alle lektioner{' '}
+                {lessonDuration} min.
+              </p>
+            )}
 
             <div>
               <div className="flex items-center justify-between mb-2">
