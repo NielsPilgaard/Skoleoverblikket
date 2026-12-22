@@ -99,7 +99,7 @@ export const features = [
     key: 'complianceCoverage',
     title: 'Stå mål med',
     description:
-      "Se for hver klasse og hvert fag, om skemaet giver de timer, UVM's vejledende timetal lægger op til. Gem et øjebliksbillede til tilsynet.",
+      "Se for hver klasse og hvert fag, om skemaet giver de timer, UVM's vejledende timetal lægger op til. Gem en version til tilsynet.",
     icon: '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" /> <polyline points="22 4 12 14.01 9 11.01" />',
   },
   {
