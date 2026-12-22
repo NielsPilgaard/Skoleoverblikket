@@ -96,7 +96,7 @@ The reply templates and the hand-over template live in the runbook, in Danish, r
 
 ## Built (2026-12-22, branch `feat/56-free-migration-help`)
 
-Built on top of PR #232 (`docs/lectio-gap-tasks`), which holds the [switching-from-existing-systems](../docs/adr/switching-from-existing-systems.md) ADR and the PRD edits. The PR targets that branch until it merges.
+Started on top of PR #232, which added the [switching-from-existing-systems](../docs/adr/switching-from-existing-systems.md) ADR and the PRD edits; rebased onto `main` once it merged.
 
 Choices made while building:
 
