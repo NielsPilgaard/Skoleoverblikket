@@ -40,16 +40,26 @@ For e-conomic, Uniconta, Dinero and Business Central, find out from their public
 
 **Skolepenge** page under **Administration**, admin only. Three parts, top to bottom:
 
-1. **Priser** (once a year). Skolepenge per month per klassetrin range, entered as rows ("0.–5. klasse: 1.450 kr", "6.–9. klasse: 1.650 kr"), one row by default. SFO per month (one price). Søskenderabat: % off for the 2nd child and for the 3rd and later children, counted per payer: the oldest child pays full price. Betalingsfri måneder: tick boxes for the 12 months, July ticked by default. Varenummer (product number) per charge type, empty by default, for schools whose accounting system needs one.
-2. **Betalere** (once per family, then when families change). A list of students by klasse with the chosen payer and the debtor number. Payer is one parent (default: the first parent) or **Del mellem forældrene** (50/50 between two parents). Debitornr. is per parent, typed or pasted once from the accounting system's debtor list. A **Friplads** field per student: % off skolepenge (0–100), SFO not affected. Students with no payer or no debitornr. are listed first in red, with a count.
+1. **Priser** (once a year). Skolepenge per month per klassetrin range, entered as rows ("0.–5. klasse: 1.450 kr", "6.–9. klasse: 1.650 kr"), one row by default. SFO per month (one price). Søskenderabat: % off for the 2nd child and for the 3rd and later children. Betalingsfri måneder for skolepenge: tick boxes for the 12 months, July ticked by default (SFO has its own rule, below). **SFO i ferier**: **Alle indmeldte betaler** (default) or **Kun børn meldt til i ferieindmeldingen betaler**. Varenummer (product number) per charge type, empty by default, for schools whose accounting system needs one.
+2. **Betalere** (once per family, then when families change). A list of students by klasse showing who pays what. Students with no payer or a payer without debitornr. are listed first in red, with a count. Per student, Hanne picks one of four choices, each a single form:
+   - **Én betaler** (default: the first parent).
+   - **Delt i procent**: two payers and a split, 50/50 filled in, any whole percent (60/40, 70/30).
+   - **Skolepenge og SFO hver for sig**: one payer for skolepenge, another for SFO.
+   - **Selv vælge**: per charge type (skolepenge, SFO), one or two payers with percentages. The three choices above are shortcuts for this, so a family that fits none of them (one parent pays SFO, skolepenge split 50/50) is still covered.
+
+   A payer is one of the student's parents, or an **Anden betaler** with no login: a bonus parent, a grandparent, or the kommune for a placed child (name, address, email). **Debitornr.** is per payer, typed or pasted once from the accounting system's debtor list. **Friplads** per student: % off skolepenge (0–100), SFO not affected. **Søskenderabat** per student: **Automatisk** (default), **Ingen**, or **Tæl som 2. barn** / **3. barn**, for families the automatic rule gets wrong.
 3. **Månedens opkrævning**. Month picker (default: next month), a summary ("212 familier, 487.300 kr"), a list of changes since the last downloaded month (new students, students gone, payer changed, SFO started or stopped, amount changed), and **Hent opkrævninger for <måned>**. Downloading a month that was already downloaded asks first: "Januar blev hentet 1. januar af Hanne. Hent igen?"
 
 ### Rules
 
-- A student is charged for a month if enrolled when the file is made. No proration; changes during the month show in next month's change list, where Hanne can handle them in the accounting system.
-- Siblings are the students who share the same payer (or the same pair when split). The oldest by klassetrin pays full price, the next gets the 2nd-child discount, the rest the 3rd-child discount. Discount applies to skolepenge only, after friplads.
-- Split payment: each of the two parents gets a line with half the amount, rounded so the two halves add up to the total (the first parent gets the extra øre).
-- Betalingsfri months produce no lines. The month picker still shows them, with "Betalingsfri måned".
+- A student is charged skolepenge for a month if enrolled when the file is made. No proration; changes during the month show in next month's change list, where Hanne can handle them in the accounting system.
+- Per student and charge, in this order: price, then friplads, then søskenderabat (skolepenge only), then the split. Each payer pays their share of the discounted price.
+- Siblings (automatic): students who share at least one parent in the system, so half-siblings in two households count too. The oldest by klassetrin pays full price, the next gets the 2nd-child discount, the rest the 3rd-child discount. The per-student override replaces this for that student.
+- Split: each payer gets their own line with their percentage, rounded to øre. The largest share takes the remainder, so the lines add up to the total. Shares per charge type must add up to 100 %, or the form doesn't save.
+- A payer change applies from the first month not yet downloaded.
+- Betalingsfri months produce no skolepenge lines. The month picker still shows them, with "Betalingsfri måned for skolepenge".
+- SFO is charged for each month the student is enrolled in SFO, whatever the skolepenge months. Today SFO enrollment is on/off (`Student.IsEnrolledInSfo`). Add **Indmeldt i SFO fra** and **Udmeldt fra** (first of a month), so a family that takes its child out of SFO for July pays no SFO for July. `IsEnrolledInSfo` stays, kept in step by the same service, so SFO features that read it don't change.
+- With **Kun børn meldt til i ferieindmeldingen betaler**: in a month that a ferieindmelding window covers, an enrolled SFO child is charged only if the parents registered at least one SFO day in that window. This follows the existing rule that SFO holidays come from ferieindmelding, not from the school's Ferie days.
 - Amounts are kroner with two decimals. No VAT (skolepenge are VAT-exempt). The accounting system's own VAT setup per product decides anything else.
 - The file is generated from current data at download time. We store each download (month, who, when, total, the lines) so the change list and the "already downloaded" check work, and so Hanne can download the same month again unchanged.
 
@@ -86,16 +96,17 @@ One ZIP named `skolepenge-2027-01.zip` with two files. Semicolon-separated, UTF-
 
 ### API
 
-- `TuitionService` (new, sealed): owns `TuitionPrices` (one per tenant), `StudentPayer`, `ParentDebtorNumber` and `TuitionExport` (each download). Methods: `GetSettingsAsync`, `UpdatePricesAsync`, `SetPayerAsync`, `SetDebtorNumberAsync`, `SetFreePlaceAsync`, `GetMonthAsync(month)` (summary, lines, changes, warnings), `ExportMonthAsync(month, keycloakSubject)` returns the ZIP bytes and stores the download.
-- Line calculation is a pure static function over (prices, students with klassetrin, payers, friplads, month), so the sibling, split and rounding rules are tested without a database.
+- Part of the **Parent module** ([PRICING.md](../docs/PRICING.md)): payers are parents, so without it there's nothing to export. Endpoints use `ModuleAccessFilter`, the page is hidden without the module. A live sync later would be its own module ([ADR](../docs/adr/build-or-integrate.md) decision 7).
+- `TuitionService` (new, sealed): owns `TuitionPrices` (one per tenant), `Payer` (a parent or another payer, with debtor number), `PayerShare` (student, charge type, payer, percent) and `TuitionExport` (each download). SFO enrollment dates belong to whichever service owns `IsEnrolledInSfo` today. Methods: `GetSettingsAsync`, `UpdatePricesAsync`, `SetPayerSharesAsync`, `CreateOtherPayerAsync`, `SetDebtorNumberAsync`, `SetFreePlaceAsync`, `SetSiblingOverrideAsync`, `GetMonthAsync(month)` (summary, lines, changes, warnings), `ExportMonthAsync(month, keycloakSubject)` returns the ZIP bytes and stores the download.
+- Line calculation is a pure static function over (prices, students with klassetrin, payers, friplads, month), so the sibling, split, rounding and SFO-month rules are tested without a database.
 - Controller `/api/v1/tuition/...`, `[Authorize(Roles = Roles.Admin)]` on every endpoint. Tenant data only through the query filter.
 - Migration for the new tables (via `/add-migration`). Debtor numbers are unique per tenant.
 - Removing a parent or student keeps past downloads intact (store names and amounts in the download, not foreign keys only).
 
 ### Tests
 
-- Integration, through the endpoints: prices and payers saved, a month's lines for a family with three children (one in SFO, one with 50 % friplads, split payment), betalingsfri month gives no lines, re-download asks and gives the same file, a student added after download shows in the change list, another tenant's admin gets 404.
-- The pure calculation: sibling order, discount after friplads, split rounding.
+- Integration, through the endpoints: prices and payers saved, a month's lines for a family with three children (one in SFO, one with 50 % friplads, skolepenge split 60/40, SFO paid by one parent), half-siblings in two households, a kommune as payer, shares that don't add up to 100 % are refused, betalingsfri month gives no skolepenge lines but SFO lines for enrolled children, a child taken out of SFO for July gets no SFO line, the ferieindmelding rule, re-download asks and gives the same file, a student added after download shows in the change list, another tenant's admin gets 404.
+- The pure calculation: sibling order and overrides, discount after friplads, split rounding, SFO months.
 - e2e: Hanne sets one price, picks a payer, downloads the month, the file has the right number of lines.
 
 ### Help article
@@ -117,8 +128,13 @@ For each system phase 0 marked **file** or **file + manual step**, in the order 
 - Reading payments back from the accounting system.
 - Prices that differ per student beyond friplads.
 
-## Open questions (Niels)
+## Decided (Niels, 2026-12-22)
 
-- [ ] Basis tier or a module add-on ([PRICING.md](../docs/PRICING.md))?
-- [ ] Does a school charge SFO in the betalingsfri months (SFO is often open in July)? If yes, betalingsfri months should be set per charge type, not once.
-- [ ] Is 50/50 enough, or do schools need other splits (for example one parent pays skolepenge, the other SFO)?
+- **Parent module**, not Basis: payers are parents. A plain file export stays inside the module. A live sync, with more code and more risk, gets its own module.
+- **All split options from day one**: separated parents need them before the first invoice, not after.
+- **SFO doesn't follow the skolepenge betalingsfri months**: it follows SFO enrollment and, if the school picks it, ferieindmelding.
+
+## Open questions
+
+- [ ] Is "shares a parent" the right automatic sibling rule, or do schools count per household? Ask the first school. The per-student override covers both until then.
+- [ ] With the ferieindmelding rule, is one registered day enough to charge the full month, or do schools charge per week? Ask the first school.

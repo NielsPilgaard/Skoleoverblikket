@@ -13,7 +13,9 @@ description: >-
   people and hours and never moves money or calculates pay. A connection
   starts as a file Hanne downloads and imports, and becomes a live sync only
   when the file is too hard for her or many schools use the same system.
-  Reverses the PRD's "accounting software integration" out-of-scope line.
+  File exports belong to the module that owns their data; live syncs get
+  their own module. Reverses the PRD's "accounting software integration"
+  out-of-scope line.
 ---
 
 # ADR: Build what we do better, connect to the rest, files first
@@ -48,6 +50,8 @@ For each admin job a school has, we either **build it** (we can do it better or 
    | Skolepenge and SFO-betaling | Connect: monthly charge file for the accounting system ([103](../../tasks/103-skolepenge-export.md)) |
    | Payroll | Connect, later: monthly hours per staff member (vikartimer, lejrskole, extra hours) as a file for the payroll system or administration office. No task until a school tells us which system it uses. |
    | Grades and exams | Neither. Student grading stays out of scope ([PRD.md](../PRD.md#out-of-scope)), and there is no system on the other side to send data to. |
+
+7. **Pricing follows risk.** A file export is part of the module that owns its data (the skolepenge export is in the Parent module, since payers are parents). A live sync means more code, credentials for another system and more that can break, so it goes in its own paid module (**Integrationer**), not in a module the school already pays for.
 
 ## Consequences
 
