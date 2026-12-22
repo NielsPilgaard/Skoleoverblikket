@@ -5,6 +5,6 @@ page: /eksporter
 roles: admin
 ---
 
-1. Gå til **Eksporter**.
+1. Gå til [**Eksporter**](/eksporter).
 2. Find rapporten, fx **Timer pr. medarbejder** eller **Komplet skema**, og tryk **Download**.
 3. Vil du have alle skolens data på én gang, så tryk **Hent alt**.

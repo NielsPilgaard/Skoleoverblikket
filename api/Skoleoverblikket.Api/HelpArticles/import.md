@@ -5,7 +5,7 @@ page: /import
 roles: admin
 ---
 
-1. Gå til **Importer data**, og vælg, hvad du vil hente: fx **Elever & forældre** eller **Personale**.
+1. Gå til [**Importer data**](/import), og vælg, hvad du vil hente: fx **Elever & forældre** eller **Personale**.
 2. Kopiér rækkerne fra Excel eller Google Sheets, og sæt dem ind i gitteret.
 3. Ret de felter, der er markeret.
 4. Tryk **Importér**.

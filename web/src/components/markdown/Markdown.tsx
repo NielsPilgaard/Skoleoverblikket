@@ -1,4 +1,5 @@
-import ReactMarkdown from 'react-markdown'
+import type { ReactNode } from 'react'
+import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkBreaks from 'remark-breaks'
 import { MD_ALLOWED_TAGS } from './allowed'
 
@@ -31,19 +32,33 @@ function preserveBlankLineRuns(markdown: string): string {
 // this; per-call wrappers only tweak margins.
 const LIST_STYLES = '[&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:my-0.5'
 
+const LINK_TAGS = [...MD_ALLOWED_TAGS, 'a']
+
 /**
  * Renders the weekplan / SFO free-text markdown with the shared restricted
  * tag allowlist. Same rendering on parent views, print views and cell previews.
+ * Links render only when the caller passes `renderLink` (help articles, which we write ourselves);
+ * in free text typed by staff they stay plain text.
  */
-export function Markdown({ children }: { children: string | null | undefined }) {
+export function Markdown({
+  children,
+  renderLink,
+}: {
+  children: string | null | undefined
+  renderLink?: (href: string, text: ReactNode) => ReactNode
+}) {
   if (!children) {
     return null
   }
+  const components: Components | undefined = renderLink
+    ? { a: ({ href, children: text }) => renderLink(href ?? '', text) }
+    : undefined
   return (
     <div className={LIST_STYLES}>
       <ReactMarkdown
         remarkPlugins={REMARK_PLUGINS}
-        allowedElements={MD_ALLOWED_TAGS}
+        allowedElements={renderLink ? LINK_TAGS : MD_ALLOWED_TAGS}
+        components={components}
         unwrapDisallowed
       >
         {preserveBlankLineRuns(children)}

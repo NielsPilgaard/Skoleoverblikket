@@ -5,7 +5,7 @@ page: /indstillinger
 roles: admin
 ---
 
-1. Gå til **Indstillinger**, og find **Skoledag**.
+1. Gå til [**Indstillinger**](/indstillinger), og find **Skoledag**.
 2. Vælg, hvornår skoledagen starter og slutter, og hvor lang en lektion er.
 3. Tryk **Tilføj pause** for hvert frikvarter, og vælg starttidspunkt og varighed.
 4. Tryk **Gem ændringer**.

@@ -81,6 +81,10 @@ test('admin: a question finds the help article, which leads to the page', async 
   )
   await box.press('Enter')
   await expect(page.getByTestId('help-article-body')).toContainText('Udfør årsrul')
+
+  // Page names in the steps link to the page.
+  await page.getByTestId('help-article-link').filter({ hasText: 'Kalender' }).click()
+  await expect(page).toHaveURL(/\/kalender$/)
 })
 
 test('parent: no search box in the sidebar', async ({ page }) => {

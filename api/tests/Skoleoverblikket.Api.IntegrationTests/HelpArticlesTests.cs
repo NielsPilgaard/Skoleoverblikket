@@ -10,7 +10,8 @@ namespace Skoleoverblikket.Api.IntegrationTests;
 /// <summary>
 /// Help articles (/api/v1/help-articles) that the "Hvad vil du?" box finds. Admins get the admin articles,
 /// other staff the staff articles, parents and board get 403. Every article points to a page that exists in
-/// the menu for the role it is served to, so a renamed or removed page breaks this test, not Hanne.
+/// the menu for the role it is served to, and so does every page linked in its steps, so a renamed or removed page
+/// breaks this test, not Hanne.
 /// </summary>
 [ClassDataSource<ApiFactory>(Shared = SharedType.PerTestSession)]
 public sealed partial class HelpArticlesTests(ApiFactory factory)
@@ -74,23 +75,24 @@ public sealed partial class HelpArticlesTests(ApiFactory factory)
 	}
 
 	[Test]
-	public async Task EveryArticlePage_IsInTheMenuForTheRoleItIsServedTo()
+	public async Task EveryArticlePageAndLink_IsInTheMenuForTheRoleItIsServedTo()
 	{
 		var (adminPages, staffPages) = MenuPages();
 
-		foreach (var article in await AdminArticlesAsync())
+		foreach (var (articles, menu) in new[] { (await AdminArticlesAsync(), adminPages), (await StaffArticlesAsync(), staffPages) })
 		{
-			if (article.Page is { } page)
+			foreach (var article in articles)
 			{
-				await Assert.That(adminPages).Contains(page).Because($"{article.Slug} points to {page}");
-			}
-		}
+				var targets = LinkRegex().Matches(article.Body).Select(m => m.Groups[1].Value).ToList();
+				if (article.Page is { } page)
+				{
+					targets.Add(page);
+				}
 
-		foreach (var article in await StaffArticlesAsync())
-		{
-			if (article.Page is { } page)
-			{
-				await Assert.That(staffPages).Contains(page).Because($"{article.Slug} points to {page}");
+				foreach (var target in targets)
+				{
+					await Assert.That(menu).Contains(target).Because($"{article.Slug} points to {target}");
+				}
 			}
 		}
 	}
@@ -176,6 +178,10 @@ public sealed partial class HelpArticlesTests(ApiFactory factory)
 
 	[GeneratedRegex(@"^\d+\. ", RegexOptions.Multiline)]
 	private static partial Regex StepRegex();
+
+	/// <summary>A Markdown link's target, as in [**Kalender**](/kalender).</summary>
+	[GeneratedRegex(@"\]\(([^)]*)\)")]
+	private static partial Regex LinkRegex();
 
 	[GeneratedRegex(@"\bto: '([^']+)'")]
 	private static partial Regex ToRegex();
