@@ -22,6 +22,7 @@ status: 'Living'
 | Pricing model — flat fee per school, not per student | [school-based-pricing](school-based-pricing.md) |
 | Billing flow — Stripe Checkout, self-serve, no manual invoicing | [stripe-checkout-billing](stripe-checkout-billing.md) |
 | Trial — 30 days, full access, no free tier | [free-trial](free-trial.md) |
+| Switching from existing systems — free migration, importers as features, any format from a sample, site leads with it | [switching-from-existing-systems](switching-from-existing-systems.md) |
 | File storage — OVHCloud Object Storage, quotas | [file-storage-approach](file-storage-approach.md) |
 | Schema conflict detection — real-time, clock-time overlap | [schema-conflict-detection](schema-conflict-detection.md) |
 | Printable schema views — per class/teacher/room | [printable-schema](printable-schema.md) |
