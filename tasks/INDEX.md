@@ -55,6 +55,21 @@ status: 'Active'
 | 28 | [80 Local load testing for a large school](80-local-load-testing.md) | M | Agent | None (Phase 1, the generator, is done) | Nobody knows how an ~800-student school performs, and the conflict check loads every slot in the school on each edit. Move up before a school over ~500 students signs up. |
 | 29 | [72 One dev Postgres per worktree](72-dev-postgres-per-worktree.md) | S | Agent | None | Aspire stacks in different worktrees run separate Postgres servers on the same data volume, which can corrupt dev data. Dev only, but every parallel agent session risks it. |
 
+## To rank in planning (Lectio comparison, 2026-12-22)
+
+Gaps found by comparing with Lectio. Not ranked yet: place each in **Up next** or **Later** during planning.
+
+| Task | Size | Owner | Note |
+|---|---|---|---|
+| [93 Aflyste og ændrede lektioner](93-cancelled-and-changed-lessons.md) | M | Agent | Parents and teachers see it every week. Makes 41's count exact. Suggested first. |
+| [94 Hold på tværs af klasser](94-hold-across-classes.md) | M–L | Niels + agent | Shared lektioner show as teacher conflicts today. Pick model (a) or (b) first. |
+| [95 Fagfordeling](95-fagfordeling.md) | L | Niels + agent | Saves the most time once a year. Ask pilot schools for their spreadsheet first. |
+| [96 Booking af lokaler og ressourcer](96-room-and-resource-booking.md) | M | Agent | Better after 93 (room overrides). |
+| [97 Spørgeskemaer](97-surveys.md) | M | Niels | **Flagged:** may not fit the product. Decide whether to build at all. |
+| [98 Prøveplanlægning](98-exam-planning.md) | M | Niels | **Flagged:** only schools with 8.–10. klasse. Depends on 93 and 96. |
+| [99 Personligt kalenderabonnement](99-personal-calendar-feed.md) | M | Agent | Anonymous token endpoint: security review needed. Better after 93. |
+| [100 Hele skolens skema fra skemaprogrammer](100-whole-school-schedule-import.md) | L | Niels + agent | Untis first (documented), Tabulex once a sample file arrives, others on request. Decide 94's model first. |
+
 ## Held-back dependency upgrades
 
 Dependabot PRs too risky to merge as-is. Do them when there's time to watch the result; none blocks a feature. Stripe.net majors are deliberately skipped (see [71](completed/71-nuget-updates.md)).
