@@ -119,10 +119,15 @@ export function articlePage(
 export function useHelpArticles() {
   const { actingAs, isParent, isBoard } = useAuth()
   const enabled = actingAs === 'staff' && !isParent && !isBoard
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     ...getApiV1HelpArticlesOptions(),
     enabled,
     staleTime: Number.POSITIVE_INFINITY,
   })
-  return { articles: data ?? [], loading: enabled && isLoading }
+  return {
+    articles: data ?? [],
+    loading: enabled && isLoading,
+    failed: enabled && isError,
+    refetch,
+  }
 }

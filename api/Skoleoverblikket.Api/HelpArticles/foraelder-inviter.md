@@ -9,4 +9,4 @@ roles: admin
 2. Skriv forælderens navn og e-mail.
 3. Vælg barnet under **Tilknyt elever**. Har forælderen flere børn på skolen, så vælg dem alle.
 4. Tryk **Send invitation**. Forælderen får en e-mail med et link og vælger selv sin adgangskode.
-5. Mange forældre på én gang: hent dem fra Excel under **Importer data** sammen med eleverne.
+5. Mange forældre på én gang: hent dem fra Excel under **Importer data** sammen med eleverne. Tryk derefter **Send invitationer**, så de får deres link.

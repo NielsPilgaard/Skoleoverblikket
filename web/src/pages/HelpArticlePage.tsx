@@ -9,7 +9,7 @@ import { usePageTitle } from '../hooks/usePageTitle'
 export default function HelpArticlePage() {
   const { slug = '' } = useParams()
   const navigate = useNavigate()
-  const { articles, loading } = useHelpArticles()
+  const { articles, loading, failed, refetch } = useHelpArticles()
   const { items, footer } = useNavItems()
   const pages = useMemo(() => [...items, ...footer], [items, footer])
   const article = articles.find((a) => a.slug === slug)
@@ -17,6 +17,20 @@ export default function HelpArticlePage() {
   usePageTitle(article?.title ?? 'Hjælp')
 
   if (loading) return <p className="px-4 py-8 text-sm text-gray-400">Indlæser…</p>
+  if (failed && !article) {
+    return (
+      <div className="px-4 py-8 space-y-2">
+        <p className="text-sm text-gray-700">Vejledningen kunne ikke hentes.</p>
+        <button
+          type="button"
+          onClick={() => refetch()}
+          className="min-h-11 text-sm text-brand-700 underline"
+        >
+          Prøv igen
+        </button>
+      </div>
+    )
+  }
   if (!article) {
     return (
       <div className="px-4 py-8 space-y-2">
