@@ -7,8 +7,8 @@ description: >-
   CSV, Excel, PDF and scanned files for random opaque identifiers, consistent
   across one school's files, and keeps the key on the developer's machine
   outside any repo. Commands: init, names, scan, apply, verify, restore,
-  forget. Reuses PiiRedactor and ScheduleFileReader. Needs an amendment to the
-  AI data boundary ADR before its output may go to Claude.
+  forget. Reuses PiiRedactor and ScheduleFileReader. The AI data boundary ADR
+  (decision 8) allows its verified output to go to Claude.
 status: 'Proposed'
 ---
 
@@ -23,11 +23,11 @@ Migration ([56](56-free-migration-help.md), [57](57-migration-cli.md)) and new i
 - `PiiRedactor` ([api/Skoleoverblikket.Api/Llm/PiiRedactor.cs](../api/Skoleoverblikket.Api/Llm/PiiRedactor.cs)) already does the hard text work for the EU language model: `Normalize` (ligatures, decomposed å, soft hyphens), `NameReplacer` (whole-word, longest first, capital-letter rule, names broken over lines), `MaskPatterns` (CPR, email, phone). It needs the school's name lists. Reuse it; don't write a second matcher.
 - `ScheduleFileReader` turns .csv/.xlsx/.pdf into the text the importer sees; `ScheduleOcr` reads scanned PDFs with Tesseract. Reuse both so the tool sees a file exactly as an importer will.
 - The school data export (`SchoolExportService`) is a ZIP with one CSV per table (`Staff.csv`, `Students.csv`, `Parents.csv` …): a ready-made name list once the school's people are in. Before that, the school's own staff list or a hand-typed list does the job.
-- Pseudonymised data is still personal data in GDPR terms for whoever holds the key (art. 4(5), recital 26). Our ADR is stricter than GDPR anyway, so its change (D1) is a product decision, not a legal loophole.
+- Pseudonymised data is still personal data in GDPR terms for whoever holds the key (art. 4(5), recital 26). Our ADR is stricter than GDPR anyway, so allowing pseudonymised files (D1) is a product decision, not a legal loophole.
 
 ## Decisions (before building)
 
-- **D1 — Amend [ai-data-boundary](../docs/adr/ai-data-boundary.md).** Today only "fix specs and code" may cross to the public zone. Proposal: files that passed `verify` may also be given to an agent in a local session. Files committed to the public repo as test fixtures must also have room names, school name and any free text replaced (the tool's `--strict` mode), because a real school's layout can identify the school. Niels decides.
+- **D1 — Decided 2026-12-22.** [ai-data-boundary](../docs/adr/ai-data-boundary.md) decision 8: files that passed `verify` may be given to an agent in a local session. Test fixtures in the public repo must pass `--strict` (room names, school name and free text replaced too), because a real school's layout can identify the school.
 - **D2 — Identifier shape. Recommended: opaque but shaped.** People become `Lærer-014`, `Pædagog-003`, `Elev-0041`, `Forælder-0102` (role from the name list, so an agent can still tell teacher from aide). Initials keep their length and case (`NPG` → `QXV`), drawn at random and never equal to a real initial on the list, because import readers match initials by shape. School → `Skole-A`; addresses, emails and phones → masked by `MaskPatterns`. Klasse names, fag and time slots stay (not personal, and the reader needs them).
 - **D3 — Random, not hashed.** Identifiers are random and stored in the key. A hash of a name can be reversed by trying every Danish name.
 
