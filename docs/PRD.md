@@ -30,7 +30,7 @@ Danish schools that want simple, low-cost timetable administration without requi
 **Segment B — Schools migrating from Skoleintra / Forældreintra / Elevintra**
 - Want something cheaper and easier
 - Low technical sophistication among admin users
-- Guided migration is a paid consulting add-on service (~3,000 kr depending on school size) — not a self-serve product feature
+- Migration help is free and importers are product features: [switching-from-existing-systems](adr/switching-from-existing-systems.md)
 
 **Segment C — Schools migrating from Docendo**
 - Want to save money
@@ -243,15 +243,9 @@ The most likely migration paths into Skoleoverblikket:
 
 There is **no national standard timetable exchange format** in Denmark. STIL's SkoleGrunddata (WS17 XML) covers identity and enrollment data only — not schedule structure. Migration from all competitors requires a guided CSV onboarding flow, not an automated sync.
 
-### Recommended migration UX (future feature)
+### How schools switch
 
-A structured onboarding wizard with CSV upload steps:
-1. Import staff list (navn, rolle, email)
-2. Import class list (klassenavn, klassetrin)
-3. Import course list (fag)
-4. Manual schema rebuild (no competitor exports structured timetable data we can reliably parse)
-
-**Migration consulting add-on**: guided migration from legacy tools (Skoleintra, Forældreintra, Docendo) is offered as a paid consulting service (~3,000 kr, depending on school size). This is a sales-driven, manual service — not a self-serve product feature. Do not build automated migration tooling as a free feature.
+Switching from an existing system is a product priority: free migration help, self-serve importers, any other format supported from a sample file, and the public site leads with it. Decision and rationale: [switching-from-existing-systems](adr/switching-from-existing-systems.md). Tasks: [56](../tasks/56-free-migration-help.md), [57](../tasks/57-migration-cli.md), [100](../tasks/100-whole-school-schedule-import.md), [101](../tasks/101-switching-pages.md).
 
 ## AULA integration
 
