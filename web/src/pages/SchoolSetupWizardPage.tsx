@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Helmet } from 'react-helmet-async'
 import { api, ApiError } from '../api/client'
 import type { StaffRole } from '../api/client'
+import MigrationHelpNotice from '../components/MigrationHelpNotice'
 import { TimeInput } from '../components/TimeInput'
 import { LessonDurationSlider } from '../components/LessonDurationSlider'
 import { usePageTitle } from '../hooks/usePageTitle'
@@ -138,6 +139,9 @@ function StepTimeSlots({ onNext, onSkip }: { onNext: () => void; onSkip: () => v
 
   return (
     <div className="space-y-5">
+      <div className="px-4 py-3 rounded-lg bg-brand-50 border border-brand-100">
+        <MigrationHelpNotice testId="setup-migration-help-link" />
+      </div>
       <p className="text-sm text-gray-600">
         Sæt standard lektionslængde og skoledagens rammer. Du kan altid justere det senere.
       </p>

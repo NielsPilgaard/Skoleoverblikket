@@ -3745,17 +3745,17 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/DemoRequestController_DemoRequestDto"
+                "$ref": "#/components/schemas/DemoRequest"
               }
             },
             "text/json": {
               "schema": {
-                "$ref": "#/components/schemas/DemoRequestController_DemoRequestDto"
+                "$ref": "#/components/schemas/DemoRequest"
               }
             },
             "application/*+json": {
               "schema": {
-                "$ref": "#/components/schemas/DemoRequestController_DemoRequestDto"
+                "$ref": "#/components/schemas/DemoRequest"
               }
             }
           }
@@ -13861,11 +13861,12 @@
         ],
         "type": "string"
       },
-      "DemoRequestController_DemoRequestDto": {
+      "DemoRequest": {
         "required": [
           "email",
           "navn",
-          "skole"
+          "skole",
+          "topic"
         ],
         "type": "object",
         "properties": {
@@ -13885,9 +13886,23 @@
           "besked": {
             "type": "string",
             "nullable": true
+          },
+          "topic": {
+            "$ref": "#/components/schemas/DemoRequestTopic"
+          },
+          "currentSystem": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
+      },
+      "DemoRequestTopic": {
+        "enum": [
+          "Demo",
+          "Migration"
+        ],
+        "type": "string"
       },
       "ExternalLinkAdminDto": {
         "required": [

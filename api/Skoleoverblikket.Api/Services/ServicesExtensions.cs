@@ -37,6 +37,7 @@ public static class ServicesExtensions
 		// One for the whole API: it reads one file at a time.
 		services.AddSingleton<ScheduleOcr>();
 		services.AddScoped<CourseService>();
+		services.AddScoped<DemoRequestService>();
 		services.AddScoped<VacationRegistrationService>();
 		services.AddScoped<SchoolDeletionService>();
 		services.AddScoped<SchoolExportService>();

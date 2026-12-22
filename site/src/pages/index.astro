@@ -230,7 +230,7 @@ const jsonLd = [
           />
           <AudienceItem
             title="Skoler der vil skifte system"
-            description="Skift fra et gammelt eller dyrt system. Hjælp til overgangen kan købes som tillægsservice."
+            description="Skift fra et gammelt eller dyrt system. Vi flytter jeres skema og stamdata gratis."
           />
           <AudienceItem
             title="Skoler med begrænset IT-erfaring"
@@ -241,6 +241,48 @@ const jsonLd = [
             description="Fast lav månedspris — ingen binding, ingen skjulte gebyrer."
           />
         </div>
+      </div>
+    </section>
+
+    {/* Free migration help */}
+    <section id="flyttehjaelp" data-testid="migration-section" class="py-20 px-6 bg-brand-50 border-t border-brand-100">
+      <div class="max-w-4xl mx-auto text-center">
+        <h2 class="font-display text-3xl font-semibold text-brand-900 mb-4">
+          Skifter I system? Vi flytter jeres data — gratis
+        </h2>
+        <p class="text-gray-600 mb-10 max-w-xl mx-auto">
+          Fra fx Skoleintra, Docendo, Skoleplan eller Excel. I sender os jeres nuværende skema, vi
+          sætter det op.
+        </p>
+        <ol class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-left">
+          {[
+            ['Opret skolen', 'Gratis i 30 dage, intet kreditkort.'],
+            ['Send os jeres skema', 'Excel, PDF eller et skærmbillede er nok.'],
+            [
+              'Tjek og gå i gang',
+              'Vi bygger klasser, fag, lokaler, medarbejdere og ugeskema. I tjekker, at det er rigtigt.',
+            ],
+          ].map(([title, text], i) => (
+            <li class="p-5 rounded-xl bg-white border border-brand-100">
+              <span class="flex items-center justify-center w-8 h-8 mb-3 rounded-full bg-brand-600 text-white text-sm font-semibold" aria-hidden="true">
+                {i + 1}
+              </span>
+              <h3 class="font-semibold text-gray-900 mb-1">{title}</h3>
+              <p class="text-sm text-gray-600 leading-relaxed">{text}</p>
+            </li>
+          ))}
+        </ol>
+        <p class="mt-6 text-sm text-gray-500 max-w-xl mx-auto">
+          Elev- og forældrelister sætter I selv ind på få minutter — vi hjælper gerne over et
+          videoopkald.
+        </p>
+        <a
+          href="/book-demo?emne=flytning"
+          data-testid="migration-cta"
+          class="inline-block mt-6 px-6 py-3 bg-brand-600 text-white text-base font-medium rounded-lg hover:bg-brand-700 transition-colors"
+        >
+          Få hjælp til at flytte
+        </a>
       </div>
     </section>
 

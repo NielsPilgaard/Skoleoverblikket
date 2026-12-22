@@ -1,6 +1,6 @@
 ---
 title: Hent elever, forældre og medarbejdere fra Excel
-keywords: import, importer, excel, regneark, google sheets, mange elever, klasseliste, kopier, indsæt, flytte data
+keywords: import, importer, excel, regneark, google sheets, mange elever, klasseliste, kopier, indsæt, flytte data, flyttehjælp, skifte system
 page: /import
 roles: admin
 ---
@@ -10,3 +10,5 @@ roles: admin
 3. Ret de felter, der er markeret.
 4. Tryk **Importér**.
 5. Bagefter kan du sende invitationer til dem, der ikke har en konto, med **Send invitationer**.
+
+Kommer I fra et andet system, sætter vi jeres skema op gratis. Tryk **Få hjælp** øverst på siden.

@@ -2,6 +2,7 @@ import { useState, useMemo, useCallback } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { usePageTitle } from '../hooks/usePageTitle'
 import PasteGrid, { type ColumnDef, type GridRow } from '../components/PasteGrid'
+import MigrationHelpNotice from '../components/MigrationHelpNotice'
 import ModuleInactiveNotice from '../components/ModuleInactiveNotice'
 import { useSubscription } from '../hooks/useSubscription'
 import { pluralize } from '../lib/pluralize'
@@ -1074,6 +1075,9 @@ export default function ImportPage() {
           <p className="mt-1 text-sm text-gray-500">
             Indsæt data fra Excel eller Google Sheets direkte i gitteret
           </p>
+          <div className="mt-2">
+            <MigrationHelpNotice testId="import-migration-help-link" />
+          </div>
         </div>
         {fraOpsaetning && (
           <Link
