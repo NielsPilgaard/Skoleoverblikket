@@ -30,8 +30,8 @@ Against:
 ## Proposed scope (if built)
 
 - `ExamSession` (name like "Terminsprøve december", date range) with `ExamSitting`: prøve (dansk skriftlig, matematik …), date, start and end, klasser, lokaler, tilsyn (staff list).
-- Saving a sitting marks the affected klasser's lektioner that day as aflyst (via [93](93-cancelled-and-changed-lessons.md)) and books the lokaler (via [96](96-room-and-resource-booking.md)). Teachers pulled in as tilsyn show up in the vikar page as absent from their lektioner.
-- Parents of the klasser and the staff see the plan in their schedule and calendar; one notification when published.
+- Publishing the session marks the affected klasser's lektioner as aflyst (via [93](93-cancelled-and-changed-lessons.md)) and books the lokaler (via [96](96-room-and-resource-booking.md)). Saving a draft changes nothing in schedules. These cancellations don't send `LessonCancelled`; the publication notice covers them. Teachers pulled in as tilsyn show up in the vikar page as absent from their lektioner.
+- Parents of the klasser and the staff see the plan in their schedule and calendar; one notification when published: one per person (in-app and email), listing the sittings and aflyste lektioner for their klasser or themselves, not one per lektion.
 - Print view per day for the notice board.
 - Owned by a new `ExamPlanService`.
 

@@ -40,7 +40,7 @@ Recommendation to test in planning: (a) first, with hold names as a label. It fi
 ## Proposed scope (for option a)
 
 - Migration: `SchemaSlot.SharedLessonId` (nullable Guid).
-- Schema builder: on a lektion, **Del med andre klasser** picks the klasser. Creates the matching slots in their active schemas, same weekday and time slot. Blocked, with a clear message, when a klasse has no matching time slot.
+- Schema builder: on a lektion, **Del med andre klasser** picks the klasser. Creates the matching slots in the other klassers' schemas for the same period: the schema whose `StartDate`–`EndDate` covers the source schema's dates, not whichever is active today (staff may be editing next term's schema). When a klasse has no such schema, or more than one, staff pick it in the dialog. Same weekday and time slot. Blocked, with a clear message, when a klasse has no matching time slot.
 - Conflict detection: slots with the same `SharedLessonId` don't conflict with each other.
 - Hours reports count a shared lektion once per teacher.
 - Ugeplan: Beskrivelse and Lektier entered once show for all klasser in the group. Decide whether that's shared or per klasse.

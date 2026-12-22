@@ -69,7 +69,7 @@ Nearly every school already has a system. They won't switch if switching means r
 
 ## Implementation Notes
 
-- **IMP-001**: Sample exports contain staff names and initials. Per [ai-data-boundary](ai-data-boundary.md) they stay in the EU zone. Before an agent (Claude, GitHub) sees one, run it through the local pseudonymisation tool ([102](../../tasks/102-local-pseudonymizer.md)), which swaps names, initials and the school's own details for opaque identifiers and keeps the key on our machine. Only pseudonymised files become test fixtures or agent input. Delete the originals when the reader ships.
+- **IMP-001**: Sample exports contain staff names and initials. Per [ai-data-boundary](ai-data-boundary.md) they stay in the EU zone. Before an AI model sees one, run it through the local pseudonymisation tool ([102](../../tasks/102-local-pseudonymizer.md)), which swaps names, initials and the school's own details for opaque identifiers and keeps the key on our machine. The pseudonymised file goes only to a Scaleway model, never to Claude or GitHub (decision 8). Test fixtures are made up by hand in the same layout. Delete the originals when the reader ships.
 - **IMP-002**: Every importer shows a preview with matches, unmatched items and conflicts, and writes nothing until the admin confirms.
 - **IMP-003**: Re-imports update in place (source keys on imported rows) and never silently delete content attached to future dates.
 - **IMP-004**: Public copy names systems only by their product names, never with their logos or a claim of partnership.
@@ -79,6 +79,7 @@ Nearly every school already has a system. They won't switch if switching means r
 - [ai-data-boundary](ai-data-boundary.md) — governs sample files and agent work on readers (IMP-001).
 - [free-trial](free-trial.md) — migration help is free during the trial.
 - [marketing-site-astro](marketing-site-astro.md) — where the switching message is published.
+- [build-or-integrate](build-or-integrate.md) — the same idea for data going out to accounting and payroll.
 
 ## References
 
