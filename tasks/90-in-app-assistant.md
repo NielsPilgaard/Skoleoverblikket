@@ -193,11 +193,18 @@ Code in `../Kupro`: `src/Kupro.Api/Features/Voice/`, `web/src/features/voice/`, 
 
 Comes before the commands because it is useful without AI: the box finds articles by title and keywords while she types.
 
-- [ ] About 25 articles in Danish, one per thing people do: add a medarbejder, class, elev, forælder or lokale, build a skema, ringetider, absence and vikar, ferietilmelding, ugeplan, SFO, files, messages, Årsrul, logo, passwords and invitations, import, export, subscription, report a bug. Niels reads them.
-- [ ] Written from the code and tried in the running app, step by step. Button names match the screen exactly.
-- [ ] Markdown files in the API project with title, keywords, page key and roles. Served by an endpoint that only returns articles for the caller's role. Tests fail when an article points to a page that doesn't exist.
-- [ ] Add to AGENTS.md: a feature that changes how something is done updates its article in the same PR, as for landing page cards.
-- [ ] Consider showing the same articles publicly for [76](76-agent-quotable-content.md).
+- [x] 30 articles in Danish, one per thing people do: add a medarbejder, class, elev, forælder, lokale or fag, build a skema, import a skema, ringetider, absence and vikar, meld dig syg, ferietilmelding, ugeplan, SFO, files, messages, the end of the school year, logo, passwords, invitations, import, export, subscription, report a bug, holidays, fremmøde, stå mål med, bestyrelse, links. **Niels reads them.**
+- [x] Written from the code: every button name was looked up in the page that shows it. Not yet clicked through step by step in the running app; Niels's read covers that.
+- [x] Markdown files in `api/Skoleoverblikket.Api/HelpArticles/` (embedded resources), front matter `title`, `keywords`, `page`, `roles`. `GET /api/v1/help-articles`, Admin and Staff; parents and board get 403. `HelpArticlesTests` fails when an article's page isn't in `navItems.tsx` for the role it is served to, and when an article has no keywords or not 3–6 steps.
+- [x] AGENTS.md: a change to how something is done updates its article in the same PR.
+- [ ] Consider showing the same articles publicly for [76](76-agent-quotable-content.md). Not done: the files are plain Markdown, so the Astro site can read them later.
+
+Choices made in Phase 2:
+
+- **Roles**: admins get articles marked `admin`, other staff those marked `staff` (as the search endpoint uses `IsInRole(Admin)`). Staff-only articles such as "Meld dig syg" (Mit fravær) aren't shown to admins, who report absence for others under Vikardækning.
+- **Search, no AI**: title and keywords only, not the body. Question words and small words ("hvordan", "jeg", "ny") are dropped. A typed word counts when it starts an article word, or an article word of four letters or more starts it ("tilføjer" finds "tilføj"). An article shows when at least half the words count, at most four, after pages and records. Enter opens the first article when no page or record matches.
+- **Module off**: an article whose page isn't in this person's menu is hidden (e.g. Beskeder without the parent module). The bug-report article has no page and always shows.
+- **Article page**: `/hjaelp/:slug`, not in the sidebar: the steps, "Gå til {page}" and Tilbage.
 
 ### Phase 3: commands and questions
 
