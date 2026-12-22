@@ -10,3 +10,5 @@ roles: admin
 3. Samme vikar til det hele: vælg vikaren under **Vikar til alle lektioner**, og tryk **Sæt på alle**.
 4. Ellers vælg en vikar ved hver lektion. Listen viser kun dem, der er ledige.
 5. Vikaren kan se timerne i sit skema.
+
+Vikaren skal være oprettet under **Medarbejdere**. Vi finder ikke vikarer uden for skolen.

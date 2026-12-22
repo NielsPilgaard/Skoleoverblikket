@@ -197,7 +197,7 @@ Comes before the commands because it is useful without AI: the box finds article
 - [x] Written from the code: every button name was looked up in the page that shows it. Not yet clicked through step by step in the running app; Niels's read covers that.
 - [x] Markdown files in `api/Skoleoverblikket.Api/HelpArticles/` (embedded resources), front matter `title`, `keywords`, `page`, `roles`. `GET /api/v1/help-articles`, Admin and Staff; parents and board get 403. `HelpArticlesTests` fails when an article's page isn't in `navItems.tsx` for the role it is served to, and when an article has no keywords or not 3–6 steps.
 - [x] AGENTS.md: a change to how something is done updates its article in the same PR.
-- [ ] Consider showing the same articles publicly for [76](76-agent-quotable-content.md). Not done: the files are plain Markdown, so the Astro site can read them later.
+- [ ] Show the same articles publicly on the site: moved to [76](76-agent-quotable-content.md) Phase 5 (more pages for SEO). The files are plain Markdown, so the Astro site can read them.
 
 Choices made in Phase 2:
 
