@@ -4392,6 +4392,49 @@
         ]
       }
     },
+    "/api/v1/help-articles": {
+      "get": {
+        "tags": [
+          "HelpArticles"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HelpArticleDto"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HelpArticleDto"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HelpArticleDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": [ ]
+          }
+        ]
+      }
+    },
     "/api/v1/imports/students-and-parents": {
       "post": {
         "tags": [
@@ -14169,6 +14212,36 @@
         },
         "additionalProperties": false
       },
+      "HelpArticleDto": {
+        "required": [
+          "body",
+          "slug",
+          "title"
+        ],
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "keywords": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "page": {
+            "type": "string",
+            "nullable": true
+          },
+          "body": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "ImportedSlotSuggestion": {
         "required": [
           "courseName",
@@ -18879,6 +18952,9 @@
     },
     {
       "name": "Files"
+    },
+    {
+      "name": "HelpArticles"
     },
     {
       "name": "Imports"

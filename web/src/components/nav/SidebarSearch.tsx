@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../auth/useAuth'
 import type { SearchHitKind } from '../../api/generated/types.gen'
+import { helpArticlePath } from './helpArticles'
 import { type NavItem, navIcons } from './navItems'
 import { useNavSearch } from './navSearch'
 import { searchHitPath, searchKindLabel } from './recordSearch'
@@ -13,6 +14,8 @@ interface Option {
   sublabel?: string
   icon?: ReactNode
   testId: string
+  /** First option of the records or articles: a line above it. */
+  startsSection?: boolean
 }
 
 const recordIcons: Record<SearchHitKind, ReactNode> = {
@@ -24,7 +27,8 @@ const recordIcons: Record<SearchHitKind, ReactNode> = {
 
 /**
  * "Hvad vil du?" at the top of the laptop sidebar (task 90, phase 1): finds pages, also by other
- * words for them, and klasser, medarbejdere, lokaler and elever. The field and its results stay
+ * words for them, klasser, medarbejdere, lokaler and elever, and (phase 2) help articles that answer
+ * a question like "hvordan tilføjer jeg en ny lærer?". The field and its results stay
  * inside the sidebar, and long names wrap. Staff and admins only; phones search in Mere.
  */
 export default function SidebarSearch({ pages }: { pages: readonly NavItem[] }) {
@@ -46,13 +50,23 @@ export default function SidebarSearch({ pages }: { pages: readonly NavItem[] }) 
       icon: page.icon,
       testId: `sidebar-search-page${page.to.replace(/\//g, '-')}`,
     })),
-    ...search.records.map((hit) => ({
+    ...search.records.map((hit, i) => ({
       key: `${hit.kind}-${hit.id}`,
+      startsSection: i === 0,
       path: searchHitPath(hit),
       label: hit.label,
       sublabel: [searchKindLabel[hit.kind], hit.sublabel].filter(Boolean).join(' · '),
       icon: recordIcons[hit.kind],
       testId: `sidebar-search-record-${hit.kind.toLowerCase()}`,
+    })),
+    ...search.articles.map((article, i) => ({
+      key: `article-${article.slug}`,
+      startsSection: i === 0,
+      path: helpArticlePath(article.slug),
+      label: article.title,
+      sublabel: 'Sådan gør du',
+      icon: navIcons.help,
+      testId: `sidebar-search-article-${article.slug}`,
     })),
   ]
   const activeIndex = Math.min(active, options.length - 1)
@@ -93,8 +107,6 @@ export default function SidebarSearch({ pages }: { pages: readonly NavItem[] }) 
       else inputRef.current?.blur()
     }
   }
-
-  const firstRecord = search.pages.length
 
   return (
     <div className="relative z-50 px-3 pt-3 pb-3 border-b border-brand-700">
@@ -159,7 +171,7 @@ export default function SidebarSearch({ pages }: { pages: readonly NavItem[] }) 
                 onMouseMove={() => i !== activeIndex && setActive(i)}
                 onClick={() => go(option.path)}
                 className={`flex items-center gap-2.5 min-h-11 px-2 py-1.5 rounded-lg cursor-pointer ${
-                  i === firstRecord && i > 0 ? 'mt-2 border-t border-gray-100 pt-2.5' : ''
+                  option.startsSection && i > 0 ? 'mt-2 border-t border-gray-100 pt-2.5' : ''
                 } ${i === activeIndex ? 'bg-brand-50 text-brand-900' : 'text-gray-800'}`}
               >
                 {option.icon && <span className="shrink-0 text-gray-500">{option.icon}</span>}

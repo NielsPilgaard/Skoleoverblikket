@@ -58,6 +58,31 @@ test('admin: finds a klasse and opens it', async ({ page }) => {
   }
 })
 
+test('admin: a question finds the help article, which leads to the page', async ({ page }) => {
+  await page.goto('/dashboard')
+  const box = page.getByTestId('sidebar-search')
+  await expect(box).toBeVisible({ timeout: 15_000 })
+
+  // A whole question matches no page; the article answers it.
+  await box.fill('hvordan tilføjer jeg en ny lærer?')
+  await page.getByTestId('sidebar-search-article-medarbejder-opret').click()
+  await expect(page).toHaveURL(/\/hjaelp\/medarbejder-opret$/)
+  await expect(page.getByTestId('help-article-title')).toHaveText('Tilføj en ny medarbejder')
+  await expect(page.getByTestId('help-article-body')).toContainText('Opret medarbejder')
+
+  await page.getByTestId('help-article-go').click()
+  await expect(page).toHaveURL(/\/medarbejdere$/)
+
+  // The end of the school year is a checklist, found without the word "årsrul".
+  await box.fill('hvad gør vi, når skoleåret slutter?')
+  await expect(page.getByRole('option').first()).toHaveAttribute(
+    'data-testid',
+    'sidebar-search-article-skoleaar-slut',
+  )
+  await box.press('Enter')
+  await expect(page.getByTestId('help-article-body')).toContainText('Udfør årsrul')
+})
+
 test('parent: no search box in the sidebar', async ({ page }) => {
   await page.goto('/dashboard')
   await expect(page.getByTestId('sidebar-search')).toBeVisible({ timeout: 15_000 })

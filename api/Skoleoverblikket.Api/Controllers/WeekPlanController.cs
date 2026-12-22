@@ -163,6 +163,7 @@ public sealed class WeekPlanController(AppDbContext db, ITenantContext tenant, I
 				.ThenInclude(s => s.SubstituteTeacher)
 			.Include(w => w.Slots)
 				.ThenInclude(s => s.SubstituteAide)
+			.AsSplitQuery()
 			.FirstOrDefaultAsync(w => w.ClassId == classId && w.IsoYear == isoYear.Value && w.IsoWeek == isoWeek.Value, cancellationToken);
 
 		var breakSlots = schemaSlots

@@ -13,6 +13,7 @@ import {
   useMobileTabs,
   useNavItems,
 } from './navItems'
+import { helpArticlePath } from './helpArticles'
 import { useNavSearch } from './navSearch'
 import { readRecentPages, recentPagesKey, rememberRecentPage } from './recentPages'
 import { searchHitPath, searchKindLabel } from './recordSearch'
@@ -161,11 +162,36 @@ function MoreSheet({ id, items, footer, tabs, recent, onClose }: MoreSheetProps)
                   ))}
                 </section>
               )}
-              {search.pages.length === 0 && search.records.length === 0 && !search.pending && (
-                <p data-testid="more-search-empty" className="px-3 py-6 text-sm text-gray-500">
-                  {search.emptyText}
-                </p>
+              {search.articles.length > 0 && (
+                <section aria-label="Sådan gør du" data-testid="more-articles">
+                  {(search.pages.length > 0 || search.records.length > 0) && (
+                    <div className="mx-3 my-2 border-t border-gray-100" />
+                  )}
+                  {search.articles.map((article) => (
+                    <NavLink
+                      key={article.slug}
+                      to={helpArticlePath(article.slug)}
+                      onClick={closeAfterLink}
+                      data-testid={`more-article-${article.slug}`}
+                      className="flex items-center gap-3 min-h-11 px-3 py-1 rounded-lg text-gray-800 hover:bg-gray-50 active:bg-gray-100"
+                    >
+                      <span className="shrink-0 text-gray-500">{navIcons.help}</span>
+                      <span className="min-w-0 flex flex-col">
+                        <span className="text-[15px]">{article.title}</span>
+                        <span className="text-xs text-gray-500">Sådan gør du</span>
+                      </span>
+                    </NavLink>
+                  ))}
+                </section>
               )}
+              {search.pages.length === 0 &&
+                search.records.length === 0 &&
+                search.articles.length === 0 &&
+                !search.pending && (
+                  <p data-testid="more-search-empty" className="px-3 py-6 text-sm text-gray-500">
+                    {search.emptyText}
+                  </p>
+                )}
             </>
           ) : (
             <>

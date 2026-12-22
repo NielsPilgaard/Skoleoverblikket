@@ -127,6 +127,21 @@ test('admin: search finds staff and an elev, and opens the elev contact card', a
   }
 })
 
+test('admin: a question in Mere finds the help article', async ({ page }) => {
+  await page.goto('/dashboard')
+  await expect(page.getByTestId('bottom-bar')).toBeVisible({ timeout: 15_000 })
+  await page.getByTestId('view-mode-toolbar-collapse').click()
+
+  await page.getByTestId('bottom-bar-more').click()
+  const sheet = page.getByTestId('more-sheet')
+  await sheet.getByTestId('more-search').fill('kan jeg lægge et logo ind?')
+  await sheet.getByTestId('more-article-logo').click()
+  await expect(sheet).toBeHidden()
+  await expect(page.getByTestId('help-article-title')).toHaveText('Sæt skolens logo ind')
+  await page.getByTestId('help-article-go').click()
+  await expect(page).toHaveURL(/\/indstillinger$/)
+})
+
 test('staff: their own four tabs', async ({ page }) => {
   await page.goto('/dashboard')
   await viewAs(page, 'staff')

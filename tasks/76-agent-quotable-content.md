@@ -41,6 +41,15 @@ status: 'Ready'
 - [ ] Niels lists the competitors to cover (see [docs/PRD.md](../docs/PRD.md) competition section) and confirms each fact. No claim about a competitor goes live unconfirmed.
 - [ ] One page per competitor (`/alternativ-til-<navn>`), in a factual tone: what they do well, where Skoleoverblikket differs (price, simplicity, one system), and how to switch. Include a "sidst opdateret" date in the copy and in `lastModified`.
 
+## Phase 5: Help articles as public pages (S)
+
+More pages with plain, step-by-step answers help SEO and give assistants something to quote ("hvordan melder man en lærer syg i Skoleoverblikket?"). The 30 in-app help articles from [90](90-in-app-assistant.md) Phase 2 are plain Markdown in `api/Skoleoverblikket.Api/HelpArticles/`, so the Astro site can read them at build time.
+
+- [ ] `/hjaelp/<slug>` for each article, plus a `/hjaelp` list grouped by role. The in-app copy stays the source; the site only reads it.
+- [ ] Bold button names stay, but the page links to `/signup` instead of the in-app page button.
+- [ ] `HowTo` JSON-LD from the numbered steps.
+- [ ] Check before publishing: no article names a tenant, a person or anything not true for every school.
+
 ## Done
 
 - [ ] All new pages are in the route table, prerendered, in `llms.txt` and the sitemap, and pass the agent-ready.dev page checks.

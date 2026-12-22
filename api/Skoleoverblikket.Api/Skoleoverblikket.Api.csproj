@@ -50,4 +50,9 @@
     <PackageReference Include="ZiggyCreatures.FusionCache" Version="2.10.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Help articles (task 90): read at runtime with GetManifestResourceStream. -->
+    <EmbeddedResource Include="HelpArticles\*.md" LogicalName="HelpArticles/%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>
