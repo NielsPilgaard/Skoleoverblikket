@@ -20,6 +20,16 @@ interface BreakEntry {
   durationMinutes: number
 }
 
+function toMinutes(t: string): number {
+  const [h, m] = t.split(':').map(Number)
+  return h * 60 + m
+}
+
+/** "HH:mm" from an API time ("HH:mm:ss"), or the fallback when it is missing. */
+function hhmm(time: string | null | undefined, fallback: string): string {
+  return time?.slice(0, 5) ?? fallback
+}
+
 // Generate time slot rows from template params (same logic as backend)
 function generateSlots(
   dayStart: string,
@@ -28,10 +38,6 @@ function generateSlots(
   breaks: BreakEntry[]
 ): Omit<TimeSlotDto, 'id' | 'classId'>[] {
   const slots: Omit<TimeSlotDto, 'id' | 'classId'>[] = []
-  const toMinutes = (t: string) => {
-    const [h, m] = t.split(':').map(Number)
-    return h * 60 + m
-  }
   const toTime = (m: number) =>
     `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}:00`
 
@@ -76,17 +82,13 @@ function validateForm(
 ): string | null {
   if (dayStart >= dayEnd) return 'Skoledagen skal slutte efter den starter.'
   if (lessonDuration <= 0) return 'Lektionslængde skal være større end 0.'
-  const toMin = (t: string) => {
-    const [h, m] = t.split(':').map(Number)
-    return h * 60 + m
-  }
   const fmt = (m: number) =>
     `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
-  const dayStartMinutes = toMin(dayStart)
-  const sortedBreaks = [...breaks].sort((a, b) => toMin(a.startTime) - toMin(b.startTime))
+  const dayStartMinutes = toMinutes(dayStart)
+  const sortedBreaks = [...breaks].sort((a, b) => toMinutes(a.startTime) - toMinutes(b.startTime))
 
   for (const b of sortedBreaks) {
-    const breakStart = toMin(b.startTime)
+    const breakStart = toMinutes(b.startTime)
     if (breakStart < dayStartMinutes) return `Pausen kl. ${b.startTime} starter før skoledagen.`
 
     // Walk the timeline from dayStart, advancing by lessonDuration and break durations,
@@ -95,7 +97,7 @@ function validateForm(
     let moduleNumber = 1
     while (cursor < breakStart) {
       // Check if a previous break starts exactly here
-      const prevBreak = sortedBreaks.find((pb) => toMin(pb.startTime) === cursor && pb !== b)
+      const prevBreak = sortedBreaks.find((pb) => toMinutes(pb.startTime) === cursor && pb !== b)
       if (prevBreak) {
         cursor += prevBreak.durationMinutes
         continue
@@ -168,39 +170,33 @@ export default function ClassTimeSlotsPage() {
   const [saveError, setSaveError] = useState<string | null>(null)
   const [saveSuccess, setSaveSuccess] = useState(false)
 
-  // Seed the edit form from current time slots on first load
+  // Seed the edit form from the saved time slots once they have loaded. Seeding while the query
+  // is still loading would lock in the defaults, and saving would then overwrite the real structure.
   useEffect(() => {
-    if (!schemaId || initialized) return
-    if (timeSlots.length === 0) {
-      setInitialized(true)
-      return
-    }
+    if (!schemaId || initialized || isLoadingSchema) return
 
     const lessons = timeSlots.filter((s) => !s.isBreak)
-    const bks = timeSlots.filter((s) => s.isBreak)
-
     if (lessons.length > 0) {
-      setDayStart(lessons[0].startTime?.slice(0, 5) ?? '08:00')
-      const last = lessons[lessons.length - 1]
-      setDayEnd(last.endTime?.slice(0, 5) ?? '15:00')
-      // Derive lesson duration from first slot
-      const [sh, sm] = (lessons[0].startTime?.slice(0, 5) ?? '08:00').split(':').map(Number)
-      const [eh, em] = (lessons[0].endTime?.slice(0, 5) ?? '08:45').split(':').map(Number)
-      setLessonDuration(eh * 60 + em - (sh * 60 + sm))
+      const first = lessons[0]
+      const firstStart = hhmm(first.startTime, '08:00')
+      setDayStart(firstStart)
+      setDayEnd(hhmm(lessons[lessons.length - 1].endTime, '15:00'))
+      setLessonDuration(toMinutes(hhmm(first.endTime, '08:45')) - toMinutes(firstStart))
     }
 
     setBreaks(
-      bks.map((b) => ({
-        startTime: b.startTime?.slice(0, 5) ?? '10:00',
-        durationMinutes: (() => {
-          const [sh2, sm2] = (b.startTime?.slice(0, 5) ?? '10:00').split(':').map(Number)
-          const [eh2, em2] = (b.endTime?.slice(0, 5) ?? '10:15').split(':').map(Number)
-          return eh2 * 60 + em2 - (sh2 * 60 + sm2)
-        })(),
-      }))
+      timeSlots
+        .filter((s) => s.isBreak)
+        .map((b) => {
+          const startTime = hhmm(b.startTime, '10:00')
+          return {
+            startTime,
+            durationMinutes: toMinutes(hhmm(b.endTime, '10:15')) - toMinutes(startTime),
+          }
+        })
     )
     setInitialized(true)
-  }, [schemaId, timeSlots, initialized])
+  }, [schemaId, timeSlots, initialized, isLoadingSchema])
 
   const saveMutation = useMutation({
     ...putApiV1ClassesByClassIdSchemasBySchemaIdTimeSlotsMutation(),
