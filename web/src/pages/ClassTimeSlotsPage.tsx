@@ -20,6 +20,25 @@ interface BreakEntry {
   durationMinutes: number
 }
 
+function toMinutes(t: string): number {
+  const [h, m] = t.split(':').map(Number)
+  return h * 60 + m
+}
+
+/** The most frequent value; ties go to the earliest seen. */
+function mostCommon(values: number[]): number {
+  const counts = new Map<number, number>()
+  for (const v of values) counts.set(v, (counts.get(v) ?? 0) + 1)
+  let best = values[0]
+  for (const [v, c] of counts) if (c > (counts.get(best) ?? 0)) best = v
+  return best
+}
+
+/** "HH:mm" from an API time ("HH:mm:ss"), or the fallback when it is missing. */
+function hhmm(time: string | null | undefined, fallback: string): string {
+  return time?.slice(0, 5) ?? fallback
+}
+
 // Generate time slot rows from template params (same logic as backend)
 function generateSlots(
   dayStart: string,
@@ -28,10 +47,6 @@ function generateSlots(
   breaks: BreakEntry[]
 ): Omit<TimeSlotDto, 'id' | 'classId'>[] {
   const slots: Omit<TimeSlotDto, 'id' | 'classId'>[] = []
-  const toMinutes = (t: string) => {
-    const [h, m] = t.split(':').map(Number)
-    return h * 60 + m
-  }
   const toTime = (m: number) =>
     `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}:00`
 
@@ -76,17 +91,13 @@ function validateForm(
 ): string | null {
   if (dayStart >= dayEnd) return 'Skoledagen skal slutte efter den starter.'
   if (lessonDuration <= 0) return 'Lektionslængde skal være større end 0.'
-  const toMin = (t: string) => {
-    const [h, m] = t.split(':').map(Number)
-    return h * 60 + m
-  }
   const fmt = (m: number) =>
     `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
-  const dayStartMinutes = toMin(dayStart)
-  const sortedBreaks = [...breaks].sort((a, b) => toMin(a.startTime) - toMin(b.startTime))
+  const dayStartMinutes = toMinutes(dayStart)
+  const sortedBreaks = [...breaks].sort((a, b) => toMinutes(a.startTime) - toMinutes(b.startTime))
 
   for (const b of sortedBreaks) {
-    const breakStart = toMin(b.startTime)
+    const breakStart = toMinutes(b.startTime)
     if (breakStart < dayStartMinutes) return `Pausen kl. ${b.startTime} starter før skoledagen.`
 
     // Walk the timeline from dayStart, advancing by lessonDuration and break durations,
@@ -95,7 +106,7 @@ function validateForm(
     let moduleNumber = 1
     while (cursor < breakStart) {
       // Check if a previous break starts exactly here
-      const prevBreak = sortedBreaks.find((pb) => toMin(pb.startTime) === cursor && pb !== b)
+      const prevBreak = sortedBreaks.find((pb) => toMinutes(pb.startTime) === cursor && pb !== b)
       if (prevBreak) {
         cursor += prevBreak.durationMinutes
         continue
@@ -133,13 +144,18 @@ export default function ClassTimeSlotsPage() {
     ...getApiV1ClassesByClassIdTimeSlotsOptions({ path: { classId } }),
     enabled: !!classId && !schemaId,
   })
-  const { data: rawSchemaTimeSlots, isLoading: isLoadingSchema } = useQuery({
+  const {
+    data: rawSchemaTimeSlots,
+    isSuccess: isSchemaLoaded,
+    isFetching: isFetchingSchema,
+    isError: isSchemaError,
+    refetch: refetchSchema,
+  } = useQuery({
     ...getApiV1ClassesByClassIdSchemasBySchemaIdTimeSlotsOptions({
       path: { classId, schemaId: schemaId ?? '' },
     }),
     enabled: !!classId && !!schemaId,
   })
-  const isLoading = schemaId ? isLoadingSchema : isLoadingClass
   const timeSlots = useMemo(
     () => (schemaId ? rawSchemaTimeSlots : rawClassTimeSlots) ?? [],
     [schemaId, rawSchemaTimeSlots, rawClassTimeSlots]
@@ -164,43 +180,49 @@ export default function ClassTimeSlotsPage() {
   const [dayStart, setDayStart] = useState('08:00')
   const [dayEnd, setDayEnd] = useState('15:00')
   const [breaks, setBreaks] = useState<BreakEntry[]>([])
-  const [initialized, setInitialized] = useState(false)
+  // The schema the form was seeded from; null until seeded. Switching schema re-seeds.
+  const [seededFor, setSeededFor] = useState<string | null>(null)
+  const [mixedDurations, setMixedDurations] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [saveSuccess, setSaveSuccess] = useState(false)
 
-  // Seed the edit form from current time slots on first load
+  const isSeeded = !!schemaId && seededFor === schemaId
+  const isLoading = schemaId ? !isSeeded && !isSchemaError : isLoadingClass
+
+  // Seed the edit form only from a successful, settled load. Seeding from defaults (still loading,
+  // failed load) or stale cache would make Gem overwrite the real structure.
   useEffect(() => {
-    if (!schemaId || initialized) return
-    if (timeSlots.length === 0) {
-      setInitialized(true)
-      return
-    }
+    if (!schemaId || isSeeded || !isSchemaLoaded || isFetchingSchema) return
 
-    const lessons = timeSlots.filter((s) => !s.isBreak)
-    const bks = timeSlots.filter((s) => s.isBreak)
+    const byStart = (a: TimeSlotDto, b: TimeSlotDto) =>
+      toMinutes(hhmm(a.startTime, '00:00')) - toMinutes(hhmm(b.startTime, '00:00'))
+    const lessons = timeSlots.filter((s) => !s.isBreak).sort(byStart)
+    const lengths = lessons
+      .map((l) => toMinutes(hhmm(l.endTime, '00:00')) - toMinutes(hhmm(l.startTime, '00:00')))
+      .filter((m) => Number.isFinite(m) && m > 0)
 
-    if (lessons.length > 0) {
-      setDayStart(lessons[0].startTime?.slice(0, 5) ?? '08:00')
-      const last = lessons[lessons.length - 1]
-      setDayEnd(last.endTime?.slice(0, 5) ?? '15:00')
-      // Derive lesson duration from first slot
-      const [sh, sm] = (lessons[0].startTime?.slice(0, 5) ?? '08:00').split(':').map(Number)
-      const [eh, em] = (lessons[0].endTime?.slice(0, 5) ?? '08:45').split(':').map(Number)
-      setLessonDuration(eh * 60 + em - (sh * 60 + sm))
-    }
+    setDayStart(lessons.length > 0 ? hhmm(lessons[0].startTime, '08:00') : '08:00')
+    setDayEnd(lessons.length > 0 ? hhmm(lessons[lessons.length - 1].endTime, '15:00') : '15:00')
+    setLessonDuration(lengths.length > 0 ? mostCommon(lengths) : 45)
+    setMixedDurations(new Set(lengths).size > 1)
+    setSaveError(null)
+    setSaveSuccess(false)
 
     setBreaks(
-      bks.map((b) => ({
-        startTime: b.startTime?.slice(0, 5) ?? '10:00',
-        durationMinutes: (() => {
-          const [sh2, sm2] = (b.startTime?.slice(0, 5) ?? '10:00').split(':').map(Number)
-          const [eh2, em2] = (b.endTime?.slice(0, 5) ?? '10:15').split(':').map(Number)
-          return eh2 * 60 + em2 - (sh2 * 60 + sm2)
-        })(),
-      }))
+      timeSlots
+        .filter((s) => s.isBreak)
+        .sort(byStart)
+        .map((b) => {
+          const startTime = hhmm(b.startTime, '10:00')
+          return {
+            startTime,
+            durationMinutes: toMinutes(hhmm(b.endTime, '10:15')) - toMinutes(startTime),
+          }
+        })
+        .filter((b) => Number.isFinite(b.durationMinutes) && b.durationMinutes > 0)
     )
-    setInitialized(true)
-  }, [schemaId, timeSlots, initialized])
+    setSeededFor(schemaId)
+  }, [schemaId, timeSlots, isSeeded, isSchemaLoaded, isFetchingSchema])
 
   const saveMutation = useMutation({
     ...putApiV1ClassesByClassIdSchemasBySchemaIdTimeSlotsMutation(),
@@ -285,6 +307,19 @@ export default function ClassTimeSlotsPage() {
               <div key={i} className="h-10 bg-gray-100 rounded-lg" />
             ))}
           </div>
+        ) : schemaId && !isSeeded ? (
+          <div className="max-w-sm space-y-3" data-testid="schema-timeslots-load-error">
+            <p className="text-sm text-red-600">
+              Kunne ikke hente lektionsstrukturen. Tjek din forbindelse og prøv igen.
+            </p>
+            <button
+              onClick={() => refetchSchema()}
+              disabled={isFetchingSchema}
+              className="px-4 py-2 text-sm bg-brand-600 text-white rounded-lg hover:bg-brand-700 disabled:opacity-50 transition-colors"
+            >
+              {isFetchingSchema ? 'Henter...' : 'Prøv igen'}
+            </button>
+          </div>
         ) : schemaId ? (
           /* ── Schema-scoped edit form ── */
           <div className="max-w-sm space-y-5">
@@ -312,6 +347,12 @@ export default function ClassTimeSlotsPage() {
               onChange={setLessonDuration}
               data-testid="schema-lesson-duration"
             />
+            {mixedDurations && (
+              <p className="text-sm text-amber-700" data-testid="schema-mixed-durations">
+                Lektionerne i dette skema har forskellig længde. Gemmer du, får alle lektioner{' '}
+                {lessonDuration} min.
+              </p>
+            )}
 
             <div>
               <div className="flex items-center justify-between mb-2">
