@@ -29,6 +29,7 @@ Lectio users subscribe to their schedule in their own calendar app. We have `GET
 
 - `CalendarFeedToken`: random 32-byte token, stored hashed, one per login and school, owned by a new `CalendarFeedService`. Shown once with a copy button; **Lav nyt link** revokes the old one.
 - `GET /api/v1/calendar-feed/{token}.ics`: `[AllowAnonymous]`, its own rate limit policy, resolves token → login → tenant at the boundary, then applies the same role rules as the logged-in views. A token for a parent only ever returns that parent's children's klasser.
+- The token never reaches logs. `UseHttpLogging()` logs `RequestPath` at Information and ships it to Grafana, so the feed route is excluded from HTTP logging or its token segment is replaced with `***` before logging. A test calls the feed and asserts the token is absent from the captured logs.
 - No personal data beyond what the person already sees: no other staff's phone numbers, no student names except the parent's own children. Lektioner show fag, klasse, lokale and teacher name.
 - Token dies when the login loses its role at the school (staff removed, parent unlinked) and when the school is deleted (`SchoolDeletionService`).
 - A test in the tenant-isolation suite: a token from school A returns nothing from school B. `EndpointAuthorizationTests` lists the anonymous endpoint with its reason.

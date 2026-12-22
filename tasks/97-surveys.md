@@ -33,7 +33,7 @@ Against:
 - `Survey` (title, intro, audience, anonymous yes/no, closes at) with questions: single choice, multiple choice, 1–5 scale, free text. Max ~15 questions.
 - Audience: parents of chosen klasser (one answer per parent, or per child, decided per survey), staff, board.
 - Send creates a notification and email with a link; reminder **Påmind dem der ikke har svaret** (named surveys only).
-- Results: counts per option, average for scales, free text listed. Anonymous: results hidden until at least 5 answers; no per-person data stored, only "has answered" to stop double answers.
+- Results: counts per option, average for scales, free text listed. Anonymous: while open, only the count ("23 af 80 har svaret") shows. Results and export appear when the survey closes, only if at least 5 answered, and never change after that. Live totals would let an admin compare before and after one known person answers. No per-person data stored, only "has answered" to stop double answers.
 - Excel export (`ExcelReportBuilder`).
 - Owned by a new `SurveyService`.
 
