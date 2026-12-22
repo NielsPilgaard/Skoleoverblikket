@@ -1,0 +1,45 @@
+---
+title: 'Projektundervisning: flere lærere og flere fag per lektion'
+purpose: 'Scope lessons with several teachers and lessons that count towards several fag, both needed for projektbaseret undervisning.'
+description: >-
+  A SchemaSlot has one teacher, one aide and one course. Projektundervisning
+  needs several teachers in one lektion and hours that count towards several
+  fag (dansk + historie) for timetal and stå mål med.
+status: 'Proposed'
+---
+
+# Projektundervisning: flere lærere og flere fag per lektion
+
+## TL;DR
+
+Friskoler run a lot of projekt and tværfaglig undervisning. Two things block entering it truthfully: a `SchemaSlot` has one `TeacherId` (plus one `AideId`), and one `CourseId`. A projekt with three teachers can't be entered, and a "Projekt" fag with category Fri counts for nothing in coverage, though it may cover dansk and historie. Allow several teachers per lektion, and let a fag split its hours over several subject categories.
+
+## Context
+
+- `SchemaSlot`: `CourseId`, `TeacherId` (required), `AideId` (optional). `ConflictDetectionService` checks teacher, aide, room and vikar.
+- `Course.Category` (`SubjectCategory`) drives `ComplianceCoverageService`. `SubjectCategory.Fri` is excluded from coverage.
+- Teacher views, hours reports, vikar cover and the ugeplan all assume one teacher per lektion.
+- Multi-day emneuger are [94](94-hold-across-classes.md) (Særlig uge); this task is about the lessons inside them and weekly projekt timer.
+
+## Proposed scope
+
+### Part 1: several teachers
+
+- Migration: a `SchemaSlotTeacher` join table (slot, staff). Keep `TeacherId` as the main teacher, so existing queries keep working; extra teachers go in the join.
+- Lesson editor: **Tilføj lærer** below the teacher field.
+- Conflict detection, teacher schema, hours reports and vikar include extra teachers. A sick extra teacher needs cover like the main one.
+
+### Part 2: one fag, several categories
+
+- On a fag: **Fordel timerne på flere fag** with a category and a share each (e.g. dansk 60 %, historie 40 %). Default: one category, as today.
+- Coverage and stå-mål-med count each share towards its category.
+
+## Out of scope
+
+- Student-level groups inside a projekt (needs [20](20-student-module.md)).
+- Projekt planning, products and assessment.
+
+## Open questions
+
+- Is Part 2 worth it? Ask pilot schools how they document projekt hours to the tilsynsførende today.
+- Shares in percent or in minutes per week?
