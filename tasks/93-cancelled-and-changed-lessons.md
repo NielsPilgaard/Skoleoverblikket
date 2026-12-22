@@ -42,7 +42,7 @@ Lectio marks a cancelled or changed lesson in the schedule and tells the student
 
 ### Notifications
 
-- `LessonCancelled` to the klasse's parents and the teacher (and aide), in-app plus email. A day with several cancellations for one klasse sends one email listing them, not one per lektion.
+- `LessonCancelled` to the klasse's parents, the teacher (and aide) and the vikar assigned to that slot, if any, in-app plus email. `CancelLessonAsync` reads the vikar before it clears the assignment, so the vikar never keeps a cover notice for a lektion that isn't held. A day with several cancellations for one klasse sends one email listing them, not one per lektion.
 - Lokale change: in-app only, no email (low urgency).
 
 ## Out of scope
