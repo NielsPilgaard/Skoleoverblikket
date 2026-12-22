@@ -51,6 +51,7 @@ public static class ServicesExtensions
 		services.AddSingleton<NotificationEmailQueue>();
 		services.AddHostedService(sp => sp.GetRequiredService<NotificationEmailQueue>());
 		services.AddSingleton<UvmTimetableService>();
+		services.AddSingleton<HelpArticleService>();
 		services.AddBackupStatus();
 
 		services.AddHostedService<ClassChatAttachmentSweeper>();

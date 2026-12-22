@@ -698,6 +698,14 @@ export type GrantPermissionRequest = {
     staffId: string;
 };
 
+export type HelpArticleDto = {
+    slug: string;
+    title: string;
+    keywords?: Array<string>;
+    page?: string | null;
+    body: string;
+};
+
 export type ImportedSlotSuggestion = {
     timeSlotId?: string | null;
     weekday: DayOfWeek;
@@ -3592,6 +3600,22 @@ export type PatchApiV1FilesFoldersByIdResponses = {
 };
 
 export type PatchApiV1FilesFoldersByIdResponse = PatchApiV1FilesFoldersByIdResponses[keyof PatchApiV1FilesFoldersByIdResponses];
+
+export type GetApiV1HelpArticlesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/help-articles';
+};
+
+export type GetApiV1HelpArticlesResponses = {
+    /**
+     * OK
+     */
+    200: Array<HelpArticleDto>;
+};
+
+export type GetApiV1HelpArticlesResponse = GetApiV1HelpArticlesResponses[keyof GetApiV1HelpArticlesResponses];
 
 export type PostApiV1ImportsStudentsAndParentsData = {
     body?: ImportsControllerImportStudentsAndParentsRequest;

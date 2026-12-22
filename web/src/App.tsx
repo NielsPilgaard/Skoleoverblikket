@@ -48,6 +48,7 @@ const ParentCalendarPage = lazy(() => import('./pages/parent/ParentCalendarPage'
 const ParentWeekPlanPage = lazy(() => import('./pages/parent/ParentWeekPlanPage'))
 const ParentProfilePage = lazy(() => import('./pages/parent/ParentProfilePage'))
 const AccountPage = lazy(() => import('./pages/AccountPage'))
+const HelpArticlePage = lazy(() => import('./pages/HelpArticlePage'))
 const BackofficeLayout = lazy(() => import('./pages/backoffice/BackofficeLayout'))
 const BackofficeTenantsPage = lazy(() => import('./pages/backoffice/BackofficeTenantsPage'))
 const BackofficeTenantDetailPage = lazy(
@@ -423,6 +424,7 @@ export default function App() {
                     }
                   />
                   <Route path="min-konto" element={<AccountPage />} />
+                  <Route path="hjaelp/:slug" element={<HelpArticlePage />} />
                   <Route
                     path="indstillinger/notifikationer"
                     element={<NotificationPreferencesPage />}
