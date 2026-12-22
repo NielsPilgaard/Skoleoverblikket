@@ -37,6 +37,8 @@ Included:
 - Email notifications
 - A storage quota (school-level, size TBD per current Stripe config)
 
+Gratis flyttehjælp: we set up a switching school's schema and master data for free, during the trial too. See [switching-from-existing-systems](adr/switching-from-existing-systems.md) and [MIGRATION_HELP.md](MIGRATION_HELP.md).
+
 ## Modules (optional add-ons)
 
 Additional capabilities are sold as opt-in modules on top of Basis, each billed on the same monthly/yearly interval as the base subscription (switching interval switches the whole subscription, base plan and modules together). The API enforces them (`ModuleAccessFilter`, see [AUTHORIZATION.md](AUTHORIZATION.md#paid-modules)); the frontend reads the active list from `SubscriptionModulesController` to hide what isn't bought. A trial has every module. Turning a module off blocks its users and makes its features read-only, but deletes nothing: turning it on again restores access, and only `SchoolRetentionJob` deletes data after cancellation.

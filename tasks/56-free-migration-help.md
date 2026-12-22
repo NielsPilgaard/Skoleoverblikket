@@ -7,7 +7,7 @@ description: >-
   form, an in-app link from Importer data, and a written process for doing
   the work. No new import tooling. Schema rebuild is done by us; personal
   data about students and parents is pasted in by the school itself.
-status: 'Proposed'
+status: 'Built'
 ---
 
 # Gratis flyttehjælp
@@ -44,39 +44,39 @@ status: 'Proposed'
 
 ### 1. Docs: reverse the decision
 
-- [ ] New ADR `docs/adr/free-migration-help.md` (template in docs-authoring): decision D1–D4, alternative "paid ~3.000 kr" rejected (removes the biggest objection for segments B/C; cost is founder hours, capped by D2). Row in [INDEX.md](../docs/adr/INDEX.md): "Migration help — free, manual, schema by us, child data by the school".
-- [ ] [PRD.md](../docs/PRD.md): segment B line 33 and the "Migration consulting add-on" paragraph (line 253) become one-line links to the ADR. Keep "do not build automated migration tooling" (tooling is task 25's call, not this one's).
-- [ ] [PRICING.md](../docs/PRICING.md): one line under Basis: "Gratis flyttehjælp, se ADR."
+- [x] New ADR `docs/adr/free-migration-help.md` (template in docs-authoring): decision D1–D4, alternative "paid ~3.000 kr" rejected (removes the biggest objection for segments B/C; cost is founder hours, capped by D2). Row in [INDEX.md](../docs/adr/INDEX.md): "Migration help — free, manual, schema by us, child data by the school".
+- [x] [PRD.md](../docs/PRD.md): segment B line 33 and the "Migration consulting add-on" paragraph (line 253) become one-line links to the ADR. Keep "do not build automated migration tooling" (tooling is task 25's call, not this one's).
+- [x] [PRICING.md](../docs/PRICING.md): one line under Basis: "Gratis flyttehjælp, se ADR."
 
 ### 2. Landing page — [index.astro](../site/src/pages/index.astro)
 
-- [ ] Audience card text: "Skift fra et gammelt eller dyrt system. Vi flytter jeres skema og stamdata gratis."
-- [ ] New section between Audience and Pricing, `id="flyttehjaelp"`, `data-testid="migration-section"`:
+- [x] Audience card text: "Skift fra et gammelt eller dyrt system. Vi flytter jeres skema og stamdata gratis."
+- [x] New section between Audience and Pricing, `id="flyttehjaelp"`, `data-testid="migration-section"`:
   - Heading: "Skifter I system? Vi flytter jeres data — gratis"
   - Line: "Fra fx Skoleintra, Docendo, Skoleplan eller Excel. I sender os jeres nuværende skema, vi sætter det op."
   - Three steps (numbered, stacked on phone, three columns from `sm`): **1. Opret skolen** ("Gratis i 30 dage, intet kreditkort.") **2. Send os jeres skema** ("Excel, PDF eller et skærmbillede er nok.") **3. Tjek og gå i gang** ("Vi bygger klasser, fag, lokaler, medarbejdere og ugeskema. I tjekker, at det er rigtigt.")
   - Small print: "Elev- og forældrelister sætter I selv ind på få minutter — vi hjælper gerne over et videoopkald."
   - Button "Få hjælp til at flytte" → `/book-demo?emne=flytning`, `data-testid="migration-cta"`.
-- [ ] Trust row: no change. Hero: no change (keep one message).
-- [ ] [features.ts](../web/src/content/features.ts): no new card (it's a service, not a feature, and no sidebar route).
+- [x] Trust row: no change. Hero: no change (keep one message).
+- [x] [features.ts](../web/src/content/features.ts): no new card (it's a service, not a feature, and no sidebar route).
 
 ### 3. Request form — [book-demo.astro](../site/src/pages/book-demo.astro)
 
-- [ ] Read `emne` from the query string. `flytning` → heading "Få hjælp til at flytte jeres data", intro with what's included and not included (D2), extra field "Hvilket system bruger I i dag?" (`data-testid="demo-current-system"`), and the D4 note about not sending student lists.
-- [ ] Send `topic: 'Migration'` and `currentSystem` via the generated client (run `/codegen`).
-- [ ] Success text for flytning: "Tak! Vi skriver inden for 1–2 hverdage med, hvordan I sender os skemaet."
+- [x] Read `emne` from the query string. `flytning` → heading "Få hjælp til at flytte jeres data", intro with what's included and not included (D2), extra field "Hvilket system bruger I i dag?" (`data-testid="demo-current-system"`), and the D4 note about not sending student lists.
+- [x] Send `topic: 'Migration'` and `currentSystem` via the generated client (run `/codegen`).
+- [x] Success text for flytning: "Tak! Vi skriver inden for 1–2 hverdage med, hvordan I sender os skemaet."
 
 ### 4. API — demo request
 
-- [ ] `Services/DemoRequestService.cs`: `SubmitAsync(DemoRequest, ct)` builds and sends the email (moved from the controller). Register in `AddDomainServices`.
-- [ ] Request record next to the service: existing fields plus `DemoRequestTopic Topic = Demo` (enum `Demo | Migration`) and `[MaxLength(200)] string? CurrentSystem`. Keep the existing JSON field names (`navn`, `skole`, ...) so the client doesn't break. Renaming them to English is a separate change.
-- [ ] Subject: `Demo-forespørgsel fra {skole}` / `Flyttehjælp: {skole} (fra {system})`. Body line `Nuværende system: ...` when set.
-- [ ] Controller: bind, call the service, `Ok()`. Rate limit unchanged.
+- [x] `Services/DemoRequestService.cs`: `SubmitAsync(DemoRequest, ct)` builds and sends the email (moved from the controller). Register in `AddDomainServices`.
+- [x] Request record next to the service: existing fields plus `DemoRequestTopic Topic = Demo` (enum `Demo | Migration`) and `[MaxLength(200)] string? CurrentSystem`. Keep the existing JSON field names (`navn`, `skole`, ...) so the client doesn't break. Renaming them to English is a separate change.
+- [x] Subject: `Demo-forespørgsel fra {skole}` / `Flyttehjælp: {skole} (fra {system})`. Body line `Nuværende system: ...` when set.
+- [x] Controller: bind, call the service, `Ok()`. Rate limit unchanged.
 
 ### 5. In the app: where a trial school finds it
 
-- [ ] [ImportPage.tsx](../web/src/pages/ImportPage.tsx): one line at the top: "Kommer I fra et andet system? Vi sætter jeres skema op gratis. [Få hjælp]" → `/book-demo?emne=flytning`. `data-testid="import-migration-help-link"`.
-- [ ] [SchoolSetupWizardPage.tsx](../web/src/pages/SchoolSetupWizardPage.tsx): the same line on the first step.
+- [x] [ImportPage.tsx](../web/src/pages/ImportPage.tsx): one line at the top: "Kommer I fra et andet system? Vi sætter jeres skema op gratis. [Få hjælp]" → `/book-demo?emne=flytning`. `data-testid="import-migration-help-link"`.
+- [x] [SchoolSetupWizardPage.tsx](../web/src/pages/SchoolSetupWizardPage.tsx): the same line on the first step.
 - [ ] Founder welcome email ([task 52](completed/52-founder-welcome-email.md)): add one sentence if that task isn't done yet, otherwise a follow-up.
 
 ### 6. Runbook: `docs/MIGRATION_HELP.md`
@@ -93,6 +93,28 @@ The runbook is a must-have. Whoever does a migration follows it step by step, wi
 8. **After 14 days**: remove the support staff member if it's still there.
 
 The reply templates and the hand-over template live in the runbook, in Danish, ready to copy.
+
+## Built (2026-12-22, branch `feat/56-free-migration-help`)
+
+Built on top of PR #232 (`docs/lectio-gap-tasks`), which holds the [switching-from-existing-systems](../docs/adr/switching-from-existing-systems.md) ADR and the PRD edits. The PR targets that branch until it merges.
+
+Choices made while building:
+
+- **No separate ADR.** §1 asked for `docs/adr/free-migration-help.md`. The switching ADR (PR #232) already records the free-help decision, rejects the paid alternative and rewrites the PRD lines, so a second ADR would duplicate it. PRICING.md links to the switching ADR and the runbook.
+- **The site doesn't use the generated client.** It's a static Astro page that posts with `fetch`, so `topic` and `currentSystem` go in that body. `/codegen` was still run so the OpenAPI spec matches.
+- **The variant is chosen in the browser.** The site is static, so an inline script reads `?emne=flytning` while the page is parsed, shows one variant and disables the hidden "Hvilket system" field so it isn't sent.
+- **Subject without a system**: `Flyttehjælp: {skole}` when the field is left empty.
+- **Setup wizard**: the line sits on step 1 (Skoledag), as the spec says.
+- **The help article** for Importer data mentions the **Få hjælp** link, and its keywords include "flyttehjælp" and "skifte system", so the search box finds it.
+- **Runbook template A** asks the school to create the support user with **Opret medarbejder** and tick **Administratoradgang** after we accept, because that's the order the app allows.
+- **E2E**: `migration-help.spec.ts` checks the Importer data link always. The landing → form → submit flow needs the Astro site, which the CI e2e stack doesn't run, so it skips there and runs locally against Aspire. It answers the POST in the browser and checks the body; `DemoRequestTests` covers the API.
+
+Left:
+
+- [ ] Founder welcome email: add one sentence ("Kommer I fra et andet system, sætter jeg gerne jeres skema op gratis. Svar bare på den her mail."). Not done here because Niels wrote that email in his own voice.
+- [ ] Niels: make sure `support@skoleoverblikket.dk` exists in Zoho (precondition for D3).
+- [ ] Niels: read the runbook's Danish templates before the first migration.
+- [ ] [Task 101](101-switching-pages.md): the /skift-system page and the hero link.
 
 ## Testing
 
