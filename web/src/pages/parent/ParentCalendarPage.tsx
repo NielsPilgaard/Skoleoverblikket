@@ -25,11 +25,11 @@ export default function ParentCalendarPage() {
 
   const startYearQuery = useQuery({
     ...getApiV1CalendarOptions({ query: { year: startYear } }),
-    select: (d) => (d ?? []) as CalendarEntryDto[],
+    select: (d) => d ?? [],
   })
   const endYearQuery = useQuery({
     ...getApiV1CalendarOptions({ query: { year: endYear } }),
-    select: (d) => (d ?? []) as CalendarEntryDto[],
+    select: (d) => d ?? [],
   })
   const entriesStartYear = startYearQuery.data ?? []
   const entriesEndYear = endYearQuery.data ?? []
