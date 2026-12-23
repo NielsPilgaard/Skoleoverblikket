@@ -602,13 +602,17 @@ export type DataProcessingAgreementStatusDto = {
 
 export type DayOfWeek = 'Sunday' | 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday';
 
-export type DemoRequestControllerDemoRequestDto = {
+export type DemoRequest = {
     navn: string;
     skole: string;
     email: string;
     telefon?: string | null;
     besked?: string | null;
+    topic: DemoRequestTopic;
+    currentSystem?: string | null;
 };
+
+export type DemoRequestTopic = 'Demo' | 'Migration';
 
 export type ExternalLinkAdminDto = {
     id: string;
@@ -3360,7 +3364,7 @@ export type PostApiV1DataProcessingAgreementAcceptanceResponses = {
 };
 
 export type PostApiV1DemoRequestData = {
-    body?: DemoRequestControllerDemoRequestDto;
+    body?: DemoRequest;
     path?: never;
     query?: never;
     url: '/api/v1/demo-request';

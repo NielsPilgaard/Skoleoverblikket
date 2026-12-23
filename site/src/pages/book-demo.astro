@@ -8,12 +8,44 @@ import Base from '../layouts/Base.astro'
 >
   <main class="flex-1 py-20 px-6">
     <div class="max-w-xl mx-auto">
-      <div class="text-center mb-10">
+      {/* ?emne=flytning asks for free migration help instead of a demo. The inline script at the end shows one variant. */}
+      <div data-emne="demo" class="text-center mb-10">
         <h1 class="font-display text-4xl sm:text-5xl font-semibold text-brand-900 leading-tight sm:leading-none mb-4">
           Book en gratis demo
         </h1>
         <p class="text-lg text-gray-600">
           Bestil en gratis demo, så kontakter vi dig hurtigst muligt med et tidspunkt!
+        </p>
+      </div>
+      <div data-emne="flytning" hidden class="mb-10">
+        <h1
+          data-testid="migration-heading"
+          class="text-center font-display text-4xl sm:text-5xl font-semibold text-brand-900 leading-tight sm:leading-none mb-4"
+        >
+          Få hjælp til at flytte jeres data
+        </h1>
+        <p class="text-center text-lg text-gray-600 mb-6">
+          Det er gratis, også mens I prøver Skoleoverblikket.
+        </p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+          <div class="p-5 rounded-xl bg-brand-50 border border-brand-100">
+            <h2 class="font-semibold text-gray-900 mb-2">Det sætter vi op</h2>
+            <p class="text-gray-600 leading-relaxed">
+              Klasser, fag, lokaler, medarbejdere, ringetider og ugeskemaet, ud fra jeres nuværende
+              skema.
+            </p>
+          </div>
+          <div class="p-5 rounded-xl bg-white border border-gray-200">
+            <h2 class="font-semibold text-gray-900 mb-2">Det gør I selv</h2>
+            <p class="text-gray-600 leading-relaxed">
+              Elever og forældre kopierer I selv ind på få minutter, så børnenes persondata bliver hos jer (GDPR). Vi hjælper gerne over et videoopkald.
+              Gamle beskeder, ugeplaner, fravær og filer flytter vi ikke.
+            </p>
+          </div>
+        </div>
+        <p class="mt-4 text-sm text-gray-600">
+          Send os jeres nuværende skema (Excel, PDF eller skærmbillede), når vi har svaret. Send ikke
+          elev- eller forældrelister. Af hensyn til GDPR og børnenes privatliv sætter I dem selv ind.
         </p>
       </div>
 
@@ -26,6 +58,7 @@ import Base from '../layouts/Base.astro'
             <input
               id="navn"
               name="navn"
+              data-testid="demo-name"
               autocomplete="name"
               type="text"
               required
@@ -40,6 +73,7 @@ import Base from '../layouts/Base.astro'
             <input
               id="skole"
               name="skole"
+              data-testid="demo-school"
               autocomplete="organization"
               type="text"
               required
@@ -56,6 +90,7 @@ import Base from '../layouts/Base.astro'
             <input
               id="email"
               name="email"
+              data-testid="demo-email"
               autocomplete="email"
               type="email"
               required
@@ -77,6 +112,20 @@ import Base from '../layouts/Base.astro'
             />
           </div>
         </div>
+        <div data-emne="flytning" hidden>
+          <label for="nuvaerende-system" class="block text-sm font-medium text-gray-700 mb-1">
+            Hvilket system bruger I i dag?
+          </label>
+          <input
+            id="nuvaerende-system"
+            name="currentSystem"
+            data-testid="demo-current-system"
+            type="text"
+            maxlength="200"
+            placeholder="Fx Skoleintra, Docendo eller Excel"
+            class="w-full px-4 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-hidden focus:ring-2 focus:ring-brand-500 focus:border-transparent"
+          />
+        </div>
         <div>
           <label for="besked" class="block text-sm font-medium text-gray-700 mb-1">
             Evt. besked
@@ -94,9 +143,12 @@ import Base from '../layouts/Base.astro'
         </p>
         <button
           type="submit"
+          disabled
+          data-testid="demo-submit"
           class="w-full py-3 bg-brand-600 text-white font-medium rounded-lg hover:bg-brand-700 transition-colors disabled:opacity-60"
         >
-          Book gratis demo
+          <span data-emne="demo">Book gratis demo</span>
+          <span data-emne="flytning" hidden>Få hjælp til at flytte</span>
         </button>
         <p class="text-xs text-center text-gray-400">Vi svarer typisk inden for 1–2 hverdage</p>
       </form>
@@ -108,10 +160,22 @@ import Base from '../layouts/Base.astro'
           </svg>
         </div>
         <h2 class="font-display text-2xl font-semibold text-brand-900 mb-2">Tak!</h2>
-        <p class="text-gray-600">Vi kontakter dig hurtigst muligt med et tidspunkt.</p>
+        <p data-emne="demo" class="text-gray-600">Vi kontakter dig hurtigst muligt med et tidspunkt.</p>
+        <p data-emne="flytning" hidden data-testid="migration-done" class="text-gray-600 px-6">
+          Vi skriver inden for 1–2 hverdage med, hvordan I sender os skemaet.
+        </p>
       </div>
     </div>
   </main>
+  {/* Runs while the page is parsed, so the wrong heading never shows. A disabled field is left out of the form data. */}
+  <script is:inline>
+    const emne = new URLSearchParams(location.search).get('emne') === 'flytning' ? 'flytning' : 'demo'
+    document.getElementById('demo-form').dataset.topic = emne === 'flytning' ? 'Migration' : 'Demo'
+    for (const el of document.querySelectorAll('[data-emne]')) {
+      el.hidden = el.dataset.emne !== emne
+      for (const input of el.querySelectorAll('input')) input.disabled = el.hidden
+    }
+  </script>
 </Base>
 
 <script>
@@ -120,10 +184,11 @@ import Base from '../layouts/Base.astro'
   const form = document.getElementById('demo-form') as HTMLFormElement | null
   const error = document.getElementById('demo-error')
   const done = document.getElementById('demo-done')
+  const button = form?.querySelector('button[type="submit"]') as HTMLButtonElement | null
   form?.addEventListener('submit', async (event) => {
     event.preventDefault()
-    const button = form.querySelector('button[type="submit"]') as HTMLButtonElement | null
-    const label = button?.textContent ?? ''
+    // innerHTML keeps the variant spans, so the right label comes back after sending.
+    const label = button?.innerHTML ?? ''
     if (button) {
       button.disabled = true
       button.textContent = 'Sender...'
@@ -141,6 +206,8 @@ import Base from '../layouts/Base.astro'
           email: data.get('email'),
           telefon: optional('telefon'),
           besked: optional('besked'),
+          topic: form.dataset.topic ?? 'Demo',
+          currentSystem: optional('currentSystem'),
         }),
       })
       if (!res.ok) throw new Error(String(res.status))
@@ -151,8 +218,11 @@ import Base from '../layouts/Base.astro'
     } finally {
       if (button) {
         button.disabled = false
-        button.textContent = label
+        button.innerHTML = label
       }
     }
   })
+  // The button starts disabled so a click before this script loads can't submit the form
+  // natively, which would reload the page with the details in the URL.
+  if (button) button.disabled = false
 </script>

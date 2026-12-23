@@ -33,7 +33,7 @@ export const routes: Route[] = [
   {
     path: '/',
     title: 'Forside',
-    note: 'Hvad Skoleoverblikket er, alle funktioner, priser og hvem det passer til',
+    note: 'Hvad Skoleoverblikket er, alle funktioner, gratis flyttehjælp, priser og hvem det passer til',
     section: 'Produkt',
     lastModified: newestChange,
     changefreq: 'weekly',
@@ -51,9 +51,9 @@ export const routes: Route[] = [
   {
     path: '/book-demo',
     title: 'Book en demo',
-    note: 'Formular: få en gratis gennemgang af systemet',
+    note: 'Formular: få en gratis gennemgang af systemet, eller gratis hjælp til at flytte fra jeres nuværende system (?emne=flytning)',
     section: 'Kontakt',
-    lastModified: '2026-11-11',
+    lastModified: '2026-12-22',
     changefreq: 'monthly',
     priority: 0.7,
   },
