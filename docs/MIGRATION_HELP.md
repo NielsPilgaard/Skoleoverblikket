@@ -22,7 +22,7 @@ A request arrives as an email to kontakt@ with the subject `Flyttehjælp: {skole
 |---|---|---|
 | Ringetider/lektioner, lokaler, fag, medarbejdere, klasser, the weekly schema | Students and parents, pasted in at **Importer data** (we can help on a 30-minute video call) | Message history, old ugeplaner, fraværshistorik, files |
 
-Never accept a file of students, parents or CPR numbers. If one arrives anyway, delete it without opening it further and tell the school (template D).
+This split is about GDPR and the children's privacy: child data stays in the school's hands and never travels by email or sits in our inbox. Say so when a school asks why. Never accept a file of students, parents or CPR numbers. If one arrives anyway, delete it without opening it further and tell the school (template D).
 
 ## Steps
 
@@ -60,7 +60,7 @@ Never accept a file of students, parents or CPR numbers. If one arrives anyway, 
 > 2. Invitér os: gå til **Medarbejdere**, tryk **Opret medarbejder**, skriv navnet "Skoleoverblikket Support" og e-mailen support+{slug}@skoleoverblikket.dk, og tryk **Gem**. Når vi har taget imod invitationen, skriver vi til jer. Så trykker I på os i listen, vælger **Rediger** og sætter flueben ved **Administratoradgang**. I kan se og fjerne vores adgang når som helst.
 > 3. Send os jeres nuværende skema som svar på denne mail: Excel, PDF eller skærmbilleder er fint. Send gerne ringetiderne med.
 >
-> Send ikke elev- eller forældrelister. Dem sætter I selv ind på få minutter under **Importer data**, og vi hjælper gerne over et kort videoopkald.
+> Send ikke elev- eller forældrelister. Af hensyn til GDPR og børnenes privatliv sætter I dem selv ind under **Importer data**. Det tager få minutter, og vi hjælper gerne over et kort videoopkald.
 >
 > Vi sletter jeres filer, når vi er færdige.
 >
@@ -98,7 +98,7 @@ Never accept a file of students, parents or CPR numbers. If one arrives anyway, 
 
 > Hej {navn}
 >
-> I kom til at sende os en liste med elever eller forældre. Vi har slettet den uden at bruge den. Den slags sætter I selv ind under **Importer data**, så den ikke skal sendes på mail.
+> I kom til at sende os en liste med elever eller forældre. Vi har slettet den uden at bruge den. Af hensyn til GDPR og børnenes privatliv sætter I den slags selv ind under **Importer data**, så det ikke skal sendes på mail.
 >
 > Venlig hilsen
 > Niels
