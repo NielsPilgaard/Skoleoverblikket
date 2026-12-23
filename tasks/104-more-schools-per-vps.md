@@ -15,7 +15,7 @@ status: 'Ready'
 
 ## TL;DR
 
-- Today one VPS (4 vCPU, 8 GB, shared with Postgres and Keycloak) carries ~10 Storskolen-sized schools peaking at once with headroom, and saturates at ~20. Numbers: [PERFORMANCE.md](../docs/PERFORMANCE.md).
+- Today one VPS (4 vCPU, 8 GB, shared with Postgres and Keycloak) carries ~10 Storskolen-sized schools peaking at once with headroom, and saturates at ~20, extrapolated from one school's traffic. Numbers and their limits: [PERFORMANCE.md](../docs/PERFORMANCE.md).
 - The CPU is the shared bottleneck, so every request we make cheaper speeds up all the others.
 - Start with caching: `/stats/dashboard` (585 ms p95 at 228 req/s, ~15 queries) and `/stats/my-dashboard` (434 ms, ~8 queries) are the first screen after login and the most expensive routes.
 - Then the next hottest reads, then re-measure. Goal: intensity 20 with p95 reads under 150 ms and CPU under ~70%, so ~2× today's comfortable capacity.
@@ -44,10 +44,12 @@ From the 22 Dec run: `/substitutions/mine` 230 ms, `/classes/{id}/schedule` 227 
 ## Phase 3: re-measure and record
 
 - [ ] Add `loadtest/.env`, so k6 sends per-endpoint metrics to Grafana.
-- [ ] Prod run at intensity 20, then 40, off-hours, with no deploy during the run ([/load-test](../.claude/skills/load-test/SKILL.md)).
+- [ ] Spread the load over several schools. Today every request comes from one school, so it keeps hitting the same warm cache entries and would make the caching look better than it is. The typical schools only have admin logins, so the seed tool must give them staff and parent logins too.
+- [ ] Count the fravær reports that return 2xx. Today k6 accepts any 4xx on a write.
+- [ ] Prod run at intensity 20, then 40, on the evening of a school day (after 18:00, not a weekend or ferie, or the API rejects every fravær report), with no deploy during the run ([/load-test](../.claude/skills/load-test/SKILL.md)).
 - [ ] Update [PERFORMANCE.md](../docs/PERFORMANCE.md): new rows, new schools-per-VPS estimate.
 - [ ] If CPU is still the limit, look at the Postgres and Keycloak settings (shared_buffers, connection pool size, Keycloak heap) before anything bigger.
 
 ## Done when
 
-At intensity 20 on prod: reads p95 under 150 ms, writes p95 under 300 ms, CPU under ~70%, zero errors, and PERFORMANCE.md updated.
+At intensity 20 on prod: reads p95 under 150 ms, writes p95 under 300 ms, CPU under ~70%, zero errors, measured on a school day with several schools and with the fravær reports returning 2xx, and PERFORMANCE.md updated.

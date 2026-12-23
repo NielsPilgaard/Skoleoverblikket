@@ -10,14 +10,14 @@ purpose: Read before a VPS change, before signing a school over ~500 students, o
 
 # PERFORMANCE.md — Load-test results
 
-**TL;DR**: At a realistic morning peak, prod answers well within the limits, and users won't notice any delay. The VPS stays comfortable up to about 10 Storskolen-sized schools peaking at the same moment. It saturates (CPU ~90%) at about 20, and even then nothing fails. The first screens to slow down are the two dashboards (`/stats/dashboard` and `/stats/my-dashboard`).
+**TL;DR**: At a realistic morning peak, prod answers well within the limits, and users won't notice any delay. The VPS stays comfortable at about 10 times one Storskolen-sized school's morning peak. It saturates (CPU ~90%) at about 20 times, and even then no read fails. That is one school's traffic turned up, not many schools at once, and successful writes haven't been measured yet. The first screens to slow down are the two dashboards (`/stats/dashboard` and `/stats/my-dashboard`).
 
 How to run a test: the [load-test skill](../.claude/skills/load-test/SKILL.md). Scenario and decisions: [task 80](../tasks/80-local-load-testing.md).
 
 ## Setup
 
 - **Target school**: Storskolen, with 800 students, ~1,300 parents and 100 staff ([task 80](../tasks/80-local-load-testing.md#target-school-storskolen)). Prod runs also seed 5 typical schools, so the tenant filter has to pick one school out of several.
-- **Scenario**: `morning` ([loadtest/morning.js](../loadtest/morning.js)), with up to 504 virtual users: staff, 30% of the parents, and 3 admins. It ramps up for 2 minutes and then holds. `-Intensity N` makes every person N times as busy, so intensity 20 is about what 20 Storskolen-sized schools at their morning peak would send.
+- **Scenario**: `morning` ([loadtest/morning.js](../loadtest/morning.js)), with up to 504 virtual users: staff, 30% of the parents, and 3 admins. It ramps up for 2 minutes and then holds. `-Intensity N` makes every person N times as busy, so intensity 20 sends about as many requests as 20 Storskolen-sized schools at their morning peak. All of them come from one school's logins and hit one school's data.
 - **VPS**: 4 vCPU and 8 GB RAM, shared by the API, Postgres, Keycloak and the backup agent.
 - **k6** runs from a laptop in Denmark, so every number includes the real network and TLS.
 
@@ -43,6 +43,11 @@ The numbers come from k6 and count every request the run made.
 
 Three runs on 20 Dec (22:13, 22:30 and 22:46) were stopped early by 5xx errors that came from deploys made during the runs, so they say nothing about capacity. The 22:00 run that day had little load (16 req/s) and passed, with a p95 of 84 ms. The 20 Dec reports didn't record reads and writes separately.
 
+**Both runs were on days without school**: 20 Dec was a Sunday, and 22 Dec was in the generated schools' juleferie. That limits what they show:
+
+- The scenario's only write is a parent reporting fravær. The API rejects it with a 400 when there is no school that day, and k6 counts a 4xx on a write as expected. The 136 ms p95 is the time to reject a report, not to save one, and "Failed 0%" doesn't show that any write succeeded.
+- Today's schedule on Min oversigt is empty on such days, so `/stats/my-dashboard` may cost more on a school day.
+
 ### The slowest routes, measured on the server
 
 This is p95 from the API's HttpLogging durations in Loki, so it leaves out the network.
@@ -63,7 +68,7 @@ When the load doubles, every route gets 3 to 4 times slower, and the CPU goes fr
 
 - **At a realistic peak: no.** One school at its morning peak sends about 11 req/s. At 116 req/s, ten times that, the slowest route took 177 ms on the server, and the whole run had a p95 under 100 ms. Screens feel instant.
 - **At 20 schools peaking at once: some.** Most screens still fill in under 0.3 s. Min oversigt and the admin dashboard are the first screen people see after they log in, and they take about 0.45–0.6 s at the p95. The page also needs time to render and fetch its other data, so that is a short wait people notice, but no failure.
-- **Capacity**: with headroom, one VPS carries about 10 Storskolen-sized schools peaking at the same moment, or many more typical friskoler of ~300 students. Past about 20, it saturates. Real schools don't all peak in the same minute, so this estimate is cautious. These are the task 80 peak estimates, and they should be checked again once real schools generate traffic.
+- **Capacity**: extrapolated from one school's traffic, one VPS has room for about 10 Storskolen-sized schools peaking at the same moment, or many more typical friskoler of ~300 students. Past about 20, it saturates. Real schools don't all peak in the same minute, which makes the estimate cautious. But many schools also mean more logins and more data in use at once, which these runs didn't test, so treat it as a rough guide. These are the task 80 peak estimates, and they should be checked again once real schools generate traffic.
 
 ## Follow-ups
 

@@ -4,7 +4,7 @@ description: >-
   Step by step for doing a school's free migration (gratis flyttehjælp):
   reply, check access, receive the schema file, set up ringetider, lokaler,
   fag, medarbejdere, klasser and the schema in their tenant, check it, hand
-  over, and remove our support login. Ready-to-copy Danish email templates.
+  over, and have the school remove our support login. Ready-to-copy Danish email templates.
   Students and parents are always pasted in by the school.
 status: 'Living'
 purpose: 'Lets anyone do a migration the same way every time, with no memory of the last one (task 56).'
@@ -14,7 +14,7 @@ purpose: 'Lets anyone do a migration the same way every time, with no memory of 
 
 ## TL;DR
 
-A request arrives as an email to kontakt@ with the subject `Flyttehjælp: {skole} (fra {system})`. Reply with template A within 1–2 working days. The school invites `support+<slug>@skoleoverblikket.dk` as administrator and sends its current schema. We set up ringetider → lokaler → fag → medarbejdere → klasser → schema, check the conflict panel, send template C and delete everything we received. The school pastes in students and parents itself. After 14 days, remove the support login if it's still there. Why it's free and why the school keeps child data in its own hands: [switching-from-existing-systems](adr/switching-from-existing-systems.md), [task 56](../tasks/56-free-migration-help.md) D2–D6.
+A request arrives as an email to kontakt@ with the subject `Flyttehjælp: {skole} (fra {system})`. Reply with template A within 1–2 working days. The school invites `support+<slug>@skoleoverblikket.dk` as administrator and sends its current schema. We set up ringetider → lokaler → fag → medarbejdere → klasser → schema, check the conflict panel, delete everything we received and send template C. The school pastes in students and parents itself. The school removes the support login; after 14 days, remind them if it's still there. Why it's free and why the school keeps child data in its own hands: [switching-from-existing-systems](adr/switching-from-existing-systems.md), [task 56](../tasks/56-free-migration-help.md) D2–D6.
 
 ## What we do and don't do
 
@@ -41,8 +41,8 @@ This split is about GDPR and the children's privacy: child data stays in the sch
    6. Schema: per klasse, open the schema under **Klasser** and use **Importer skema** where the source is a file, or build it in the schema builder. The import uses AI, so the school must have **Tillad AI-funktioner** on under **Indstillinger**; ask before turning it on for them.
 5. **Check**: the conflict panel on each klasse's schema is empty, and the hours per fag and klasse (**Eksporter** → timer fordelt på fag og klasse) roughly match the source. Note anything you couldn't place for the hand-over email.
 6. **Optional call**: if the school wants help with students and parents, book a 30-minute video call ([template B](#b-video-call)). Share nothing; they paste, we guide.
-7. **Hand over** with [template C](#c-hand-over). Then delete the local folder and the received emails (Zoho: inbox and trash). Log the hours and the source system in the private hours sheet.
-8. **After 14 days**: if `Skoleoverblikket Support` is still under Medarbejdere, remove it yourself and tell the school in one line.
+7. **Clean up, then hand over**: delete the local folder and the received emails (Zoho: inbox and trash), and check that both are gone. Only then send [template C](#c-hand-over), which tells the school their files are deleted. Log the hours and the source system in the private hours sheet.
+8. **After 14 days**: if the support login still works, send [template E](#e-reminder-to-remove-our-access). One of the school's own administrators must remove it, because nobody can delete their own account or end their own Administratoradgang. The migration is finished when the support login no longer gets into the school.
 
 ## Templates
 
@@ -87,7 +87,7 @@ This split is about GDPR and the children's privacy: child data stays in the sch
 > Skemaet er sat op. Vi har oprettet {antal} klasser, {antal} fag, {antal} lokaler og {antal} medarbejdere, og alle skemaer er uden konflikter.
 > {Evt.: Det her kunne vi ikke placere: ...}
 >
-> Tjek det gerne, og fjern så "Skoleoverblikket Support" under **Medarbejdere**. Vi fjerner os selv efter 14 dage, hvis I ikke når det.
+> Tjek det gerne, og fjern så "Skoleoverblikket Support" under **Medarbejdere**. Det skal en af jeres egne administratorer gøre, for vi kan ikke fjerne os selv. Vi minder jer om det efter 14 dage, hvis I ikke har nået det.
 >
 > Vi har slettet de filer, I sendte os.
 >
@@ -102,3 +102,14 @@ This split is about GDPR and the children's privacy: child data stays in the sch
 >
 > Venlig hilsen
 > Niels
+
+### E. Reminder to remove our access
+
+> Emne: Husk at fjerne vores adgang
+>
+> Hej {navn}
+>
+> Vi har stadig adgang til jeres skole. Gå til **Medarbejdere**, og slet "Skoleoverblikket Support". Skriv gerne til os, når det er gjort.
+>
+> Venlig hilsen
+> Niels, Skoleoverblikket

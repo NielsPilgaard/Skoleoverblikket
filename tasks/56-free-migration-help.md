@@ -37,7 +37,7 @@ status: 'Built'
   - The support user shows up as a medarbejder in teacher pickers, vikar candidates and reports while it exists. Accepted. D6 keeps it short-lived.
 - **D4 — Handover of the current schema: e-mail is fine, child data isn't.** The form says: "Send os jeres nuværende skema (Excel, PDF eller skærmbillede). Send ikke elev- eller forældrelister — dem sætter I selv ind." Received files are deleted from the mailbox when the job is done. Never pasted into Claude/ChatGPT.
 - **D5 — Request form = demo form with a topic.** `/book-demo?emne=flytning` shows a different heading and an extra field "Hvilket system bruger I i dag?" (free text). No new page or route. Backend: optional `Topic` and `CurrentSystem` on the request. Subject becomes `Flyttehjælp: {skole} (fra {system})`. Since this changes the endpoint's logic, move the email building into `DemoRequestService` ([AGENTS.md](../AGENTS.md#encapsulation-thin-controllers-feature-services)).
-- **D6 — Done means checked by the school.** We email: "Skemaet er sat op. Tjek det, og fjern så Skoleoverblikket Support under Medarbejdere." If our user is still there after 14 days, we remove it ourselves.
+- **D6 — Done means checked by the school.** We email: "Skemaet er sat op. Tjek det, og fjern så Skoleoverblikket Support under Medarbejdere." If our user is still there after 14 days, we remind the school. We can't remove it ourselves: nobody can delete their own account.
 - **D7 — Name competitors on the page, neutrally.** "Fra fx Skoleintra, Docendo, Skoleplan eller Excel." Naming a competitor makes it comparative advertising under [markedsføringsloven § 21](https://danskelove.dk/markedsf%C3%B8ringsloven/21). Being factual is not enough: it must meet all the § 21 conditions, among them not misleading, objective and documentable, and not discrediting or riding on the competitor's name. "Flyt fra X" names a source system and compares nothing, so it stays within that. No logos, no claims about them.
 
 ## Scope
@@ -89,8 +89,8 @@ The runbook is a must-have. Whoever does a migration follows it step by step, wi
 4. **Set up** in this order: ringetider → lokaler → fag → medarbejdere → klasser → schema. Use `/import` wherever it has a tab.
 5. **Check**: the conflict panel on each class schema is empty, and the hours report matches the source roughly.
 6. **Optional call**: book the 30-minute call for the students/parents paste import.
-7. **Hand over**: send the "tjek det" email (D6), using a template. Delete the local folder and the received e-mails. Log hours and source system in the private hours sheet.
-8. **After 14 days**: remove the support staff member if it's still there.
+7. **Hand over**: delete the local folder and the received e-mails, then send the "tjek det" email (D6), using a template. Log hours and source system in the private hours sheet.
+8. **After 14 days**: remind the school to remove the support staff member if it's still there.
 
 The reply templates and the hand-over template live in the runbook, in Danish, ready to copy.
 
