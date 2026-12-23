@@ -101,6 +101,7 @@ export type {
   BillingInterval,
   NotificationType,
   SubjectCategory,
+  CalendarEntryType,
 } from './generated/types.gen'
 
 export type {

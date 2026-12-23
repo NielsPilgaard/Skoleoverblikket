@@ -11,7 +11,7 @@ import {
   deleteApiV1CalendarByIdOccurrencesByDateMutation,
   deleteApiV1CalendarByIdFromByDateMutation,
 } from '../api/generated/@tanstack/react-query.gen'
-import type { CalendarEntryDto, DefaultHolidayDto } from '../api/client'
+import type { CalendarEntryDto, CalendarEntryType, DefaultHolidayDto } from '../api/client'
 import { usePageTitle } from '../hooks/usePageTitle'
 import { useIcsExport } from '../hooks/useIcsExport'
 import { DatePicker } from '../components/DatePicker'
@@ -131,6 +131,10 @@ function DeleteOccurrenceDialog({
   )
 }
 
+function isCalendarEntryType(value: string): value is CalendarEntryType {
+  return value in TYPE_LABELS
+}
+
 // ─── EntryModal ───────────────────────────────────────────────────────────────
 
 interface EntryModalProps {
@@ -155,8 +159,7 @@ function EntryModal({ initial, defaultDate, onClose, onSaved }: EntryModalProps)
   const todayStr = toDateString(today.getFullYear(), today.getMonth() + 1, today.getDate())
   const initialDate = defaultDate ?? todayStr
 
-  type EntryType = 'Ferie' | 'Lukkedag' | 'Arbejdsdag' | 'Begivenhed'
-  const [type, setType] = useState<EntryType>((initial?.type as EntryType) ?? 'Ferie')
+  const [type, setType] = useState<CalendarEntryType>(initial?.type ?? 'Ferie')
   const [title, setTitle] = useState(initial?.title ?? '')
   const [startDate, setStartDate] = useState(initial?.startDate ?? initialDate)
   const [endDate, setEndDate] = useState(initial?.endDate ?? initialDate)
@@ -207,10 +210,12 @@ function EntryModal({ initial, defaultDate, onClose, onSaved }: EntryModalProps)
         <div>
           <Select
             label="Type"
-            options={Object.keys(TYPE_LABELS).map((t) => ({ value: t, label: TYPE_LABELS[t] }))}
+            options={Object.entries(TYPE_LABELS).map(([value, label]) => ({ value, label }))}
             id="calendar-entry-type"
             value={type}
-            onChange={(value) => setType(value as EntryType)}
+            onChange={(value) => {
+              if (isCalendarEntryType(value)) setType(value)
+            }}
           />
         </div>
         <div>
@@ -337,11 +342,11 @@ export default function CalendarPage() {
 
   const { data: entriesStartYear = [] } = useQuery({
     ...getApiV1CalendarOptions({ query: { year: startYear } }),
-    select: (d) => (d ?? []) as CalendarEntryDto[],
+    select: (d) => d ?? [],
   })
   const { data: entriesEndYear = [] } = useQuery({
     ...getApiV1CalendarOptions({ query: { year: endYear } }),
-    select: (d) => (d ?? []) as CalendarEntryDto[],
+    select: (d) => d ?? [],
   })
 
   const allEntries: CalendarEntryDto[] = [
@@ -357,7 +362,7 @@ export default function CalendarPage() {
   const { data: defaults = [] } = useQuery({
     ...getApiV1CalendarDefaultsOptions({ query: { year: schoolStartYear } }),
     enabled: isAdmin && !hasEntries,
-    select: (d) => (d ?? []) as DefaultHolidayDto[],
+    select: (d) => d ?? [],
   })
 
   const seedMutation = useMutation({

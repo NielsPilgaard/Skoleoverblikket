@@ -1,25 +1,25 @@
 import { useState, useRef, useEffect } from 'react'
-import type { CalendarEntryDto } from '../../api/client'
+import type { CalendarEntryDto, CalendarEntryType } from '../../api/client'
 import { capitalizeFirst } from '../../lib/absence'
 import { getISOWeek } from '../../utils/isoWeek'
 import { WeekStepper } from '../ui/select'
 import { DataTable } from '../ui/list'
 
-export const TYPE_LABELS: Record<string, string> = {
+export const TYPE_LABELS: Record<CalendarEntryType, string> = {
   Ferie: 'Ferie',
   Lukkedag: 'Lukkedag',
   Arbejdsdag: 'Arbejdsdag',
   Begivenhed: 'Begivenhed',
 }
 
-export const TYPE_COLORS: Record<string, string> = {
+export const TYPE_COLORS: Record<CalendarEntryType, string> = {
   Ferie: 'bg-blue-200 text-blue-900',
   Lukkedag: 'bg-red-200 text-red-900',
   Arbejdsdag: 'bg-amber-200 text-amber-900',
   Begivenhed: 'bg-purple-200 text-purple-900',
 }
 
-export const TYPE_BADGE_COLORS: Record<string, string> = {
+export const TYPE_BADGE_COLORS: Record<CalendarEntryType, string> = {
   Ferie: 'bg-blue-100 text-blue-800',
   Lukkedag: 'bg-red-100 text-red-800',
   Arbejdsdag: 'bg-amber-100 text-amber-800',
@@ -195,9 +195,9 @@ function DayPopover({
         {dayEntries.map((entry) => (
           <div key={`${entry.id}-${entry.startDate}`} className="flex items-start gap-1.5">
             <span
-              className={`shrink-0 inline-block px-1.5 py-0.5 rounded-full text-xs font-medium ${TYPE_BADGE_COLORS[entry.type ?? ''] ?? 'bg-gray-100 text-gray-700'}`}
+              className={`shrink-0 inline-block px-1.5 py-0.5 rounded-full text-xs font-medium ${TYPE_BADGE_COLORS[entry.type]}`}
             >
-              {TYPE_LABELS[entry.type ?? ''] ?? entry.type}
+              {TYPE_LABELS[entry.type]}
             </span>
             <span className="text-xs text-gray-800 flex-1 min-w-0 break-words py-0.5">
               {entry.title}
@@ -411,7 +411,7 @@ export function CalendarGrid({
                   cellDateStr <= highlightedRange.end
                 const dayEntries = isWeekend ? [] : getDayEntries(year, month, day, entries)
                 const firstEntry = dayEntries[0]
-                const colorClass = firstEntry ? (TYPE_COLORS[firstEntry.type ?? ''] ?? '') : ''
+                const colorClass = firstEntry ? TYPE_COLORS[firstEntry.type] : ''
                 const popoverKey = `${year}-${month}-${day}`
                 const isOpen = openPopover === popoverKey
 
@@ -512,9 +512,9 @@ export function CalendarGrid({
               header: 'Type',
               cell: (e) => (
                 <span
-                  className={`inline-block px-2 py-0.5 rounded-full text-xs font-medium ${TYPE_BADGE_COLORS[e.type ?? ''] ?? 'bg-gray-100 text-gray-700'}`}
+                  className={`inline-block px-2 py-0.5 rounded-full text-xs font-medium ${TYPE_BADGE_COLORS[e.type]}`}
                 >
-                  {TYPE_LABELS[e.type ?? ''] ?? e.type}
+                  {TYPE_LABELS[e.type]}
                 </span>
               ),
             },
