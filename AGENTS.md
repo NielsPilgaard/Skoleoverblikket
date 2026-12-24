@@ -106,6 +106,8 @@ Other skills: `/add-migration`, `/codegen`, `/ci-failure` (diagnose a red CI, PR
 
 A pre-commit hook (`.githooks/`, enabled by `npm install` in `web/`) formats staged files, so formatting never fails CI. Biome lint and TypeScript errors do. On PRs, `ci-fix.yml` lets Claude try one fix. `main` is branch-protected.
 
+Security updates: Dependabot's npm and NuGet patch and minor PRs merge themselves, and `vulnerability-fix.yml` lets Claude open a PR for what Dependabot can't fix ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#dependency-security-updates)).
+
 ### Cloud sessions
 
 With `CLAUDE_CODE_REMOTE=true` there is no Docker, so the steps above don't apply. `scripts/cloud-setup.sh` installs the .NET SDK and web dependencies.
