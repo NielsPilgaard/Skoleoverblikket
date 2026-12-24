@@ -302,23 +302,6 @@ CD ([cd.yml](../.github/workflows/cd.yml)) watches prod for 15 minutes after eac
 | `ELMAHIO_READ_API_KEY` | secret | elmah.io key with only *Messages – Read*: the error spike check. |
 | `ELMAH_MIN_ERRORS`, `ELMAH_SPIKE_FACTOR` | variable | Spike threshold: fail when errors for the new version exceed `max(min, factor × baseline)`. Default 10 and 5. |
 
-### Dependency security updates
-
-Dependabot opens a PR when it can fix a vulnerable package. [vulnerability-fix.yml](../.github/workflows/vulnerability-fix.yml) lets Claude open one, once a day, for npm and NuGet alerts Dependabot couldn't fix. Those PRs, majors, Docker images and GitHub Actions are merged by hand.
-
-[dependabot-auto-merge.yml](../.github/workflows/dependabot-auto-merge.yml) merges Dependabot's npm and NuGet patch and minor PRs once the required checks pass, and the merge deploys as usual. It needs a GitHub App, because a merge made with the default Actions token doesn't start CI on `main`, so nothing would deploy. Without the secrets it does nothing.
-
-1. [Create the app](https://github.com/settings/apps/new?name=skoleoverblikket-auto-merge&url=https://github.com/NielsPilgaard/Skoleoverblikket&webhook_active=false&public=false&contents=write&pull_requests=write). The link fills in the form: *Contents* and *Pull requests* read and write, no webhook, only on this account.
-2. Generate a private key on the app's page, then install the app on this repository only.
-3. Add both secrets under Settings → Secrets and variables → **Dependabot**, not Actions, since runs started by Dependabot can't read Actions secrets:
-
-| Name | Value |
-| --- | --- |
-| `AUTOMERGE_APP_CLIENT_ID` | The app's client ID. |
-| `AUTOMERGE_APP_PRIVATE_KEY` | The whole downloaded `.pem` file. Delete the file afterwards. |
-
-To stop auto-merging, delete the secrets or uninstall the app.
-
 ---
 
 ## Frontend

@@ -2,8 +2,6 @@
 # security updates (a known vulnerability) still open right away, grouped into one PR per ecosystem.
 # Needs "Dependabot security updates" on in the repo settings (it is).
 # The ignore rules below also apply to security updates.
-# Patch and minor npm/NuGet PRs merge themselves (workflows/dependabot-auto-merge.yml). What Dependabot can't
-# fix goes to Claude (workflows/vulnerability-fix.yml).
 version: 2
 updates:
   - package-ecosystem: nuget
