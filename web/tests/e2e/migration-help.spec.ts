@@ -1,6 +1,6 @@
 import { type APIRequestContext, expect, test } from '@playwright/test'
 
-// Free migration help (task 56): the landing page offers it, /book-demo?emne=flytning asks for the
+// Free migration help (tasks 56 and 101): the landing page offers it, /book-demo?emne=flytning asks for the
 // current system, and Importer data links there.
 const SITE_URL = process.env.SITE_URL ?? 'http://localhost:4321'
 
@@ -19,6 +19,21 @@ test('Importer data links to the migration help form', async ({ page }) => {
     'href',
     /\/book-demo\?emne=flytning$/,
   )
+  await expect(page.getByTestId('migration-guide-link')).toHaveAttribute('href', /\/skift-system$/)
+})
+
+test('landing page → /skift-system → flyttehjælp form', async ({ page, request }) => {
+  await skipWithoutSite(request)
+
+  await page.goto(SITE_URL)
+  await expect(page.getByTestId('audience-switch-link')).toHaveAttribute('href', '/skift-system')
+  await page.getByTestId('hero-switch-link').click()
+  await expect(page.getByTestId('switch-heading')).toBeVisible()
+  await expect(page.getByTestId('switch-system').filter({ hasText: 'Skoleintra' })).toBeVisible()
+
+  await page.getByTestId('switch-cta').click()
+  await expect(page.getByTestId('migration-heading')).toBeVisible()
+  await expect(page.getByTestId('migration-guide-link')).toHaveAttribute('href', '/skift-system')
 })
 
 test('landing page → flyttehjælp form → request is sent as Migration', async ({ page, request }) => {

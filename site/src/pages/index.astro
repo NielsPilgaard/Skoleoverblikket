@@ -92,6 +92,13 @@ const jsonLd = [
             Book en demo
           </a>
         </div>
+        <a
+          href="/skift-system"
+          data-testid="hero-switch-link"
+          class="inline-block mt-5 text-base font-medium text-brand-700 underline hover:text-brand-900"
+        >
+          Skifter I fra et andet system?
+        </a>
         <p class="mt-5 text-sm text-gray-400">
           Intet kreditkort · Ingen binding · Klar til brug samme dag
         </p>
@@ -231,6 +238,7 @@ const jsonLd = [
           <AudienceItem
             title="Skoler der vil skifte system"
             description="Skift fra et gammelt eller dyrt system. Vi flytter jeres skema og stamdata gratis."
+            link={{ href: '/skift-system', text: 'Se, hvordan I skifter', testId: 'audience-switch-link' }}
           />
           <AudienceItem
             title="Skoler med begrænset IT-erfaring"

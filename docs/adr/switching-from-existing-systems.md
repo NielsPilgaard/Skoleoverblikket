@@ -84,4 +84,4 @@ Nearly every school already has a system. They won't switch if switching means r
 ## References
 
 - **REF-001**: [PRD § Migration from competitors](../PRD.md#migration-from-competitors)
-- **REF-002**: Tasks [56](../../tasks/56-free-migration-help.md), [57](../../tasks/57-migration-cli.md), [100](../../tasks/100-whole-school-schedule-import.md), [101](../../tasks/101-switching-pages.md), [102](../../tasks/102-local-pseudonymizer.md)
+- **REF-002**: Tasks [56](../../tasks/56-free-migration-help.md), [57](../../tasks/57-migration-cli.md), [100](../../tasks/100-whole-school-schedule-import.md), [101](../../tasks/completed/101-switching-pages.md), [102](../../tasks/102-local-pseudonymizer.md)
