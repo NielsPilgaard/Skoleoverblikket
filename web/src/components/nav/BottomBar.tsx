@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../auth/useAuth'
+import { feedbackEnabled, openFeedback } from '../../lib/feedback'
 import RoleSwitcher from '../RoleSwitcher'
 import {
   buildNavBlocks,
@@ -237,6 +238,20 @@ function MoreSheet({ id, items, footer, tabs, recent, onClose }: MoreSheetProps)
                 {footer.map((item) => (
                   <SheetLink key={item.to} item={item} onNavigate={closeAfterLink} />
                 ))}
+                {feedbackEnabled && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose(false)
+                      openFeedback()
+                    }}
+                    data-testid="more-feedback"
+                    className="flex items-center gap-3 w-full min-h-11 px-3 rounded-lg text-[15px] text-gray-800 hover:bg-gray-50 active:bg-gray-100"
+                  >
+                    <span className="shrink-0 text-gray-500">{navIcons.help}</span>
+                    Meld fejl eller idé
+                  </button>
+                )}
                 <RoleSwitcher onDark={false} />
                 <button
                   type="button"
