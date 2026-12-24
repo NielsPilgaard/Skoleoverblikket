@@ -114,7 +114,7 @@ Left:
 - [ ] Founder welcome email: add one sentence ("Kommer I fra et andet system, sætter jeg gerne jeres skema op gratis. Svar bare på den her mail."). Not done here because Niels wrote that email in his own voice.
 - [ ] Niels: make sure `support@skoleoverblikket.dk` exists in Zoho (precondition for D3).
 - [ ] Niels: read the runbook's Danish templates before the first migration.
-- [ ] [Task 101](101-switching-pages.md): the /skift-system page and the hero link.
+- [x] [Task 101](completed/101-switching-pages.md): the /skift-system page and the hero link.
 
 ## Testing
 
