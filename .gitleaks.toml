@@ -36,3 +36,9 @@ regexes = [
 # "key..." settings (Keycloak__Authority: http://keycloak:8080/..., KC_DB_URL: ...keycloak-db:5432/keycloak).
 description = "Keycloak URLs mistaken for keys"
 regexes = ['''^(8080/realms/(Skoleoverblikket|Skoleplanen)|5432/keycloak)$''']
+
+[[allowlists]]
+# web/src/lib/feedback.ts: Kupro's publishable feedback key. It ships in the app's JavaScript, and can only
+# send feedback reports from the sites allowed in Kupro. Other kfb_ keys are still caught.
+description = "Kupro publishable feedback key"
+regexes = ['''^kfb_pub_2SdA4j4bPoRiDIZCpnqHbJ7T$''']

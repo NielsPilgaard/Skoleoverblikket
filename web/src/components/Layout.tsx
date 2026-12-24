@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { Link, Outlet } from 'react-router-dom'
 import Sidebar from './Sidebar'
 import { useSchoolBrand } from './nav/useSchoolBrand'
@@ -9,6 +10,7 @@ import NotificationBell from './NotificationBell'
 import { useQuery } from '@tanstack/react-query'
 import { getApiV1BillingSubscriptionOptions } from '../api/generated/@tanstack/react-query.gen'
 import { useAuth } from '../auth/useAuth'
+import { startFeedback } from '../lib/feedback'
 
 function SubscriptionBanner() {
   const { isAdmin } = useAuth()
@@ -92,11 +94,13 @@ function MobileTopBar() {
 
 export default function Layout() {
   const inactiveModule = useInactiveModule()
+  useEffect(startFeedback, [])
 
   if (inactiveModule) return <ModuleInactiveScreen moduleName={inactiveModule} />
 
   return (
-    <div className="flex h-dvh bg-brand-50 overflow-hidden">
+    // data-sensitive: see lib/feedback.ts.
+    <div data-sensitive className="flex h-dvh bg-brand-50 overflow-hidden">
       <Sidebar />
 
       {/* Ends above the phone's bottom bar, so page content and sticky footers never sit under it. */}

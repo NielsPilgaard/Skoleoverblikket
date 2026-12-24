@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import { useAuth } from '../auth/useAuth'
+import { feedbackEnabled, openFeedback } from '../lib/feedback'
 import Logo from './Logo'
 import NotificationBell from './NotificationBell'
 import RoleSwitcher from './RoleSwitcher'
@@ -222,6 +223,17 @@ export default function Sidebar() {
           .map((item) => (
             <NavItemLink key={item.to} item={item} />
           ))}
+        {feedbackEnabled && (
+          <button
+            type="button"
+            onClick={openFeedback}
+            data-testid="feedback-button"
+            className="flex items-center gap-3 w-full px-3 py-2.5 rounded-md text-sm font-medium text-brand-200 hover:bg-brand-800 hover:text-white transition-colors"
+          >
+            {navIcons.help}
+            Meld fejl eller idé
+          </button>
+        )}
         <RoleSwitcher />
         <NavLink
           to="/min-konto"
