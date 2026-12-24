@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { Modal } from '../components/Modal'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
@@ -16,18 +16,18 @@ import { DataTable } from '../components/ui/list'
 import { Select } from '../components/ui/select'
 
 const COURSE_COLOR_PALETTE = [
-  '#3b82f6', // blue
-  '#8b5cf6', // purple
-  '#14b8a6', // teal
-  '#f97316', // orange
-  '#ec4899', // pink
-  '#6366f1', // indigo
-  '#06b6d4', // cyan
-  '#eab308', // yellow
-  '#84cc16', // lime
-  '#f43f5e', // rose
-  '#10b981', // emerald
-  '#f59e0b', // amber
+  { value: '#3b82f6', name: 'Blå' },
+  { value: '#8b5cf6', name: 'Lilla' },
+  { value: '#14b8a6', name: 'Blågrøn' },
+  { value: '#f97316', name: 'Orange' },
+  { value: '#ec4899', name: 'Pink' },
+  { value: '#6366f1', name: 'Indigo' },
+  { value: '#06b6d4', name: 'Cyan' },
+  { value: '#eab308', name: 'Gul' },
+  { value: '#84cc16', name: 'Limegrøn' },
+  { value: '#f43f5e', name: 'Rosa' },
+  { value: '#10b981', name: 'Smaragdgrøn' },
+  { value: '#f59e0b', name: 'Rav' },
 ]
 
 interface CourseModalProps {
@@ -38,6 +38,7 @@ interface CourseModalProps {
 
 function CourseModal({ initial, onClose, onSaved }: CourseModalProps) {
   const qc = useQueryClient()
+  const fieldId = useId()
   const [name, setName] = useState(initial?.name ?? '')
   const [description, setDescription] = useState(initial?.description ?? '')
   const [color, setColor] = useState<string | null>(initial?.color ?? null)
@@ -74,8 +75,15 @@ function CourseModal({ initial, onClose, onSaved }: CourseModalProps) {
     <Modal isOpen onClose={onClose} title={initial ? 'Rediger fag' : 'Opret fag'}>
       <div className="px-6 py-5 space-y-4">
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Navn *</label>
+          <label
+            htmlFor={`${fieldId}-name`}
+            className="block text-sm font-medium text-gray-700 mb-1"
+          >
+            Navn *
+          </label>
           <input
+            id={`${fieldId}-name`}
+            required
             value={name}
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => {
@@ -89,8 +97,14 @@ function CourseModal({ initial, onClose, onSaved }: CourseModalProps) {
           />
         </div>
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Beskrivelse</label>
+          <label
+            htmlFor={`${fieldId}-description`}
+            className="block text-sm font-medium text-gray-700 mb-1"
+          >
+            Beskrivelse
+          </label>
           <input
+            id={`${fieldId}-description`}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             onKeyDown={(e) => {
@@ -117,14 +131,16 @@ function CourseModal({ initial, onClose, onSaved }: CourseModalProps) {
             onChange={(value) => setCategory(value as SubjectCategory | '')}
           />
         </div>
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-2">Farve</label>
+        <fieldset>
+          <legend className="block text-sm font-medium text-gray-700 mb-2">Farve</legend>
           <div className="flex flex-wrap gap-2">
-            {COURSE_COLOR_PALETTE.map((c) => (
+            {COURSE_COLOR_PALETTE.map(({ value: c, name: colorName }) => (
               <button
                 key={c}
                 type="button"
                 onClick={() => setColor(color === c ? null : c)}
+                aria-label={colorName}
+                aria-pressed={color === c}
                 className="w-7 h-7 rounded-full border-2 transition-transform hover:scale-110"
                 style={{
                   backgroundColor: c,
@@ -132,7 +148,7 @@ function CourseModal({ initial, onClose, onSaved }: CourseModalProps) {
                   outline: color === c ? '2px solid white' : 'none',
                   outlineOffset: '-3px',
                 }}
-                title={c}
+                title={colorName}
               />
             ))}
             {color && (
@@ -141,12 +157,13 @@ function CourseModal({ initial, onClose, onSaved }: CourseModalProps) {
                 onClick={() => setColor(null)}
                 className="w-7 h-7 rounded-full border border-gray-300 flex items-center justify-center text-gray-400 hover:text-gray-600 text-xs"
                 title="Fjern farve"
+                aria-label="Fjern farve"
               >
-                ✕
+                <span aria-hidden="true">✕</span>
               </button>
             )}
           </div>
-        </div>
+        </fieldset>
         {isError && <p className="text-sm text-red-600">Der opstod en fejl. Prøv igen.</p>}
       </div>
       <div className="px-6 py-4 border-t border-gray-100 flex justify-end gap-3">
