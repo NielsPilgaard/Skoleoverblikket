@@ -42,3 +42,11 @@ regexes = ['''^(8080/realms/(Skoleoverblikket|Skoleplanen)|5432/keycloak)$''']
 # send feedback reports from the sites allowed in Kupro. Other kfb_ keys are still caught.
 description = "Kupro publishable feedback key"
 regexes = ['''^kfb_pub_2SdA4j4bPoRiDIZCpnqHbJ7T$''']
+
+[[rules]]
+# The key file of the local pseudonymiser (api/tools/Skoleoverblikket.Pseudonymize): a school's real names. The
+# tool refuses to put it in a git repo; this catches one that was copied here by hand.
+id = "pseudonym-key"
+description = "Key file with a school's real names"
+regex = '''"marker":\s*"(SKOLEOVERBLIKKET-PSEUDONYM-KEY)"'''
+keywords = ["skoleoverblikket-pseudonym-key"]

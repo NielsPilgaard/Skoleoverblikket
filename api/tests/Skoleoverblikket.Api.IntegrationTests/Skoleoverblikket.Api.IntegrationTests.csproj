@@ -15,6 +15,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\Skoleoverblikket.Api\Skoleoverblikket.Api.csproj" />
+    <!-- PseudonymizeTests runs it as a process. The alias keeps its Program class apart from the API's. -->
+    <ProjectReference Include="..\..\tools\Skoleoverblikket.Pseudonymize\Skoleoverblikket.Pseudonymize.csproj" Aliases="pseudonymize" />
   </ItemGroup>
 
   <ItemGroup>

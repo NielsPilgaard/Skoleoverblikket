@@ -4,6 +4,7 @@
   </Folder>
   <Folder Name="/api/tools/">
     <Project Path="api/tools/Skoleoverblikket.LoadSeed/Skoleoverblikket.LoadSeed.csproj" />
+    <Project Path="api/tools/Skoleoverblikket.Pseudonymize/Skoleoverblikket.Pseudonymize.csproj" />
   </Folder>
   <Folder Name="/api/tests/">
     <Project Path="api/tests/Skoleoverblikket.Api.IntegrationTests/Skoleoverblikket.Api.IntegrationTests.csproj" />

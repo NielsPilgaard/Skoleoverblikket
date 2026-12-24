@@ -50,6 +50,8 @@ The primary and highest-value test layer. Spin up the full ASP.NET Core pipeline
 
 **Example scope**: one test class per feature area (`ConflictDetectionTests`, `StaffInvitationTests`, `VacationRegistrationTests`), not one per controller or service.
 
+**Local tools** (`api/tools/`) have the command line as their public interface, so they are tested through it: `PseudonymizeTests` runs the tool as a process on made-up files and checks the output. Never use a real school's file, or the pseudonymiser's output, as a fixture.
+
 ### 2. Playwright e2e tests (critical flows only)
 
 For user flows that span frontend + backend and where a broken UI is a broken product. Target the flows a non-technical user would hit and not know how to recover from.
