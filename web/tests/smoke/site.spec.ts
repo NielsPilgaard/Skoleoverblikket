@@ -43,6 +43,12 @@ test('the site serves llms.txt and Markdown copies', async ({ request }) => {
   }
 })
 
+test('a trailing slash redirects to the page', async ({ request }) => {
+  const res = await request.get(`${site}/om/?a=1`, { maxRedirects: 0 })
+  expect(res.status()).toBe(301)
+  expect(res.headers().location).toBe('/om?a=1')
+})
+
 test('files that do not exist are 404 on both hosts, not a page', async ({ request, baseURL }) => {
   for (const host of [site, baseURL]) {
     for (const path of ['/.well-known/mcp.json', '/openapi.json', '/nope.txt']) {
