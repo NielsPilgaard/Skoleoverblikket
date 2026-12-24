@@ -1,0 +1,179 @@
+---
+import Base from '../layouts/Base.astro'
+
+const steps = [
+  [
+    'Send os jeres skema',
+    'Opret skolen gratis, og send os det skema, I har i dag. Så sætter vi klasser, fag, lokaler, medarbejdere og ugeskema op. I kan også indlæse skemaet selv, én klasse ad gangen.',
+  ],
+  [
+    'Sæt elever og forældre ind',
+    'I kopierer listen fra jeres nuværende system eller fra Excel og sætter den ind. Det tager minutter, ikke timer.',
+  ],
+  [
+    'Vi tjekker det sammen',
+    'I ser skemaet igennem og siger til, hvis noget er forkert. Så retter vi det.',
+  ],
+]
+
+interface System {
+  name: string
+  /** What the school sends or loads. Menu names only where the vendor documents them. */
+  send: string
+  /** True only when the school can load the file itself today. Otherwise we do it for them. */
+  selfServe?: boolean
+}
+
+// Product names only: no logos, no claims about the systems (switching-from-existing-systems ADR, IMP-004).
+const systems: System[] = [
+  {
+    name: 'Excel og andre regneark',
+    send: 'Regnearket med skemaet, som Excel (.xlsx) eller CSV. Lister over elever, forældre og medarbejdere kopierer I direkte ind.',
+    selfServe: true,
+  },
+  {
+    name: 'Skoleintra og Forældreintra',
+    send: 'Klassernes ugeskemaer som PDF eller skærmbilleder.',
+  },
+  {
+    name: 'gp-Untis',
+    send: 'Klassernes skemaer som PDF. I kan også sende lektionsfilen GPU002.TXT, som Untis laver under import/eksport i filmenuen.',
+  },
+  {
+    name: 'Tabulex',
+    send: 'Skemaet som CSV-fil: Filer → Eksporter til CSV-fil. Klassernes skemaer som PDF er også fint.',
+  },
+  { name: 'Lectio', send: 'Klassernes ugeskemaer som PDF eller skærmbilleder.' },
+  { name: 'Lexon', send: 'Klassernes skemaer som PDF, eller den fil programmet kan eksportere.' },
+  { name: 'tplan', send: 'Klassernes skemaer som PDF, eller den fil programmet kan eksportere.' },
+  {
+    name: 'GAS skema',
+    send: 'Klassernes skemaer som PDF, eller den fil programmet kan eksportere.',
+  },
+  {
+    name: 'PC-tavlen (Emos)',
+    send: 'Klassernes skemaer som PDF, eller den fil programmet kan eksportere.',
+  },
+  { name: 'Iterna', send: 'Klassernes skemaer som PDF, eller den fil programmet kan eksportere.' },
+]
+---
+
+<Base
+  title="Skift system uden at taste det hele ind igen"
+  description="Skift til Skoleoverblikket fra Skoleintra, Untis, Tabulex, Lectio eller Excel. Se, hvad I skal sende. Vi flytter jeres skema og stamdata gratis."
+>
+  <main class="flex-1">
+    <section class="py-20 px-6 text-center bg-gradient-to-b from-brand-50 to-white">
+      <div class="max-w-3xl mx-auto">
+        <h1
+          data-testid="switch-heading"
+          class="font-display text-4xl sm:text-5xl font-semibold text-brand-900 leading-tight"
+        >
+          Skift uden at taste det hele ind igen
+        </h1>
+        <p class="mt-6 text-lg text-gray-600 max-w-xl mx-auto">
+          Vi flytter jeres skema og stamdata gratis, og vi kan læse skemaet fra det, I bruger i dag.
+        </p>
+        <a
+          href="/book-demo?emne=flytning"
+          data-testid="switch-cta"
+          class="inline-block mt-8 px-6 py-3 bg-brand-600 text-white text-base font-medium rounded-lg hover:bg-brand-700 transition-colors"
+        >
+          Få hjælp til at flytte
+        </a>
+      </div>
+    </section>
+
+    <section class="py-16 px-6 bg-white">
+      <div class="max-w-4xl mx-auto">
+        <h2 class="font-display text-3xl font-semibold text-center text-brand-900 mb-10">
+          Sådan foregår det
+        </h2>
+        <ol class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          {steps.map(([title, text], i) => (
+            <li class="p-5 rounded-xl bg-white border border-brand-100">
+              <span class="flex items-center justify-center w-8 h-8 mb-3 rounded-full bg-brand-600 text-white text-sm font-semibold" aria-hidden="true">
+                {i + 1}
+              </span>
+              <h3 class="font-semibold text-gray-900 mb-1">{title}</h3>
+              <p class="text-sm text-gray-600 leading-relaxed">{text}</p>
+            </li>
+          ))}
+        </ol>
+        <p class="mt-6 text-sm text-center text-gray-500">
+          Gamle beskeder, ugeplaner, fravær og filer flytter vi ikke.
+        </p>
+      </div>
+    </section>
+
+    <section class="py-16 px-6 bg-brand-50 border-t border-brand-100">
+      <div class="max-w-4xl mx-auto">
+        <h2 class="font-display text-3xl font-semibold text-center text-brand-900 mb-4">
+          Hvad bruger I i dag?
+        </h2>
+        <p class="text-center text-gray-600 mb-10 max-w-xl mx-auto">
+          Find jeres system, og se, hvad I skal sende.
+        </p>
+        <ul class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {systems.map(({ name, send, selfServe }) => (
+            <li data-testid="switch-system" class="p-5 rounded-xl bg-white border border-brand-100">
+              <h3 class="font-semibold text-gray-900 mb-1">{name}</h3>
+              <p class="text-sm text-gray-600 leading-relaxed">{send}</p>
+              <p class="mt-3 text-sm font-medium text-brand-700">
+                {selfServe ? 'Indlæs selv, eller send det til os' : 'Send det til os, så sætter vi det op'}
+              </p>
+            </li>
+          ))}
+        </ul>
+
+        <div class="mt-10 p-6 rounded-xl bg-white border border-brand-100">
+          <h3 class="font-display text-xl font-semibold text-brand-900 mb-2">Bruger I noget andet?</h3>
+          <p class="text-gray-600 leading-relaxed">
+            Det gør ikke noget. Send os nogle af jeres skemaer som CSV, PDF eller Excel. Send gerne
+            flere, og gerne nogle, der ligner hinanden så lidt som muligt. Vi svarer inden for 1–2
+            hverdage, og få arbejdsdage efter, at vi har fået skemaerne, kan I selv indlæse resten.
+          </p>
+          <p class="mt-3 text-gray-600 leading-relaxed">
+            Vil I hellere i gang med det samme? Har I en klasses skema som Excel, CSV eller PDF, kan
+            I selv indlæse det i Skoleoverblikket. I ser lektionerne som forslag, før noget bliver
+            gemt.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section class="py-16 px-6 bg-white border-t border-gray-100">
+      <div class="max-w-2xl mx-auto">
+        <h2 class="font-display text-3xl font-semibold text-brand-900 mb-6">
+          Hvad sker der med persondata?
+        </h2>
+        <ul class="list-disc pl-5 space-y-3 text-gray-600 leading-relaxed">
+          <li>
+            Elever og forældre sætter I selv ind, så børnenes oplysninger ikke skal forbi os på mail.
+            Send os ikke elev- eller forældrelister. Vi hjælper gerne over et videoopkald.
+          </li>
+          <li>De skemaer, I sender os, bliver i EU, og vi sletter dem, når vi er færdige.</li>
+          <li>
+            Når I selv indlæser et skema, læses det af AI, der kører i EU. I bestemmer selv, om
+            AI-funktioner er slået til.
+          </li>
+          <li>
+            I accepterer{' '}
+            <a href="/databehandleraftale" class="text-brand-700 underline hover:text-brand-900">
+              databehandleraftalen
+            </a>
+            , når I opretter skolen, og altså før I sender os noget.
+          </li>
+        </ul>
+        <div class="mt-10 text-center">
+          <a
+            href="/book-demo?emne=flytning"
+            class="inline-block px-6 py-3 bg-brand-600 text-white text-base font-medium rounded-lg hover:bg-brand-700 transition-colors"
+          >
+            Få hjælp til at flytte
+          </a>
+        </div>
+      </div>
+    </section>
+  </main>
+</Base>

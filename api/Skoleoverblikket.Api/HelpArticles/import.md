@@ -11,4 +11,4 @@ roles: admin
 4. Tryk **Importér**.
 5. Bagefter kan du sende invitationer til dem, der ikke har en konto, med **Send invitationer**.
 
-Kommer I fra et andet system, sætter vi jeres skema op gratis. Tryk **Få hjælp** øverst på siden.
+Kommer I fra et andet system, sætter vi jeres skema op gratis. Øverst på siden kan I trykke **Se hvordan** for at se, hvad I skal sende, eller **få hjælp** for at skrive til os.
