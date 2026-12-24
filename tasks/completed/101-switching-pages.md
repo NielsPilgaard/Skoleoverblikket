@@ -8,20 +8,36 @@ description: >-
   for help. Linked from the landing page hero, the audience card, book-demo and
   the in-app Importer data page. Agent-readable. Part of the
   switching-from-existing-systems decision.
-status: 'Proposed'
+status: 'Completed'
 ---
 
 # Skift til Skoleoverblikket
 
 ## TL;DR
 
-A prospect with Skoleintra or Untis asks one thing first: "how much work is it to move?" The site doesn't answer today. The audience card even says help "kan købes som tillægsservice" ([index.astro](../site/src/pages/index.astro), card "Skoler der vil skifte system"). Add one page, **/skift-system**, that answers it per system in plain Danish, and link it from where prospects decide. Decision: [switching-from-existing-systems](../docs/adr/switching-from-existing-systems.md).
+A prospect with Skoleintra or Untis asks one thing first: "how much work is it to move?" The site doesn't answer today. The audience card even says help "kan købes som tillægsservice" ([index.astro](../../site/src/pages/index.astro), card "Skoler der vil skifte system"). Add one page, **/skift-system**, that answers it per system in plain Danish, and link it from where prospects decide. Decision: [switching-from-existing-systems](../../docs/adr/switching-from-existing-systems.md).
+
+## Built (2026-12-23, branch `feat/101-switching-pages`)
+
+`/skift-system` ([skift-system.astro](../../site/src/pages/skift-system.astro)), linked from the hero, the audience card, `/book-demo?emne=flytning`, Importer data and the setup wizard. Covered by `migration-help.spec.ts`.
+
+Choices made while building:
+
+- **Name**: `/skift-system`, as proposed.
+- **Reply time**: "inden for 1–2 hverdage", not "samme dag". The form and the runbook promise 1–2 hverdage, and two public promises must not disagree. The [ADR](../../docs/adr/switching-from-existing-systems.md) still says same day.
+- **Only Excel/regneark is marked "Indlæs selv"**. The rest say "Send det til os" until [100](../100-whole-school-schedule-import.md) ships a reader; change `selfServe` on the card then. The page also says any klasse's schema as Excel, CSV or PDF can be loaded by the school, which works today.
+- **Menu paths** only for gp-Untis (its web help) and Tabulex (from task 100). No public documentation was found for the others, so their cards say what to send, not where to click.
+- **Create the school first**, before sending us a schema: schemas hold staff names, and signup is where the databehandleraftale is accepted.
+- **AI is mentioned** under personal data, because the self-serve schema import uses it.
+- **The button appears twice**, at the top and the bottom, since the page is long on a phone.
+- **The in-app line** is shared, so the setup wizard got the same link as Importer data.
+- **No screen recording.** None of the promo clips shows the schema import. Record one with `/demo-video` if wanted.
 
 ## Context
 
-- Public pages are the Astro site in `site/`. A new page needs `site/src/pages/<path>.astro` and a row in `site/src/lib/routes.ts` (title, llms.txt note, section, lastModified). See [FEATURES.md](../docs/FEATURES.md#agent-readable-site).
-- [56 Gratis flyttehjælp](56-free-migration-help.md) changes the audience card copy and adds `/book-demo?emne=flytning` with "Hvilket system bruger I i dag?". This page links to that form; build 56 first or in the same PR.
-- What we can import today: paste import of elever og forældre, medarbejdere, klasser, lokaler, bestyrelse (`/import`); per-klasse schema from Excel, CSV or PDF via AI ([25](25-schema-import.md)). Coming: whole-school import from timetabling tools ([100](100-whole-school-schedule-import.md)).
+- Public pages are the Astro site in `site/`. A new page needs `site/src/pages/<path>.astro` and a row in `site/src/lib/routes.ts` (title, llms.txt note, section, lastModified). See [FEATURES.md](../../docs/FEATURES.md#agent-readable-site).
+- [56 Gratis flyttehjælp](../56-free-migration-help.md) changes the audience card copy and adds `/book-demo?emne=flytning` with "Hvilket system bruger I i dag?". This page links to that form; build 56 first or in the same PR.
+- What we can import today: paste import of elever og forældre, medarbejdere, klasser, lokaler, bestyrelse (`/import`); per-klasse schema from Excel, CSV or PDF via AI ([25](../25-schema-import.md)). Coming: whole-school import from timetabling tools ([100](../100-whole-school-schedule-import.md)).
 - Only claim what works when the page ships. List a system as "vi hjælper jer" until its reader exists, then as "indlæs selv".
 
 ## Proposed scope

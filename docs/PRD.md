@@ -245,7 +245,7 @@ There is **no national standard timetable exchange format** in Denmark. STIL's S
 
 ### How schools switch
 
-Switching from an existing system is a product priority: free migration help, self-serve importers, any other format supported from a sample file, and the public site leads with it. Decision and rationale: [switching-from-existing-systems](adr/switching-from-existing-systems.md). Tasks: [56](../tasks/56-free-migration-help.md), [57](../tasks/57-migration-cli.md), [100](../tasks/100-whole-school-schedule-import.md), [101](../tasks/101-switching-pages.md).
+Switching from an existing system is a product priority: free migration help, self-serve importers, any other format supported from a sample file, and the public site leads with it. Decision and rationale: [switching-from-existing-systems](adr/switching-from-existing-systems.md). Tasks: [56](../tasks/56-free-migration-help.md), [57](../tasks/57-migration-cli.md), [100](../tasks/100-whole-school-schedule-import.md), [101](../tasks/completed/101-switching-pages.md).
 
 ## AULA integration
 
