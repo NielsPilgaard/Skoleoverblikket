@@ -21,8 +21,11 @@ export interface Route {
   priority: number
 }
 
-// The front page lists features and the changelog's newest entry is usually a new one.
 const newestChange = changelog[0].date
+
+// The front page lists features and the changelog's newest entry is usually a new one, so its date
+// is the later of that and the last edit of the page itself. Set this one when you change the page.
+const frontPageEdited = '2026-12-25'
 
 /**
  * Every page of the site, except 404. The build fails if a page is missing here or a route has no
@@ -33,18 +36,18 @@ export const routes: Route[] = [
   {
     path: '/',
     title: 'Forside',
-    note: 'Hvad Skoleoverblikket er, alle funktioner, gratis flyttehjælp, priser og hvem det passer til',
+    note: 'Hvad Skoleoverblikket er, alle funktioner, gratis flyttehjælp, priser, spørgsmål og svar, og hvordan I får en demo',
     section: 'Produkt',
-    lastModified: newestChange,
+    lastModified: newestChange > frontPageEdited ? newestChange : frontPageEdited,
     changefreq: 'weekly',
     priority: 1,
   },
   {
     path: '/skift-system',
     title: 'Skift til Skoleoverblikket',
-    note: 'Hvordan en skole flytter fra Untis, Tabulex, Skoleintra, Lectio eller regneark, og hvad vi gør gratis',
+    note: 'Hvordan en skole flytter fra Skoleintra, Docendo, Untis, Tabulex, Lectio eller regneark, og hvad vi gør gratis',
     section: 'Produkt',
-    lastModified: '2026-12-23',
+    lastModified: '2026-12-25',
     changefreq: 'monthly',
     priority: 0.8,
   },

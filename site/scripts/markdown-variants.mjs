@@ -28,6 +28,8 @@ const turndown = new TurndownService({
 turndown.remove(['script', 'style', 'svg', 'button', 'form', 'noscript'])
 turndown.remove((node) => node.getAttribute?.('data-only') === 'Yearly')
 turndown.remove((node) => node.getAttribute?.('aria-hidden') === 'true')
+// Messages shown after an action, such as the demo form's thank-you.
+turndown.remove((node) => node.getAttribute?.('role') === 'status')
 // "-   item" is valid but reads oddly; one space is what people write.
 turndown.addRule('listItem', {
   filter: 'li',
