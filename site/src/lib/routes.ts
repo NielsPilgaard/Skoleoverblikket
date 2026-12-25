@@ -33,7 +33,7 @@ export const routes: Route[] = [
   {
     path: '/',
     title: 'Forside',
-    note: 'Hvad Skoleoverblikket er, alle funktioner, gratis flyttehjælp, priser og hvem det passer til',
+    note: 'Hvad Skoleoverblikket er, alle funktioner, gratis flyttehjælp, priser, spørgsmål og svar, og hvordan I får en demo',
     section: 'Produkt',
     lastModified: newestChange,
     changefreq: 'weekly',
@@ -42,9 +42,9 @@ export const routes: Route[] = [
   {
     path: '/skift-system',
     title: 'Skift til Skoleoverblikket',
-    note: 'Hvordan en skole flytter fra Untis, Tabulex, Skoleintra, Lectio eller regneark, og hvad vi gør gratis',
+    note: 'Hvordan en skole flytter fra Skoleintra, Docendo, Untis, Tabulex, Lectio eller regneark, og hvad vi gør gratis',
     section: 'Produkt',
-    lastModified: '2026-12-23',
+    lastModified: '2026-12-25',
     changefreq: 'monthly',
     priority: 0.8,
   },

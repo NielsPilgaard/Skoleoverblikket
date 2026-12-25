@@ -1,0 +1,177 @@
+---
+// The demo request form, with its thank-you message. /book-demo switches the data-emne parts to
+// migration help; anywhere else it asks for a demo.
+interface Props {
+  /** Without the message field: for the landing page, where fewer fields get more replies. */
+  short?: boolean
+}
+const { short = false } = Astro.props
+---
+
+<form id="demo-form" data-testid="demo-form" class="space-y-4">
+  <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+    <div>
+      <label for="navn" class="block text-sm font-medium text-gray-700 mb-1">
+        Navn <span class="text-red-500">*</span>
+      </label>
+      <input
+        id="navn"
+        name="navn"
+        data-testid="demo-name"
+        autocomplete="name"
+        type="text"
+        required
+        placeholder="Hanne Nielsen"
+        class="w-full px-4 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-hidden focus:ring-2 focus:ring-brand-500 focus:border-transparent"
+      />
+    </div>
+    <div>
+      <label for="skole" class="block text-sm font-medium text-gray-700 mb-1">
+        Skole <span class="text-red-500">*</span>
+      </label>
+      <input
+        id="skole"
+        name="skole"
+        data-testid="demo-school"
+        autocomplete="organization"
+        type="text"
+        required
+        placeholder="Haslev Friskole"
+        class="w-full px-4 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-hidden focus:ring-2 focus:ring-brand-500 focus:border-transparent"
+      />
+    </div>
+  </div>
+  <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+    <div>
+      <label for="email" class="block text-sm font-medium text-gray-700 mb-1">
+        E-mail <span class="text-red-500">*</span>
+      </label>
+      <input
+        id="email"
+        name="email"
+        data-testid="demo-email"
+        autocomplete="email"
+        type="email"
+        required
+        placeholder="hanne@haslev-friskole.dk"
+        class="w-full px-4 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-hidden focus:ring-2 focus:ring-brand-500 focus:border-transparent"
+      />
+    </div>
+    <div>
+      <label for="telefon" class="block text-sm font-medium text-gray-700 mb-1">
+        Telefon
+      </label>
+      <input
+        id="telefon"
+        name="telefon"
+        autocomplete="tel"
+        type="tel"
+        placeholder="12 34 56 78"
+        class="w-full px-4 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-hidden focus:ring-2 focus:ring-brand-500 focus:border-transparent"
+      />
+    </div>
+  </div>
+  <div data-emne="flytning" hidden>
+    <label for="nuvaerende-system" class="block text-sm font-medium text-gray-700 mb-1">
+      Hvilket system bruger I i dag?
+    </label>
+    <input
+      id="nuvaerende-system"
+      name="currentSystem"
+      data-testid="demo-current-system"
+      type="text"
+      maxlength="200"
+      placeholder="Fx Skoleintra, Docendo eller Excel"
+      class="w-full px-4 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-hidden focus:ring-2 focus:ring-brand-500 focus:border-transparent"
+    />
+  </div>
+  {!short && (
+  <div>
+    <label for="besked" class="block text-sm font-medium text-gray-700 mb-1">
+      Evt. besked
+    </label>
+    <textarea
+      id="besked"
+      name="besked"
+      rows="3"
+      placeholder="Fortæl os gerne lidt om jeres situation..."
+      class="w-full px-4 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-hidden focus:ring-2 focus:ring-brand-500 focus:border-transparent resize-none"
+    />
+  </div>
+  )}
+  <p id="demo-error" role="alert" class="hidden text-sm text-red-600 text-center">
+    Noget gik galt. Prøv igen eller skriv til kontakt@skoleoverblikket.dk.
+  </p>
+  <button
+    type="submit"
+    disabled
+    data-testid="demo-submit"
+    class="w-full py-3 bg-brand-600 text-white font-medium rounded-lg hover:bg-brand-700 transition-colors disabled:opacity-60"
+  >
+    <span data-emne="demo">Book gratis demo</span>
+    <span data-emne="flytning" hidden>Få hjælp til at flytte</span>
+  </button>
+  <p class="text-xs text-center text-gray-400">Vi svarer typisk inden for 1–2 hverdage</p>
+</form>
+
+<div id="demo-done" data-testid="demo-done" role="status" hidden class="text-center py-12 bg-brand-50 rounded-2xl border border-brand-100">
+  <div class="w-12 h-12 bg-brand-600 rounded-full flex items-center justify-center mx-auto mb-4">
+    <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" class="w-6 h-6" aria-hidden="true">
+      <polyline points="20 6 9 17 4 12" />
+    </svg>
+  </div>
+  <h2 class="font-display text-2xl font-semibold text-brand-900 mb-2">Tak!</h2>
+  <p data-emne="demo" class="text-gray-600">Vi kontakter dig hurtigst muligt med et tidspunkt.</p>
+  <p data-emne="flytning" hidden data-testid="migration-done" class="text-gray-600 px-6">
+    Vi skriver inden for 1–2 hverdage med, hvordan I sender os skemaet.
+  </p>
+</div>
+
+<script>
+  // Posts to the API's anonymous, rate-limited demo request endpoint. Traefik routes /api on
+  // this host to the API; in development astro.config.mjs proxies it.
+  const form = document.getElementById('demo-form') as HTMLFormElement | null
+  const error = document.getElementById('demo-error')
+  const done = document.getElementById('demo-done')
+  const button = form?.querySelector('button[type="submit"]') as HTMLButtonElement | null
+  form?.addEventListener('submit', async (event) => {
+    event.preventDefault()
+    // innerHTML keeps the variant spans, so the right label comes back after sending.
+    const label = button?.innerHTML ?? ''
+    if (button) {
+      button.disabled = true
+      button.textContent = 'Sender...'
+    }
+    error?.classList.add('hidden')
+    const data = new FormData(form)
+    const optional = (name: string) => (data.get(name) as string) || null
+    try {
+      const res = await fetch('/api/v1/demo-request', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          navn: data.get('navn'),
+          skole: data.get('skole'),
+          email: data.get('email'),
+          telefon: optional('telefon'),
+          besked: optional('besked'),
+          topic: form.dataset.topic ?? 'Demo',
+          currentSystem: optional('currentSystem'),
+        }),
+      })
+      if (!res.ok) throw new Error(String(res.status))
+      form.hidden = true
+      if (done) done.hidden = false
+    } catch {
+      error?.classList.remove('hidden')
+    } finally {
+      if (button) {
+        button.disabled = false
+        button.innerHTML = label
+      }
+    }
+  })
+  // The button starts disabled so a click before this script loads can't submit the form
+  // natively, which would reload the page with the details in the URL.
+  if (button) button.disabled = false
+</script>

@@ -11,13 +11,14 @@ import staaMaalMed from '../assets/media/staa-maal-med.png'
 import weekPlan from '../assets/media/ugeplan.png'
 import weekPlanSuggestion from '../assets/media/ugeplan-forslag.png'
 import substitutes from '../assets/media/vikardaekning.png'
+import DemoForm from '../components/DemoForm.astro'
 import Founder from '../components/Founder.astro'
-import AudienceItem from '../components/landing/AudienceItem.astro'
+import ClipFrame from '../components/landing/ClipFrame.astro'
 import FeatureCard from '../components/landing/FeatureCard.astro'
 import FeatureShowcase from '../components/landing/FeatureShowcase.astro'
 import ModuleCard from '../components/landing/ModuleCard.astro'
+import PhoneShowcase from '../components/landing/PhoneShowcase.astro'
 import RefundTooltip from '../components/landing/RefundTooltip.astro'
-import TrustItem from '../components/landing/TrustItem.astro'
 import Base from '../layouts/Base.astro'
 import { appLink, SITE_URL } from '../lib/site'
 import {
@@ -63,52 +64,209 @@ const jsonLd = [
     email: 'kontakt@skoleoverblikket.dk',
   },
 ]
+
+const faq: { question: string; answer: string; link?: { href: string; text: string } }[] = [
+  {
+    question: 'Hvor besværligt er det at skifte?',
+    answer:
+      'I sender os det skema, I har i dag, og så sætter vi klasser, fag, lokaler, medarbejdere og ugeskema op. Det er gratis, også i prøveperioden. Elever og forældre kopierer I selv ind fra en liste.',
+    link: { href: '/skift-system', text: 'Se, hvad I skal sende' },
+  },
+  {
+    question: 'Hvad sker der, når de 30 dage er gået?',
+    answer:
+      'I bliver ikke trukket for noget. Vil I fortsætte, vælger I et abonnement og betaler med kort. Gør I ikke det, kan I stadig se det, I har lavet, men ikke ændre i det.',
+  },
+  {
+    question: 'Skal vi købe det hele?',
+    answer:
+      'Nej. Basis er nok til skema, medarbejdere og vikardækning. Forældremodulet og modulet til bestyrelse og tilsyn lægger I til, hvis I får brug for dem, og I kan slå dem fra igen.',
+  },
+  {
+    question: 'Kræver det en IT-afdeling eller et kursus?',
+    answer:
+      'Nej. Skoleoverblikket kører i browseren på computer, tablet og telefon, så der er intet at installere. Går I i stå, er der korte vejledninger i systemet, og skriver I til os, svarer vi inden for 1–2 hverdage.',
+  },
+  {
+    question: 'Hvor ligger vores data?',
+    answer:
+      'Skolens data ligger på servere i EU (Frankrig), og alle kan slå tofaktor til på deres login. Databehandleraftalen ligger klar på siden her.',
+    link: { href: '/databehandleraftale', text: 'Læs databehandleraftalen' },
+  },
+]
 ---
 
 <Base title="Skoleoverblikket — billig og enkel skoleadministration til friskoler" description={description} jsonLd={jsonLd}>
 
   <main>
-    {/* Hero */}
-    <section class="py-24 px-6 text-center bg-gradient-to-b from-brand-50 to-white">
+    {/* Hero: the offer, then the product itself */}
+    <section class="pt-14 sm:pt-20 pb-16 px-6 text-center bg-gradient-to-b from-brand-50 to-white">
       <div class="max-w-3xl mx-auto">
-        <h1 class="font-display text-5xl sm:text-6xl font-semibold text-brand-900 leading-tight sm:leading-none">
+        <h1 class="font-display text-4xl sm:text-6xl font-semibold text-brand-900 leading-tight sm:leading-none">
           Spar tid på det kedelige — brug den på børnene
         </h1>
         <p class="mt-6 text-lg text-gray-600 max-w-xl mx-auto">
-          Skema, SFO, ugeplan, fravær og forældrekontakt i ét system. Bygget til friskoler.
-          Ingen oplæring nødvendig.
+          Skema, vikardækning, SFO, ugeplan, fravær og forældrekontakt i ét system. Bygget til
+          friskoler, og så enkelt, at ingen skal på kursus.
         </p>
         <div class="mt-8 flex flex-col sm:flex-row gap-3 justify-center">
           <a
             href={appLink('/signup')}
+            data-testid="hero-signup"
             class="px-6 py-3 bg-brand-600 text-white text-base font-medium rounded-lg hover:bg-brand-700 transition-colors"
           >
-            Kom i gang gratis — på 2 minutter
+            Prøv gratis i 30 dage
           </a>
           <a
-            href="/book-demo"
+            href="#demo"
+            data-testid="hero-demo"
             class="px-6 py-3 bg-white text-brand-700 text-base font-medium rounded-lg border border-brand-200 hover:bg-brand-50 transition-colors"
           >
-            Book en demo
+            Få en gratis demo
           </a>
         </div>
-        <a
-          href="/skift-system"
-          data-testid="hero-switch-link"
-          class="inline-block mt-5 text-base font-medium text-brand-700 underline hover:text-brand-900"
-        >
-          Skifter I fra et andet system?
-        </a>
-        <p class="mt-5 text-sm text-gray-400">
-          Intet kreditkort · Ingen binding · Klar til brug samme dag
+        <p class="mt-4 text-sm text-gray-500">
+          Intet kreditkort · Ingen binding · Fra {MONTHLY_PRICE_KR} kr/md for hele skolen
+        </p>
+        <p class="mt-4 text-base text-gray-600">
+          Bruger I Skoleintra, Docendo, Untis eller Excel i dag?{' '}
+          <a
+            href="/skift-system"
+            data-testid="hero-switch-link"
+            class="font-medium text-brand-700 underline hover:text-brand-900"
+          >
+            Vi flytter jeres skema gratis
+          </a>
+        </p>
+      </div>
+      <div class="max-w-5xl mx-auto mt-12">
+        <ClipFrame
+          imageSrc={schema}
+          imageAlt="1.A's skema for hele ugen med fag, lærer og lokale i hver lektion"
+          video="skema-konflikt"
+          sizes="(min-width: 1072px) 1024px, 100vw"
+          eager
+        />
+        <p class="mt-4 text-sm text-gray-500">
+          Træk lektionerne på plads. Er en lærer optaget, siger systemet til med det samme.
         </p>
       </div>
     </section>
 
-    {/* Features */}
-    <section class="py-20 px-6 bg-white">
+    {/* The product in use */}
+    <section class="py-20 px-6 bg-brand-50 border-t border-brand-100">
+      <div class="max-w-[90rem] mx-auto">
+        <h2 class="font-display text-3xl sm:text-4xl font-semibold text-center text-brand-900 mb-16">
+          Se, hvordan hverdagen bliver lettere
+        </h2>
+        <div class="space-y-20 lg:space-y-24">
+          <FeatureShowcase
+            eyebrow="Skemabygger"
+            title="Dobbeltbookinger bliver fanget, før skemaet er sat"
+            description="Er en lærer eller et lokale booket to steder, ser I det med det samme: hvilke lektioner der kolliderer, og hvorfor. Ret dem direkte, uden at starte forfra."
+            imageSrc={schemaConflict}
+            imageAlt="Skema med 1 konflikt: en lærer er booket til to klasser samtidig"
+            imageRight
+          />
+          <FeatureShowcase
+            eyebrow="Vikardækning"
+            title="Vikaren er på plads, før klokken ringer"
+            description="Når en kollega er væk, ser kontoret straks, hvilke lektioner der mangler dækning. Vælg en ledig kollega til den enkelte lektion, eller sæt samme vikar på det hele på én gang."
+            imageSrc={substitutes}
+            imageAlt="En lærers lektioner over to dage, hvor alle har fået en vikar"
+            video="vikardaekning"
+          />
+          <FeatureShowcase
+            eyebrow="Ugeplan"
+            title="Skriv ugeplanen — forældrene ser den med det samme"
+            description="Læreren skriver, hvad klassen skal lave, og hvilke lektier der er for. Det gemmes af sig selv, og læreren kan se ugeplanen, præcis som forældrene ser den."
+            imageSrc={weekPlan}
+            imageAlt="4.A's ugeplan med emner, lektier og vikarer for hver lektion"
+            video="ugeplan"
+            imageRight
+          />
+          <FeatureShowcase
+            eyebrow="Forslag til ugeplanen"
+            title="Få et udkast til næste lektion"
+            description="Tryk på “Foreslå indhold”, så skriver AI et udkast, der bygger videre på det, klassen har lavet i faget. Læreren retter det til. Navne på elever og medarbejdere fjernes først. AI’en kører i EU, og teksten gemmes ikke. Skolen kan slå AI fra."
+            imageSrc={weekPlanSuggestion}
+            imageAlt="Et udkast til torsdagens matematik om brøker, hvor læreren har tilføjet: Husk farveblyanter!"
+            video="ugeplan-forslag"
+          />
+          <FeatureShowcase
+            eyebrow="Stå mål med"
+            title="Hold styr på minimumstimetallet"
+            description="Se på ét skærmbillede om alle klasser opfylder UVM's vejledende timetal pr. fag. Rød, gul, grøn — opdateres automatisk."
+            imageSrc={staaMaalMed}
+            imageAlt="Alle klasser med en farvet prik pr. fag, der viser om timetallet er opfyldt"
+            imageRight
+          />
+          <FeatureShowcase
+            eyebrow="Søgning"
+            title="Skriv, hvad du vil — så er du der"
+            description="Søg efter en elev, en klasse, en kollega eller det, du skal i gang med. Skriv “sygemelding”, og du får Vikardækning. Du behøver ikke vide, hvor tingene ligger i menuen."
+            imageSrc={search}
+            imageAlt="Der er skrevet “sygemelding” i søgefeltet, og siden Vikardækning kommer frem"
+            video="soegning"
+          />
+        </div>
+      </div>
+    </section>
+
+    {/* On the phone */}
+    <section class="py-20 px-6 bg-white border-t border-gray-100">
+      <div class="max-w-7xl mx-auto text-center">
+        <h2 class="font-display text-3xl sm:text-4xl font-semibold text-brand-900 mb-4">
+          Lærere og forældre har det på telefonen
+        </h2>
+        <p class="text-gray-600 mb-12 max-w-xl mx-auto">
+          Færre opkald og beskeder til kontoret, fordi alle selv kan se det, de har brug for.
+        </p>
+        {/* On a phone the four lie side by side and are swiped, so the page doesn't grow by four screens. */}
+        <div
+          tabindex="0"
+          role="region"
+          aria-label="Skoleoverblikket på telefonen"
+          class="flex overflow-x-auto snap-x snap-mandatory gap-6 -mx-6 px-6 pb-6 sm:mx-0 sm:px-0 sm:pb-0 sm:grid sm:grid-cols-2 sm:gap-x-8 sm:gap-y-14 sm:overflow-visible xl:grid-cols-4"
+        >
+          <PhoneShowcase
+            title="Dagens skema i lommen"
+            description="Lærere og pædagoger ser dagens lektioner, og hvor de skal være vikar."
+            imageSrc={staffPhone}
+            imageAlt="En lærers telefon med dagens skema og en vikartime i morgen"
+            video="medarbejder-mobil"
+          />
+          <PhoneShowcase
+            title="Forældrene følger med"
+            description="Skema, kalender, ugeplan, kontaktbog og fravær. I inviterer forældrene med ét klik."
+            imageSrc={parentPhone}
+            imageAlt="Ugeplanen på en forælders telefon: to vikarer i dansk og lektierne til dagen"
+            video="foraeldre-mobil"
+          />
+          <PhoneShowcase
+            title="Hele klassen i én samtale"
+            description="Forældre og lærere aftaler julehygge, kørsel og glemte madkasser i klassechatten."
+            imageSrc={classChat}
+            imageAlt="4.A’s klassechat på en forælders telefon, hvor forældrene aftaler, hvad de tager med til julehygge"
+            video="klassechat"
+          />
+          <PhoneShowcase
+            title="Ingen drukner i beskeder"
+            description="Alle vælger selv, hvad de får besked om, i appen og på e-mail."
+            imageSrc={notifications}
+            imageAlt="En forælders notifikationsindstillinger på telefonen: hver hændelse kan slås til og fra i appen og på e-mail"
+          />
+        </div>
+        <p class="mt-12 text-sm text-gray-500">
+          Forældrenes adgang og klassechatten er en del af forældremodulet.
+        </p>
+      </div>
+    </section>
+
+    {/* Everything else, for the reader who checks the list */}
+    <section data-testid="features-section" class="py-20 px-6 bg-white border-t border-gray-100">
       <div class="max-w-6xl mx-auto">
-        <h2 class="font-display text-3xl font-semibold text-center text-gray-900 mb-12">
+        <h2 class="font-display text-3xl sm:text-4xl font-semibold text-center text-brand-900 mb-12">
           Alt hvad din skole behøver
         </h2>
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -116,138 +274,14 @@ const jsonLd = [
             <FeatureCard icon={feature.icon} title={feature.title} description={feature.description} />
           ))}
         </div>
-      </div>
-    </section>
-
-    {/* Feature screenshots */}
-    <section class="py-20 px-6 bg-brand-50 border-t border-brand-100">
-      <div class="max-w-[90rem] mx-auto space-y-24">
-        <FeatureShowcase
-          eyebrow="Skemabygger"
-          title="Træk og slip — konflikter opdages med det samme"
-          description="Byg hele ugeskemaet visuelt. Systemet viser øjeblikkeligt om en lærer eller et lokale er dobbeltbooket — ingen manuel kontrol."
-          imageSrc={schema}
-          imageAlt="1.A's skema for hele ugen med fag, lærer og lokale i hver lektion"
-          video="skema-konflikt"
-          imageRight
-        />
-        <FeatureShowcase
-          eyebrow="Konfliktkontrol"
-          title="Ingen overraskelser når skemaet er sat"
-          description="Konfliktpanelet viser præcis hvilke lektioner der kolliderer og hvorfor. Ret dem direkte — uden at starte forfra."
-          imageSrc={schemaConflict}
-          imageAlt="Skema med 1 konflikt: en lærer er booket til to klasser samtidig"
-        />
-        <FeatureShowcase
-          eyebrow="Søgning"
-          title="Skriv, hvad du vil — så er du der"
-          description="Søg efter en elev, en klasse, en kollega eller det, du skal i gang med. Skriv “sygemelding”, og du får Vikardækning. Du behøver ikke vide, hvor tingene ligger i menuen."
-          imageSrc={search}
-          imageAlt="Der er skrevet “sygemelding” i søgefeltet, og siden Vikardækning kommer frem"
-          video="soegning"
-          imageRight
-        />
-        <FeatureShowcase
-          eyebrow="Vikardækning"
-          title="Vikaren er på plads, før klokken ringer"
-          description="Når en kollega er væk, ser kontoret straks, hvilke lektioner der mangler dækning. Vælg en ledig kollega til den enkelte lektion, eller sæt samme vikar på det hele på én gang."
-          imageSrc={substitutes}
-          imageAlt="En lærers lektioner over to dage, hvor alle har fået en vikar"
-          video="vikardaekning"
-        />
-        <FeatureShowcase
-          eyebrow="Medarbejdere"
-          title="Dagens skema ligger i lommen"
-          description="Lærere og pædagoger ser dagens lektioner på telefonen, og hvor de skal være vikar. Hele ugens skema er ét tryk væk."
-          imageSrc={staffPhone}
-          imageAlt="En lærers telefon med dagens skema og en vikartime i morgen"
-          video="medarbejder-mobil"
-          phone
-          imageRight
-        />
-        <FeatureShowcase
-          eyebrow="Ugeplan"
-          title="Skriv ugeplanen — forældrene ser den med det samme"
-          description="Læreren skriver, hvad klassen skal lave, og hvilke lektier der er for. Det gemmes af sig selv, og læreren kan se ugeplanen, præcis som forældrene ser den."
-          imageSrc={weekPlan}
-          imageAlt="4.A's ugeplan med emner, lektier og vikarer for hver lektion"
-          video="ugeplan"
-        />
-        <FeatureShowcase
-          eyebrow="Forslag til ugeplanen"
-          title="Få et udkast til næste lektion"
-          description="Tryk på “Foreslå indhold”, så skriver AI et udkast, der bygger videre på det, klassen har lavet i faget. Læreren retter det til. Navne på elever og medarbejdere fjernes først. AI’en kører i EU, og teksten gemmes ikke. Skolen kan slå AI fra."
-          imageSrc={weekPlanSuggestion}
-          imageAlt="Et udkast til torsdagens matematik om brøker, hvor læreren har tilføjet: Husk farveblyanter!"
-          video="ugeplan-forslag"
-          imageRight
-        />
-        <FeatureShowcase
-          eyebrow="Forældremodul"
-          title="Forældre med i loopet — uden ekstra arbejde"
-          description="Forældre inviteres med ét klik og ser klassens skema, kalender og ugeplan. Kontaktbog, gruppebeskeder og fravær med daglig fremmøde er inkluderet."
-          imageSrc={parentPhone}
-          imageAlt="Ugeplanen på en forælders telefon: to vikarer i dansk og lektierne til dagen"
-          video="foraeldre-mobil"
-          phone
-        />
-        <FeatureShowcase
-          eyebrow="Klassechat"
-          title="Hele klassen i én samtale"
-          description="Forældre og lærere i klassen skriver sammen ét sted. Her aftaler de julehygge, kørsel og glemte madkasser, uden at nogen skal oprette en gruppe et andet sted. Klassechat er en del af forældremodulet."
-          imageSrc={classChat}
-          imageAlt="4.A’s klassechat på en forælders telefon, hvor forældrene aftaler, hvad de tager med til julehygge"
-          video="klassechat"
-          phone
-          imageRight
-        />
-        <FeatureShowcase
-          eyebrow="Notifikationer"
-          title="Du bestemmer, hvad du får besked om"
-          description="Forældre og medarbejdere slår hver slags besked til eller fra, i appen og på e-mail. Klassechatten sender ikke e-mails, medmindre man beder om det. Ingen bliver druknet i notifikationer."
-          imageSrc={notifications}
-          imageAlt="En forælders notifikationsindstillinger på telefonen: hver hændelse kan slås til og fra i appen og på e-mail"
-          phone
-        />
-        <FeatureShowcase
-          eyebrow="Stå mål med"
-          title="Hold styr på minimumstimetallet"
-          description="Se på ét skærmbillede om alle klasser opfylder UVM's vejledende timetal pr. fag. Rød, gul, grøn — opdateres automatisk."
-          imageSrc={staaMaalMed}
-          imageAlt="Alle klasser med en farvet prik pr. fag, der viser om timetallet er opfyldt"
-          imageRight
-        />
-      </div>
-    </section>
-
-    {/* Audience */}
-    <section class="py-16 px-6 bg-white border-t border-gray-100">
-      <div class="max-w-4xl mx-auto text-center">
-        <h2 class="font-display text-3xl font-semibold text-brand-900 mb-4">
-          Hvem er Skoleoverblikket til?
-        </h2>
-        <p class="text-gray-600 mb-10 max-w-xl mx-auto">
-          Skoleoverblikket passer til alle skoler der vil samle skema, SFO, ugeplan, fravær og
-          forældrekontakt i ét enkelt system — uanset udgangspunktet.
-        </p>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-left max-w-2xl mx-auto">
-          <AudienceItem
-            title="Nyoprettet skole"
-            description="Intet at flytte — kom i gang samme dag og byg skemaet op fra start."
-          />
-          <AudienceItem
-            title="Skoler der vil skifte system"
-            description="Skift fra et gammelt eller dyrt system. Vi flytter jeres skema og stamdata gratis."
-            link={{ href: '/skift-system', text: 'Se, hvordan I skifter', testId: 'audience-switch-link' }}
-          />
-          <AudienceItem
-            title="Skoler med begrænset IT-erfaring"
-            description="Ingen IT-afdeling nødvendig. Fungerer fra dag ét uden kursus."
-          />
-          <AudienceItem
-            title="Skoler der vil spare tid og penge"
-            description="Fast lav månedspris — ingen binding, ingen skjulte gebyrer."
-          />
+        <div class="mt-12 text-center">
+          <a
+            href={appLink('/signup')}
+            class="inline-block px-6 py-3 bg-brand-600 text-white text-base font-medium rounded-lg hover:bg-brand-700 transition-colors"
+          >
+            Prøv det hele gratis i 30 dage
+          </a>
+          <p class="mt-3 text-sm text-gray-500">Alle moduler er med i prøveperioden. Intet kreditkort.</p>
         </div>
       </div>
     </section>
@@ -295,10 +329,10 @@ const jsonLd = [
     </section>
 
     {/* Pricing */}
-    <section id="priser" data-interval="Monthly" class="py-20 px-6 bg-brand-900 text-white">
+    <section id="priser" data-interval="Monthly" class="scroll-mt-16 py-20 px-6 bg-brand-900 text-white">
       <div class="max-w-5xl mx-auto text-center">
         <h2 class="font-display text-3xl font-semibold mb-3">Enkel og gennemsigtig pris</h2>
-        <p class="text-brand-200 mb-2">300 kr/md pr. modul — udvid efter behov.</p>
+        <p class="text-brand-200 mb-2">{MONTHLY_PRICE_KR} kr/md for hele skolen, uanset antal elever — udvid efter behov.</p>
         <p class="text-brand-300 text-sm mb-12">
           Vælg alle tre årligt og betal {ALL_MODULES_YEARLY_TOTAL_KR} kr/år i alt
         </p>
@@ -354,7 +388,7 @@ const jsonLd = [
                 'Medarbejder- og lokaleskemaer',
                 'Printbare skemaer',
                 'Filhåndtering (100 GB)',
-                'E-mail support (svar inden 5 hverdage)',
+                'E-mail support (svar inden for 1–2 hverdage)',
               ].map((item) => (
                 <div class="flex items-center gap-3 text-sm">
                   <svg
@@ -388,7 +422,7 @@ const jsonLd = [
                   data-signup-link
                   class="block w-full text-center py-3 bg-brand-600 text-white text-sm font-medium rounded-lg hover:bg-brand-700 transition-colors"
                 >
-                  Start 30 dages gratis prøve
+                  Prøv gratis i 30 dage
                 </a>
                 <p class="text-xs text-center text-gray-400 mt-2">
                   Intet kreditkort påkrævet
@@ -431,44 +465,42 @@ const jsonLd = [
       </div>
     </section>
 
-    {/* Trust */}
-    <section class="py-16 px-6 bg-white border-t border-gray-100">
-      <div class="max-w-4xl mx-auto grid grid-cols-1 sm:grid-cols-3 gap-8 text-center">
-        <TrustItem title="Data opbevares i EU" description="Alle data gemmes på EU-baserede servere efter GDPR, og alle kan slå tofaktor til på deres login.">
-          <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.8"
-              class="w-6 h-6 mx-auto"
-            >
-              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-            </svg>
-        </TrustItem>
-        <TrustItem title="Gennemsigtige priser" description="300 kr/md for Basis. Ingen bindingsperiode. Ingen skjulte gebyrer.">
-          <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.8"
-              class="w-6 h-6 mx-auto"
-            >
-              <line x1="12" y1="1" x2="12" y2="23" />
-              <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
-            </svg>
-        </TrustItem>
-        <TrustItem title="Simpelt fra dag ét" description="Ingen oplæring nødvendig. De fleste skoler er kørende på under 2 minutter.">
-          <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.8"
-              class="w-6 h-6 mx-auto"
-            >
-              <circle cx="12" cy="12" r="10" />
-              <polyline points="12 6 12 12 16 14" />
-            </svg>
-        </TrustItem>
+    {/* Questions that stop a school from signing up */}
+    <section data-testid="faq-section" class="py-20 px-6 bg-white">
+      <div class="max-w-3xl mx-auto">
+        <h2 class="font-display text-3xl sm:text-4xl font-semibold text-center text-brand-900 mb-10">
+          Spørgsmål og svar
+        </h2>
+        <div class="divide-y divide-gray-200 border-y border-gray-200">
+          {faq.map(({ question, answer, link }) => (
+            <details class="group">
+              <summary class="flex items-center justify-between gap-4 py-5 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+                <h3 class="font-semibold text-gray-900">{question}</h3>
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  class="w-5 h-5 shrink-0 text-brand-600 transition-transform group-open:rotate-180"
+                  aria-hidden="true"
+                >
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </summary>
+              <p class="pb-5 text-gray-600 leading-relaxed">
+                {answer}
+                {link && (
+                  <>
+                    {' '}
+                    <a href={link.href} class="font-medium text-brand-700 underline hover:text-brand-900">
+                      {link.text}
+                    </a>
+                  </>
+                )}
+              </p>
+            </details>
+          ))}
+        </div>
       </div>
     </section>
 
@@ -477,22 +509,28 @@ const jsonLd = [
       <Founder note />
     </section>
 
-    {/* CTA footer */}
-    <section class="py-20 px-6 bg-brand-50 text-center">
-      <div class="max-w-2xl mx-auto">
-        <h2 class="font-display text-3xl font-semibold text-brand-900">
-          Klar til at spare tid?
-        </h2>
-        <p class="mt-3 text-gray-600">
-          30 dage gratis. Intet kreditkort. Kom i gang på under 2 minutter — uanset hvilken
-          skole du er.
-        </p>
-        <a
-          href={appLink('/signup')}
-          class="inline-block mt-6 px-8 py-3 bg-brand-600 text-white text-base font-medium rounded-lg hover:bg-brand-700 transition-colors"
-        >
-          Opret din skole gratis
-        </a>
+    {/* Last call: leave your details, or start right away */}
+    <section id="demo" data-testid="demo-section" class="scroll-mt-16 py-20 px-6 bg-brand-50 border-t border-brand-100">
+      <div class="max-w-5xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
+        <div>
+          <h2 class="font-display text-3xl sm:text-4xl font-semibold text-brand-900">
+            Skal vi vise jer det?
+          </h2>
+          <p class="mt-4 text-lg text-gray-600 leading-relaxed">
+            Skriv, hvem I er, så finder vi et tidspunkt. I får en gratis gennemgang og kan spørge om
+            alt. Det forpligter ikke til noget.
+          </p>
+          <p class="mt-8 text-gray-600">Vil I hellere se jer omkring selv?</p>
+          <a
+            href={appLink('/signup')}
+            class="inline-block mt-3 px-6 py-3 bg-white text-brand-700 text-base font-medium rounded-lg border border-brand-200 hover:bg-brand-100 transition-colors"
+          >
+            Opret jeres skole gratis
+          </a>
+        </div>
+        <div class="p-6 sm:p-8 bg-white rounded-2xl shadow-xl">
+          <DemoForm short />
+        </div>
       </div>
     </section>
   </main>
