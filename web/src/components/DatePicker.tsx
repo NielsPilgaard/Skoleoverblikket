@@ -12,6 +12,7 @@ interface DatePickerProps {
   toYear?: number
   align?: 'left' | 'right'
   labelId?: string // id of the visible label; the button is announced as "<label> <date>"
+  testId?: string
 }
 
 function isoToDate(iso: string): Date {
@@ -34,6 +35,7 @@ export function DatePicker({
   toYear = currentYear + 5,
   align = 'left',
   labelId,
+  testId,
 }: DatePickerProps) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
@@ -58,7 +60,7 @@ export function DatePicker({
   }
 
   return (
-    <div ref={ref} className="relative">
+    <div ref={ref} className="relative" data-testid={testId}>
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}

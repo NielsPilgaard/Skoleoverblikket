@@ -154,7 +154,13 @@ export default function ParentAbsencePage() {
             </div>
             <div className="flex-1">
               <span className="block text-sm font-medium text-gray-700 mb-1">Til dato</span>
-              <DatePicker value={endDate} onChange={setEndDate} min={date} align="right" />
+              <DatePicker
+                value={endDate}
+                onChange={setEndDate}
+                min={date}
+                align="right"
+                testId="parent-absence-end-date"
+              />
             </div>
           </div>
           {weekendOnly && (
