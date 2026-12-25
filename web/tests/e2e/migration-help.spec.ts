@@ -56,7 +56,13 @@ test('landing page → flyttehjælp form → request is sent as Migration', asyn
   await page.getByTestId('demo-submit').click()
 
   await expect(page.getByTestId('migration-done')).toBeVisible()
-  expect(body).toMatchObject({ topic: 'Migration', currentSystem: 'Skoleintra', skole: 'Lærkely Friskole' })
+  expect(body).toMatchObject({
+    topic: 'Migration',
+    navn: 'Hanne Nielsen',
+    skole: 'Lærkely Friskole',
+    email: 'hanne@example.test',
+    currentSystem: 'Skoleintra',
+  })
 })
 
 test('landing page demo form → request is sent as Demo', async ({ page, request }) => {
@@ -76,7 +82,14 @@ test('landing page demo form → request is sent as Demo', async ({ page, reques
   await page.getByTestId('demo-submit').click()
 
   await expect(page.getByTestId('demo-done')).toBeVisible()
-  expect(body).toMatchObject({ topic: 'Demo', skole: 'Lærkely Friskole', besked: null, currentSystem: null })
+  expect(body).toMatchObject({
+    topic: 'Demo',
+    navn: 'Hanne Nielsen',
+    skole: 'Lærkely Friskole',
+    email: 'hanne@example.test',
+    besked: null,
+    currentSystem: null,
+  })
 })
 
 test('/book-demo without emne stays a demo request', async ({ page, request }) => {

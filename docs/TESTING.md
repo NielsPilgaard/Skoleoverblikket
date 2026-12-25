@@ -73,12 +73,13 @@ For user flows that span frontend + backend and where a broken UI is a broken pr
 
 Specs named `*.mobile.spec.ts` run only in the `mobile` project (360×780, touch); every other spec runs only in `chromium` at desktop size.
 
-**Run against**: real frontend + real API, using the Aspire dev stack with a seeded test database. No mocking, with four exceptions, all with `page.route`:
+**Run against**: real frontend + real API, using the Aspire dev stack with a seeded test database. No mocking, with five exceptions, all with `page.route`:
 
 - `deploy.spec.ts` stubs the maintenance container's 503 + `X-Maintenance` answer, because that container runs only in production. It tests how the web app waits out a deploy, not the API.
 - `weekplan-lesson-editor.spec.ts` aborts, delays or holds single requests to act as a dropped or hanging connection, which the real API can't produce on demand. It never fakes a response, and it checks that the teacher's text and files aren't silently lost.
 - `billing.spec.ts` stubs the `checkout.stripe.com` page the admin is sent to. The API still creates the Checkout session: against Stripe's test mode in the Aspire stack, and against stripe-mock in the Compose stack CI uses.
 - `schema-import.spec.ts` stubs the import's answer, and shows the import button as if an API key were set. The language model costs money per call, can answer differently each time, and needs a key CI doesn't have. The real endpoint, with only the model stubbed, is covered by `SchemaImportTests` in the API. Its test of a scanned PDF runs the real Tesseract and pdftoppm. It is skipped where they aren't installed, which is normal on Windows, but CI sets `REQUIRE_OCR` so it can't be skipped there.
+- `migration-help.spec.ts` answers the public site's demo and migration requests itself and checks what the form sent. The endpoint allows 5 requests per 15 minutes per address, so a few reruns would fail the tests. The real endpoint is covered by `DemoRequestTests` in the API.
 
 **How to run:**
 
