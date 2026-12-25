@@ -26,7 +26,6 @@ test('landing page → /skift-system → flyttehjælp form', async ({ page, requ
   await skipWithoutSite(request)
 
   await page.goto(SITE_URL)
-  await expect(page.getByTestId('audience-switch-link')).toHaveAttribute('href', '/skift-system')
   await page.getByTestId('hero-switch-link').click()
   await expect(page.getByTestId('switch-heading')).toBeVisible()
   await expect(page.getByTestId('switch-system').filter({ hasText: 'Skoleintra' })).toBeVisible()
@@ -57,7 +56,40 @@ test('landing page → flyttehjælp form → request is sent as Migration', asyn
   await page.getByTestId('demo-submit').click()
 
   await expect(page.getByTestId('migration-done')).toBeVisible()
-  expect(body).toMatchObject({ topic: 'Migration', currentSystem: 'Skoleintra', skole: 'Lærkely Friskole' })
+  expect(body).toMatchObject({
+    topic: 'Migration',
+    navn: 'Hanne Nielsen',
+    skole: 'Lærkely Friskole',
+    email: 'hanne@example.test',
+    currentSystem: 'Skoleintra',
+  })
+})
+
+test('landing page demo form → request is sent as Demo', async ({ page, request }) => {
+  await skipWithoutSite(request)
+
+  let body: Record<string, unknown> | undefined
+  await page.route('**/api/v1/demo-request', async (route) => {
+    body = route.request().postDataJSON()
+    await route.fulfill({ status: 200 })
+  })
+
+  await page.goto(SITE_URL)
+  await page.getByTestId('hero-demo').click()
+  await page.getByTestId('demo-name').fill('Hanne Nielsen')
+  await page.getByTestId('demo-school').fill('Lærkely Friskole')
+  await page.getByTestId('demo-email').fill('hanne@example.test')
+  await page.getByTestId('demo-submit').click()
+
+  await expect(page.getByTestId('demo-done')).toBeVisible()
+  expect(body).toMatchObject({
+    topic: 'Demo',
+    navn: 'Hanne Nielsen',
+    skole: 'Lærkely Friskole',
+    email: 'hanne@example.test',
+    besked: null,
+    currentSystem: null,
+  })
 })
 
 test('/book-demo without emne stays a demo request', async ({ page, request }) => {

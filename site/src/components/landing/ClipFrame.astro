@@ -1,0 +1,122 @@
+---
+// A screenshot in a frame, with an optional clip playing on top of it.
+import type { ImageMetadata } from 'astro'
+import { Picture } from 'astro:assets'
+
+interface Props {
+  /** A screenshot from src/assets/media, resized to WebP at build time. */
+  imageSrc: ImageMetadata
+  imageAlt: string
+  /**
+   * A silent clip that loops over the screenshot: its name in public/media/promo, where it lies as .webm
+   * and .mp4. The screenshot stays for visitors who prefer reduced motion or run no JavaScript.
+   */
+  video?: string
+  /** For portrait screenshots: shown in a phone frame. */
+  phone?: boolean
+  /** Load the screenshot at once when it is above the fold. */
+  eager?: boolean
+  /** The width the screenshot is shown at, when it isn't the feature row's. */
+  sizes?: string
+}
+const {
+  imageSrc,
+  imageAlt,
+  video,
+  phone = false,
+  eager = false,
+  sizes = phone ? '272px' : '(min-width: 1440px) 930px, (min-width: 1024px) 66vw, 100vw',
+} = Astro.props
+---
+
+<div
+  class:list={[
+    'group relative overflow-hidden shadow-xl',
+    phone ? 'mx-auto w-72 max-w-full rounded-[2.5rem] border-8 border-gray-900' : 'rounded-xl border border-gray-100',
+  ]}
+>
+  <Picture
+    src={imageSrc}
+    alt={imageAlt}
+    formats={['avif', 'webp']}
+    widths={phone ? [272, 544] : [640, 1024, 1600, 1920]}
+    sizes={sizes}
+    class="w-full block"
+    loading={eager ? 'eager' : 'lazy'}
+    fetchpriority={eager ? 'high' : 'auto'}
+    decoding="async"
+  />
+  {
+    video && (
+      <>
+        <video class="absolute inset-0 w-full h-full" muted loop playsinline preload="none" aria-hidden="true" data-clip>
+          <source data-src={`/media/promo/${video}.webm`} type="video/webm" />
+          <source data-src={`/media/promo/${video}.mp4`} type="video/mp4" />
+        </video>
+        <button
+          type="button"
+          hidden
+          data-clip-toggle
+          aria-label="Afspil video"
+          class="absolute bottom-3 right-3 w-11 h-11 rounded-full bg-gray-900/70 text-white flex items-center justify-center hover:bg-gray-900 [&[hidden]]:hidden"
+        >
+          <svg viewBox="0 0 24 24" fill="currentColor" class="w-5 h-5" aria-hidden="true">
+            <path class="group-data-playing:hidden" d="M8 5v14l11-7z" />
+            <path class="hidden group-data-playing:block" d="M7 5h4v14H7zM13 5h4v14h-4z" />
+          </svg>
+        </button>
+      </>
+    )
+  }
+</div>
+
+<script>
+  // Clips play only while they are on screen, so a visitor downloads no video they never scroll to.
+  // With reduced motion nothing starts by itself, but the button still plays the clip.
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+
+  for (const video of document.querySelectorAll<HTMLVideoElement>('[data-clip]')) {
+    const frame = video.parentElement
+    const button = frame?.querySelector<HTMLButtonElement>('[data-clip-toggle]')
+    if (!frame || !button) continue
+    // What the visitor chose with the button. Until then the motion preference decides.
+    let chosen: boolean | undefined
+    let visible = false
+    const wanted = () => chosen ?? !reducedMotion.matches
+    // A browser may refuse to play (data saver). Then the screenshot and the play button stay.
+    const play = () => {
+      // Not in the HTML: WebKit holds back the page's load event for sources, even with preload="none".
+      for (const source of video.querySelectorAll<HTMLSourceElement>('source[data-src]')) {
+        source.src = source.dataset.src ?? ''
+        source.removeAttribute('data-src')
+      }
+      if (video.networkState === HTMLMediaElement.NETWORK_NO_SOURCE) video.load()
+      video.play().catch(() => {})
+    }
+
+    const show = () => {
+      frame.toggleAttribute('data-playing', !video.paused)
+      button.ariaLabel = video.paused ? 'Afspil video' : 'Sæt video på pause'
+    }
+    video.addEventListener('play', show)
+    video.addEventListener('pause', show)
+    button.hidden = false
+    button.addEventListener('click', () => {
+      chosen = video.paused
+      if (!chosen) video.pause()
+      else if (visible) play()
+    })
+    reducedMotion.addEventListener('change', () => {
+      if (!wanted()) video.pause()
+      else if (visible) play()
+    })
+    new IntersectionObserver(
+      ([entry]) => {
+        visible = entry?.isIntersecting ?? false
+        if (!visible) video.pause()
+        else if (wanted()) play()
+      },
+      { threshold: 0.3 },
+    ).observe(video)
+  }
+</script>
