@@ -192,7 +192,8 @@ internal sealed partial class Verifier
 		from letters in Words.SeparatedInitials(text)
 		where !_ownInitials.Contains(letters)
 		from start in Enumerable.Range(0, letters.Length - 1)
-		from length in Enumerable.Range(2, letters.Length - start - 1)
+		from length in _initials.Select(x => x.Length).Distinct()
+		where start + length <= letters.Length
 		let initials = letters.Substring(start, length)
 		where _initials.Contains(initials)
 		select initials;

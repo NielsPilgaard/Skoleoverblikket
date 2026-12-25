@@ -345,6 +345,7 @@ public sealed class PseudonymizeTests : IDisposable
 	[Arguments("skemahanne", "name or initials")]
 	[Arguments("H.M.K.", "name or initials")]
 	[Arguments("H M K", "name or initials")]
+	[Arguments("A B H M K C", "name or initials: HMK")]
 	[Arguments("HMK", "name or initials")]
 	[Arguments("Lærkely", "name or initials")]
 	[Arguments("skolevej 12", "school detail")]

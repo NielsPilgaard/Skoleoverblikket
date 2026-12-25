@@ -111,10 +111,12 @@ static async Task<int> NamesAsync(string school, string from, string? roleName, 
 	else
 	{
 		RequireFiles([from]);
+
+		// Before reading it: if the file is replaced meanwhile, `forget` sees that it isn't the one that was read.
+		await AddOriginalsAsync(key, [from]);
 		notes = Path.GetExtension(from).Equals(".zip", StringComparison.OrdinalIgnoreCase)
 			? NameList.AddZip(key, from, withRooms)
 			: NameList.AddCsvFile(key, from, role);
-		await AddOriginalsAsync(key, [from]);
 	}
 
 	notes.ForEach(Console.WriteLine);
@@ -286,7 +288,9 @@ static async Task<int> ApplyAsync(string school, IReadOnlyList<string> files, st
 		}
 
 		Directory.CreateDirectory(output);
-		foreach (var path in Directory.EnumerateFiles(staging))
+
+		// The manifest first: copying fails when it exists, so two schools can't end up in one folder.
+		foreach (var path in Directory.EnumerateFiles(staging).OrderBy(path => Path.GetFileName(path) != "manifest.json"))
 		{
 			File.Copy(path, Path.Combine(output, Path.GetFileName(path)));
 		}
