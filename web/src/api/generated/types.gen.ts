@@ -54,6 +54,8 @@ export type AbsentStudentRequest = {
 
 export type AcceptDataProcessingAgreementRequest = {
     version: string;
+    legalName: string;
+    cvr: string;
 };
 
 export type AccountServiceAccountCredentialDto = {
@@ -589,6 +591,8 @@ export type CreateTenantRequest = {
     adminFirstName: string;
     adminLastName: string;
     adminPassword: string;
+    legalName: string;
+    cvr: string;
     acceptDataProcessingAgreement: boolean;
 };
 
@@ -598,6 +602,8 @@ export type DataProcessingAgreementStatusDto = {
     acceptedVersion?: string | null;
     acceptedAt?: string | null;
     acceptedByName?: string | null;
+    legalName?: string | null;
+    cvr?: string | null;
 };
 
 export type DayOfWeek = 'Sunday' | 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday';

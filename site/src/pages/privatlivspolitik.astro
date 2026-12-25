@@ -2,6 +2,9 @@
 import {
   BACKUP_RETENTION_DAYS,
   COMPANY,
+  ERROR_LOG_RETENTION_DAYS,
+  LOGIN_EVENT_RETENTION_DAYS,
+  LOG_RETENTION_DAYS,
   RETENTION_DAYS_AFTER_CANCELLATION,
   SUB_PROCESSORS,
 } from '../../../web/src/content/dataProcessing'
@@ -85,9 +88,9 @@ import LegalPage from '../layouts/LegalPage.astro'
   <Section title="3. Oplysninger, vi selv er dataansvarlige for">
     <List>
       <Li>
-        <strong>Skolen som kunde:</strong> skolens navn og abonnement og navn og e-mail på den
-        administrator, der opretter skolen eller accepterer databehandleraftalen. Formålet er at
-        administrere kundeforholdet og dokumentere aftalen. Retsgrundlaget er vores legitime
+        <strong>Skolen som kunde:</strong> skolens navn, CVR-nummer og abonnement og navn og
+        e-mail på den administrator, der opretter skolen eller accepterer handelsbetingelserne og
+        databehandleraftalen. Formålet er at administrere kundeforholdet og dokumentere aftalen. Retsgrundlaget er vores legitime
         interesse i at kunne det (GDPR artikel 6, stk. 1, litra f).
       </Li>
       <Li>
@@ -100,9 +103,10 @@ import LegalPage from '../layouts/LegalPage.astro'
         legitime interesse i at besvare henvendelser (artikel 6, stk. 1, litra f).
       </Li>
       <Li>
-        <strong>Fejllogs:</strong> tekniske oplysninger om fejl og interne id'er, så vi kan
-        rette fejl og holde tjenesten sikker. Navne, kontaktoplysninger og indtastede data
-        fjernes, før en fejl logges. Retsgrundlaget er vores legitime interesse i at drive en
+        <strong>Drifts- og fejllogs:</strong> tekniske oplysninger om kald til tjenesten og om
+        fejl, IP-adresser og interne id'er, så vi kan rette fejl og holde tjenesten sikker.
+        E-mailadresser, telefon- og CPR-numre og indtastede data fjernes så vidt muligt, før de
+        sendes til vores leverandører. Retsgrundlaget er vores legitime interesse i at drive en
         sikker og stabil tjeneste (artikel 6, stk. 1, litra f).
       </Li>
     </List>
@@ -116,13 +120,19 @@ import LegalPage from '../layouts/LegalPage.astro'
         til USA under EU-U.S. Data Privacy Framework.
       </Li>
       <Li>
-        <strong>OVH SAS</strong> (Frankrig) driver vores servere, og{' '}
+        <strong>OVH SAS</strong> (Frankrig) driver vores servere og e-mailpostkasser, og{' '}
         <strong>Scaleway SAS</strong> (Frankrig) sender vores e-mails, kører vores
         AI-funktioner og opbevarer en krypteret kopi af vores sikkerhedskopier.
       </Li>
       <Li>
         <strong>elmah.io ApS</strong> (Danmark) opbevarer vores fejllogs hos Microsoft Azure i
         USA. Microsoft er certificeret under EU-U.S. Data Privacy Framework.
+      </Li>
+      <Li>
+        <strong>Grafana Labs Inc.</strong> (USA) opbevarer vores driftslogs i Storbritannien, som
+        EU-Kommissionen har godkendt som sikkert tredjeland. Får Grafana Labs i USA adgang i
+        forbindelse med drift og support, sker det efter EU-Kommissionens
+        standardkontraktbestemmelser.
       </Li>
     </List>
   </Section>
@@ -141,7 +151,8 @@ import LegalPage from '../layouts/LegalPage.astro'
 
   <Section title="6. Opbevaring og sletning">
     <p>
-      Skolens data opbevares i abonnementsperioden. Ved opsigelse opbevares de i{' '}
+      Skolens data opbevares i abonnementsperioden. Når abonnementet ophører, eller en
+      prøveperiode slutter uden køb, opbevares de i{' '}
       {RETENTION_DAYS_AFTER_CANCELLATION} dage for at give mulighed for genaktivering eller
       eksport. Skolens administratorer får en e-mail 7 dage før, og derefter slettes alle
       skolens data automatisk og permanent, også uploadede filer og brugernes logins.
@@ -157,7 +168,8 @@ import LegalPage from '../layouts/LegalPage.astro'
     <p>
       Fakturaer og betalinger gemmes i 5 år fra udgangen af regnskabsåret, som bogføringsloven
       kræver. Henvendelser slettes, når dialogen er afsluttet og ikke fører til et kundeforhold.
-      Fejllogs slettes, når vi ikke længere har brug for dem til at rette fejl.
+      Driftslogs slettes efter højst {LOG_RETENTION_DAYS} dage, fejllogs efter højst{' '}
+      {ERROR_LOG_RETENTION_DAYS} dage og loginhændelser efter {LOGIN_EVENT_RETENTION_DAYS} dage.
     </p>
   </Section>
 

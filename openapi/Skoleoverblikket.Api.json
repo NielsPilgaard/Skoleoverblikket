@@ -11789,11 +11789,19 @@
       },
       "AcceptDataProcessingAgreementRequest": {
         "required": [
+          "cvr",
+          "legalName",
           "version"
         ],
         "type": "object",
         "properties": {
           "version": {
+            "type": "string"
+          },
+          "legalName": {
+            "type": "string"
+          },
+          "cvr": {
             "type": "string"
           }
         },
@@ -13795,6 +13803,8 @@
           "adminFirstName",
           "adminLastName",
           "adminPassword",
+          "cvr",
+          "legalName",
           "name"
         ],
         "type": "object",
@@ -13812,6 +13822,12 @@
             "type": "string"
           },
           "adminPassword": {
+            "type": "string"
+          },
+          "legalName": {
+            "type": "string"
+          },
+          "cvr": {
             "type": "string"
           },
           "acceptDataProcessingAgreement": {
@@ -13843,6 +13859,14 @@
             "nullable": true
           },
           "acceptedByName": {
+            "type": "string",
+            "nullable": true
+          },
+          "legalName": {
+            "type": "string",
+            "nullable": true
+          },
+          "cvr": {
             "type": "string",
             "nullable": true
           }

@@ -16,6 +16,8 @@ test('signup creates a school and redirects to setup wizard', async ({ page }) =
   await page.getByTestId('signup-last-name').fill('Jensen')
   await page.getByTestId('signup-email').fill(email)
   await page.getByTestId('signup-password').fill('TestPass123!')
+  await page.getByTestId('legal-name').fill('E2E Testskole S/I')
+  await page.getByTestId('legal-cvr').fill('12345678')
   await page.getByTestId('signup-accept-dpa').check()
 
   await page.getByTestId('signup-submit').click()
@@ -38,6 +40,8 @@ test('signup shows error when submitting duplicate email', async ({ page }) => {
   await page.getByTestId('signup-last-name').fill('Admin')
   await page.getByTestId('signup-email').fill(existingEmail)
   await page.getByTestId('signup-password').fill('TestPass123!')
+  await page.getByTestId('legal-name').fill('E2E Testskole S/I')
+  await page.getByTestId('legal-cvr').fill('12345678')
   await page.getByTestId('signup-accept-dpa').check()
 
   await page.getByTestId('signup-submit').click()
@@ -57,6 +61,8 @@ test('signup requires accepting the databehandleraftale', async ({ page }) => {
   await page.getByTestId('signup-last-name').fill('Jensen')
   await page.getByTestId('signup-email').fill(uniqueEmail())
   await page.getByTestId('signup-password').fill('TestPass123!')
+  await page.getByTestId('legal-name').fill('E2E Testskole S/I')
+  await page.getByTestId('legal-cvr').fill('12345678')
 
   const submit = page.getByTestId('signup-submit')
   await expect(submit).toBeDisabled()
