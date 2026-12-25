@@ -42,6 +42,12 @@ internal sealed partial class Key
 	/// <summary>Real initials, letters only, to random ones of the same length.</summary>
 	public Dictionary<string, string> Initials { get; init; } = new(StringComparer.OrdinalIgnoreCase);
 
+	/// <summary>
+	/// Random initials that turned out to be real ones. A model may still answer with them, and nobody can tell whose
+	/// they were meant to be, so `restore` refuses them.
+	/// </summary>
+	public List<string> RetiredInitials { get; init; } = [];
+
 	/// <summary>Staff only. Other addresses are masked.</summary>
 	public Dictionary<string, string> Emails { get; init; } = new(StringComparer.OrdinalIgnoreCase);
 
@@ -61,6 +67,24 @@ internal sealed partial class Key
 	public List<string> Outputs { get; init; } = [];
 
 	public static string Folder(string school) => Path.Combine(Root, school);
+
+	/// <summary>
+	/// Held while a command runs. Two at once would overwrite each other's key and files, and `forget` could delete a
+	/// key made while it waited for an answer. Outside the school's folder, which `forget` deletes.
+	/// </summary>
+	public static IDisposable Lock(string school)
+	{
+		Paths.RefuseGit(Root, "The key");
+		Directory.CreateDirectory(Root);
+		try
+		{
+			return new FileStream(Path.Combine(Root, $"{school}.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+		}
+		catch (IOException)
+		{
+			throw new UserError($"Another command is running for '{school}'. Finish it first.");
+		}
+	}
 
 	private static string Root =>
 		Environment.GetEnvironmentVariable("PSEUDONYMIZE_HOME") is { Length: > 0 } home
@@ -84,6 +108,7 @@ internal sealed partial class Key
 			People = key.People,
 			Rooms = key.Rooms,
 			Initials = new(key.Initials, StringComparer.OrdinalIgnoreCase),
+			RetiredInitials = key.RetiredInitials,
 			Emails = new(key.Emails, StringComparer.OrdinalIgnoreCase),
 			SharedWords = new(key.SharedWords, StringComparer.OrdinalIgnoreCase),
 			SchoolNames = key.SchoolNames,
@@ -166,9 +191,10 @@ internal sealed partial class Key
 
 		var taken = Initials.Keys
 			.Concat(People.SelectMany(p => p.Aliases.Prepend(p.Name)).SelectMany(Words.OfName).SelectMany(Words.Spellings))
-			.Concat(Ignored).Concat(Words.Known)
+			.Concat(RetiredInitials).Concat(Ignored).Concat(Words.Known)
 			.ToHashSet(StringComparer.OrdinalIgnoreCase);
 		var redrawn = Initials.Where(x => x.Value.Length > 0 && taken.Contains(x.Value)).Select(x => x.Key).ToList();
+		RetiredInitials.AddRange(redrawn.Select(real => Initials[real]));
 		foreach (var real in Initials.Where(x => x.Value.Length == 0).Select(x => x.Key).Concat(redrawn).ToList())
 		{
 			taken.UnionWith(Initials.Values);

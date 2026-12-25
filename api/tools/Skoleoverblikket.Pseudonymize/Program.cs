@@ -52,6 +52,7 @@ static async Task<int> RunAsync(string[] args)
 	}
 
 	var options = new Arguments(args[2..]);
+	using var running = Key.Lock(school);
 	switch (command)
 	{
 		case "init":
@@ -368,69 +369,18 @@ static async Task<int> RestoreAsync(string school, string file)
 		throw new UserError("Only text files can be restored, such as .json, .csv and .txt.");
 	}
 
-	// Many programs write Lærer-014 as L\u00E6rer-014 in JSON.
-	var isJson = Path.GetExtension(file).Equals(".json", StringComparison.OrdinalIgnoreCase);
-	if (isJson)
+	var extension = Path.GetExtension(file).ToLowerInvariant();
+	if (extension == ".json")
 	{
+		// Many programs write Lærer-014 as L\u00E6rer-014 in JSON.
 		text = Regex.Replace(text, @"(?<!\\)((?:\\\\)*)\\u(00[89a-f][0-9a-f])", m => m.Groups[1].Value + (char)Convert.ToInt32(m.Groups[2].Value, 16), RegexOptions.IgnoreCase);
 	}
 
-	var realById = key.People.Concat(key.Rooms).ToDictionary(p => p.Id, p => p.Name, StringComparer.OrdinalIgnoreCase);
-	foreach (var (word, id) in key.SharedWords)
-	{
-		realById[id] = word;
-	}
+	var restorer = new Restorer(key, extension == ".json" ? name => JsonEncodedText.Encode(name, JavaScriptEncoder.UnsafeRelaxedJsonEscaping).ToString() : name => name);
+	restorer.RefuseUnknown(text);
 
-	foreach (var (real, opaque) in key.Emails)
-	{
-		realById[opaque] = real;
-	}
-
-	// An agent can make up an identifier. Guessing who it meant would put a wrong name in the school's data.
-	var unknown = Roles.OpaqueEmail().Matches(text).Select(m => m.Value)
-		.Concat(Roles.Identifier().Matches(Roles.OpaqueEmail().Replace(text, " ")).Select(m => m.Value))
-		.Where(id => !realById.ContainsKey(id)).Distinct().ToList();
-	if (unknown.Count > 0)
-	{
-		throw new UserError($"These identifiers aren't in the key: {string.Join(", ", unknown)}. Nothing was written.");
-	}
-
-	string Real(string name) => isJson ? JsonEncodedText.Encode(name, JavaScriptEncoder.UnsafeRelaxedJsonEscaping).ToString() : name;
-
-	// All in one pass, so a real name is never taken for an identifier or for random initials.
-	var realByInitials = key.Initials.ToDictionary(x => x.Value, x => x.Key, StringComparer.OrdinalIgnoreCase);
-	var schoolParts = new List<string>();
-	if (key.Domains.Count > 0)
-	{
-		schoolParts.Add(@"(?<domain>(?<![\p{L}\p{N}])skole-a\.invalid(?![\p{L}\p{N}]))");
-	}
-
-	if (key.SchoolNames.Count > 0)
-	{
-		schoolParts.Add(@"(?<school>(?<![\p{L}\p{N}])skole-a(?![\p{L}\p{N}]|\.invalid))");
-	}
-
-	var pattern = string.Join('|', [
-		$"(?<id>{Roles.OpaqueEmail()}|{Roles.Identifier()})",
-		.. schoolParts,
-		.. realByInitials.Count > 0 ? [$@"(?<initials>(?<!\p{{L}})(?:{string.Join('|', realByInitials.Keys)})(?!\p{{L}}))"] : Array.Empty<string>(),
-	]);
-	var restored = Regex.Replace(text, pattern, m =>
-	{
-		if (m.Groups["id"].Success)
-		{
-			return Real(realById[m.Value]);
-		}
-
-		if (m.Groups["initials"].Success)
-		{
-			var real = realByInitials[m.Value];
-			return key.Initials[real] == m.Value ? real : Words.WithCaseOf(m.Value, real);
-		}
-
-		return Real(m.Groups["domain"].Success ? key.Domains[0] : key.SchoolNames[0]);
-	}, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-
+	// Per cell in CSV, because a name with a quote or a semicolon in it needs quotes around the cell.
+	var restored = extension == ".csv" ? Csv.Rewrite(text, restorer.Restore) : restorer.Restore(text);
 	await File.WriteAllTextAsync(target, restored);
 	Console.WriteLine($"Written to {target}. It has real names: don't give it to any AI.");
 	return 0;
@@ -439,7 +389,7 @@ static async Task<int> RestoreAsync(string school, string file)
 static async Task<int> ForgetAsync(string school)
 {
 	var key = Key.Load(school);
-	var toDelete = new List<string>();
+	var toDelete = new List<Original>();
 	foreach (var original in key.Originals)
 	{
 		if (!File.Exists(original.Path))
@@ -452,12 +402,12 @@ static async Task<int> ForgetAsync(string school)
 		}
 		else
 		{
-			toDelete.Add(original.Path);
+			toDelete.Add(original);
 		}
 	}
 
 	Console.WriteLine("This deletes for good, not to the recycle bin:");
-	toDelete.Append(Key.Folder(school)).ToList().ForEach(path => Console.WriteLine($"  {path}"));
+	toDelete.Select(o => o.Path).Append(Key.Folder(school)).ToList().ForEach(path => Console.WriteLine($"  {path}"));
 	Console.Write($"After this, no identifier can be turned back into a name. Type {school} to go on > ");
 	if ((await Console.In.ReadLineAsync())?.Trim() != school)
 	{
@@ -466,7 +416,14 @@ static async Task<int> ForgetAsync(string school)
 	}
 
 	// The key last: it is the only list of what is left if a file is open in Excel.
-	toDelete.ForEach(File.Delete);
+	foreach (var original in toDelete)
+	{
+		if (!await Paths.DeleteUnchangedAsync(original.Path, original.Sha256))
+		{
+			Console.WriteLine($"Changed since, so NOT deleted. Check it yourself: {original.Path}");
+		}
+	}
+
 	DeleteFolder(Key.Folder(school));
 	Console.WriteLine("Deleted.");
 	foreach (var output in key.Outputs.Where(Directory.Exists))
@@ -489,7 +446,8 @@ static async Task<List<(string Word, string Context)>> LeftoversAsync(Key key, I
 			{
 				if (!found.ContainsKey(word))
 				{
-					var at = text.IndexOf(word, StringComparison.Ordinal);
+					// H.J. is asked about as HJ.
+					var at = text.IndexOf(word, StringComparison.Ordinal) is var plain and >= 0 ? plain : Math.Max(0, text.IndexOf(string.Join('.', word.ToCharArray()), StringComparison.Ordinal));
 					var context = text[Math.Max(0, at - 30)..Math.Min(text.Length, at + word.Length + 30)];
 					found[word] = $"{Path.GetFileName(file)}: {context.ReplaceLineEndings(" ").Trim()}";
 				}

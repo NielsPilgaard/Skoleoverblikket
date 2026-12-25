@@ -31,4 +31,22 @@ internal static class Paths
 		await using var stream = File.OpenRead(path);
 		return Convert.ToHexString(await SHA256.HashDataAsync(stream));
 	}
+
+	/// <summary>False when the file isn't the one with this hash any more. Kept open, so nobody can write to it between the check and the deletion.</summary>
+	public static async Task<bool> DeleteUnchangedAsync(string path, string sha256)
+	{
+		if (!File.Exists(path))
+		{
+			return true;
+		}
+
+		await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+		if (Convert.ToHexString(await SHA256.HashDataAsync(stream)) != sha256)
+		{
+			return false;
+		}
+
+		File.Delete(path);
+		return true;
+	}
 }

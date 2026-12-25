@@ -55,6 +55,11 @@ internal static partial class SchoolFile
 			{
 				var copy = to.Cell(cell.Address.RowNumber, cell.Address.ColumnNumber);
 				copy.Style = cell.Style;
+				if (FontName(cell.Style.Font.FontName, pseudonymizer) is var font && font != cell.Style.Font.FontName)
+				{
+					copy.Style.Font.FontName = font;
+				}
+
 				CopyValue(cell, copy, pseudonymizer);
 				if (copy.Value.IsText)
 				{
@@ -98,6 +103,13 @@ internal static partial class SchoolFile
 		target.SaveAs(output);
 		return new ReplacedFile(".xlsx", output.ToArray(), texts);
 	}
+
+	/// <summary>
+	/// A font can be called anything, also a name. "Times New Roman" goes too at a school with a Roman, or the check
+	/// would stop the file.
+	/// </summary>
+	private static string FontName(string name, Pseudonymizer pseudonymizer) =>
+		pseudonymizer.Replace(name) == Words.Clean(name) ? name : "Calibri";
 
 	/// <summary>
 	/// A formula becomes its result, because its text can hold names. So does a number format with words in it:
@@ -151,21 +163,24 @@ internal static partial class SchoolFile
 		var maskPatterns = RedactedText.Redactor(new Dictionary<string, string>());
 		RedactedText Redact(string raw) => maskPatterns(pseudonymizer.ReplaceWithTokens(raw));
 
+		// Expanded, because a replaced name is only placeholder signs until then.
+		bool HasText(RedactedText read) => pseudonymizer.Expand(read.Value).Any(char.IsLetter);
+
 		var text = ScheduleFileReader.Read(fileName, new MemoryStream(content), className: "", int.MaxValue, Redact);
 		if (!ScheduleFileReader.NamesWeekdays(text))
 		{
 			if (await ReadPicturesAsync(content) is { } pages)
 			{
 				var scanned = ScheduleFileReader.ReadScan(pages, int.MaxValue, Redact);
-				text = ScheduleFileReader.NamesWeekdays(scanned) || !text.Value.Any(char.IsLetter) ? scanned : text;
+				text = ScheduleFileReader.NamesWeekdays(scanned) || !HasText(text) ? scanned : text;
 			}
-			else if (text.Value.Any(char.IsLetter))
+			else if (HasText(text))
 			{
 				Console.WriteLine($"Note: {fileName} has no weekdays as text, and its pictures could not be read. Only its text is used.");
 			}
 		}
 
-		return text.Value.Any(char.IsLetter)
+		return HasText(text)
 			? pseudonymizer.Expand(text.Value)
 			: throw new UserError($"No text found in {fileName}. A scan needs Tesseract (with Danish) and Poppler (pdftoppm) on PATH.");
 	}

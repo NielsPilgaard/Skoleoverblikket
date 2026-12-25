@@ -65,12 +65,12 @@ async function nextSchoolDay(page: Page, classId: string): Promise<string> {
 /** Picks a date at or after the one shown. Does nothing when it is already picked: a second click would clear it. */
 async function pickDate(page: Page, testId: string, day: string) {
   const picker = page.getByTestId(testId)
-  const toggle = picker.locator('> button')
+  const toggle = picker.getByTestId('date-picker-toggle')
   if ((await toggle.innerText()).includes(day.split('-').reverse().join('/'))) return
   await toggle.click()
-  const target = picker.locator(`[data-day="${day}"]:not([data-outside]) button`)
+  const target = picker.getByTestId(`date-picker-day-${day}`)
   for (let i = 0; i < 3 && (await target.count()) === 0; i++) {
-    await picker.locator('nav button').last().click()
+    await picker.getByTestId('date-picker-next-month').click()
   }
   await target.click()
 }
