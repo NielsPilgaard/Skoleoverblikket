@@ -416,6 +416,22 @@ public sealed class PseudonymizeTests : IDisposable
 
 	/// <summary>The places the schedule import never looks, so its own reading can't tell.</summary>
 	[Test]
+	[Arguments(1252, "name or initials: Søren")]
+	[Arguments(1201, "known encoding")]
+	public async Task Verify_ReadsAFileSavedInAnotherEncoding(int codePage, string problem)
+	{
+		await InitAsync("lærer;Søren Berg");
+		var output = await ApplyAsync(Write("skema.csv", "Mandag;Dansk"));
+		var encoding = CodePagesEncodingProvider.Instance.GetEncoding(codePage) ?? Encoding.GetEncoding(codePage);
+		await File.WriteAllBytesAsync(Path.Combine(output, "fil-01.csv"), encoding.GetBytes("Mandag;Søren"));
+
+		var result = await RunAsync(["verify", School, output]);
+
+		await Assert.That(result.ExitCode).IsEqualTo(1);
+		await Assert.That(result.Error).Contains(problem);
+	}
+
+	[Test]
 	public async Task Verify_ReadsAllOfAWorkbook()
 	{
 		await InitAsync(People);
