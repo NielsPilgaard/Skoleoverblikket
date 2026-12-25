@@ -7,8 +7,9 @@ It runs only on your machine and has no network code. Run it **in your own termi
 ## Before you start
 
 - The school has **Tillad AI-funktioner** on, or has said yes to AI help in its request.
+- The databehandleraftale covers migration help: see [task 89](../../../tasks/89-dpa-v1-2.md).
 - The original files are on an encrypted disk, outside any git repo and any synced folder.
-- For scanned PDFs only: [Tesseract](https://tesseract-ocr.github.io/tessdoc/Installation.html) with Danish, and Poppler (`pdftoppm`), on PATH.
+- For scanned PDFs only: [Tesseract](https://tesseract-ocr.github.io/tessdoc/Installation.html) with the `dan` and `osd` models, and Poppler (`pdftoppm`), on PATH.
 
 ## Steps
 
