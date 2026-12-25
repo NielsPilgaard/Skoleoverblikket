@@ -43,7 +43,8 @@ public sealed class Subscription : IEntityTypeConfiguration<Subscription>
 	public DateTimeOffset TrialEnd { get; set; }
 
 	/// <summary>
-	/// When the subscription became canceled. The school's data is permanently deleted
+	/// When the subscription ended: canceled, unpaid after every retry, or a trial that never became a
+	/// subscription. The school's data is permanently deleted
 	/// <see cref="Services.SchoolDeletionService.RetentionPeriod"/> after this. Cleared when the
 	/// school subscribes again.
 	/// </summary>

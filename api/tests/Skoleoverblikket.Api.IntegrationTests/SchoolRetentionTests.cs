@@ -190,6 +190,84 @@ public sealed class SchoolRetentionTests(ApiFactory factory)
 		await Assert.That(Warnings(adminEmail).Count).IsEqualTo(0);
 	}
 
+	[Test]
+	public async Task Unpaid_StartsClock_PastDueDoesNot()
+	{
+		var (schoolId, _) = await SeedSchoolAsync();
+
+		await SubscriptionEventAsync(schoolId, "customer.subscription.updated", "past_due");
+		await Assert.That((await SubscriptionAsync(schoolId)).CanceledAt).IsNull();
+
+		await SubscriptionEventAsync(schoolId, "customer.subscription.updated", "unpaid");
+		await Assert.That((await SubscriptionAsync(schoolId)).CanceledAt).IsNotNull();
+
+		// Paying after all keeps the data.
+		await SubscriptionEventAsync(schoolId, "customer.subscription.updated", "active");
+		await Assert.That((await SubscriptionAsync(schoolId)).CanceledAt).IsNull();
+	}
+
+	/// <summary>A school that never subscribed, with its trial ended <paramref name="daysAgo"/> days ago (negative: still running).</summary>
+	private async Task<Guid> SeedTrialSchoolAsync(int daysAgo)
+	{
+		var schoolId = Guid.NewGuid();
+		await TestDataBuilder.CreateSchoolAsync(factory.Services, schoolId, "Prøve Friskole", adminSubject: null);
+		await TestDataBuilder.CreateTrialSubscriptionAsync(factory.Services, schoolId);
+		await using var scope = factory.Services.CreateAsyncScope();
+		// No endpoint ages a trial.
+		await scope.ServiceProvider.GetRequiredService<AppDbContext>().Subscriptions.Where(s => s.SchoolId == schoolId)
+			.ExecuteUpdateAsync(set => set.SetProperty(s => s.TrialEnd, DateTimeOffset.UtcNow.AddDays(-daysAgo)));
+		return schoolId;
+	}
+
+	/// <summary>
+	/// Runs what the job does first in each pass. It covers every school, so clocks it started for other tests'
+	/// schools are cleared again: this class deletes schools with a running clock.
+	/// </summary>
+	private async Task StartEndedTrialClocksAsync(params Guid[] mine)
+	{
+		await using var scope = factory.Services.CreateAsyncScope();
+		await scope.ServiceProvider.GetRequiredService<SubscriptionService>().StartEndedTrialClocksAsync(DateTimeOffset.UtcNow, CancellationToken.None);
+		await scope.ServiceProvider.GetRequiredService<AppDbContext>().Subscriptions
+			.Where(s => s.Status == SubscriptionStatus.Trialing && s.CanceledAt != null && !mine.Contains(s.SchoolId))
+			.ExecuteUpdateAsync(set => set.SetProperty(s => s.CanceledAt, (DateTimeOffset?)null));
+	}
+
+	[Test]
+	public async Task EndedTrial_StartsClockWhenSeen_NeverAtTheOldTrialEnd()
+	{
+		var ended = await SeedTrialSchoolAsync(daysAgo: 400);
+		var running = await SeedTrialSchoolAsync(daysAgo: -5);
+		var free = await SeedTrialSchoolAsync(daysAgo: 400);
+		await GrantFreeAccessAsync(free, null);
+		var before = DateTimeOffset.UtcNow.AddSeconds(-1);
+
+		await StartEndedTrialClocksAsync(ended, running, free);
+
+		// A school whose trial ended long ago still gets the full 90 days.
+		await Assert.That((await SubscriptionAsync(ended)).CanceledAt).IsNotNull().And.IsGreaterThanOrEqualTo(before);
+		await Assert.That((await SubscriptionAsync(running)).CanceledAt).IsNull();
+		await Assert.That((await SubscriptionAsync(free)).CanceledAt).IsNull();
+
+		// Free access given afterwards stops the clock until it is taken away.
+		await GrantFreeAccessAsync(ended, null);
+		await Assert.That((await SubscriptionAsync(ended)).CanceledAt).IsNull();
+	}
+
+	[Test]
+	public async Task EndedTrial_IsWarnedAndDeleted_LikeACanceledSchool()
+	{
+		var schoolId = await SeedTrialSchoolAsync(daysAgo: 1);
+		await StartEndedTrialClocksAsync(schoolId);
+		var endedAt = (await SubscriptionAsync(schoolId)).CanceledAt!.Value;
+
+		await RunAsync(endedAt + 82 * Day);
+		await Assert.That((await SubscriptionAsync(schoolId)).DeletionWarningSentAt).IsNull();
+		await RunAsync(endedAt + 84 * Day);
+		await Assert.That((await SubscriptionAsync(schoolId)).DeletionWarningSentAt).IsNotNull();
+		await RunAsync(endedAt + 92 * Day);
+		await Assert.That(await RowCountAsync(schoolId)).IsEqualTo(0);
+	}
+
 	private async Task GrantFreeAccessAsync(Guid schoolId, DateOnly? lastDay)
 	{
 		using var client = factory.CreateClient();

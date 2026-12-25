@@ -14,7 +14,8 @@ namespace Skoleoverblikket.Api.Services;
 
 /// <summary>
 /// Enforces the privacy policy's promise: a school's data is kept for
-/// <see cref="RetentionPeriod"/> after its subscription is canceled, then permanently deleted.
+/// <see cref="RetentionPeriod"/> after its subscription ends, then permanently deleted. Ended means
+/// canceled, given up on as unpaid, or a trial that never became a subscription.
 /// Admins are emailed <see cref="WarningNotice"/> before, and deletion never happens until that
 /// email has gone out at least <see cref="WarningNotice"/> ago.
 ///
@@ -426,23 +427,23 @@ public sealed class SchoolDeletionService(
 
 		var html = EmailTemplate.Wrap(Subject, $"""
 			<h1>{name}s data slettes {date}</h1>
-			<p>Skolens abonnement på Skoleoverblikket er opsagt. Som beskrevet i vores privatlivspolitik
+			<p>Skolens abonnement eller prøveperiode på Skoleoverblikket er slut. Som beskrevet i vores privatlivspolitik
 			sletter vi derfor alle skolens data permanent {date}: skemaer, klasser, medarbejdere, elever,
 			forældre, beskeder, fravær og uploadede filer. Sletningen kan ikke fortrydes.</p>
 			<p>Log ind og hent det, I vil gemme, inden da.</p>
 			<div class="btn-wrapper"><a class="btn" href="{exportUrl}">Log ind og eksporter data</a></div>
-			<p>Vil I fortsætte med Skoleoverblikket, kan I forny abonnementet under Abonnement, så slettes intet.</p>
+			<p>Vil I fortsætte med Skoleoverblikket, så køb eller forny abonnementet under Abonnement, så slettes intet.</p>
 			<p class="notice">Spørgsmål? Skriv til <a href="mailto:kontakt@skoleoverblikket.dk">kontakt@skoleoverblikket.dk</a>.</p>
 			""");
 
 		var text = $"""
 			{schoolName}s data slettes {date}
 
-			Skolens abonnement på Skoleoverblikket er opsagt. Som beskrevet i vores privatlivspolitik sletter vi derfor alle skolens data permanent {date}. Sletningen kan ikke fortrydes.
+			Skolens abonnement eller prøveperiode på Skoleoverblikket er slut. Som beskrevet i vores privatlivspolitik sletter vi derfor alle skolens data permanent {date}. Sletningen kan ikke fortrydes.
 
 			Log ind og hent det, I vil gemme, inden da: {exportUrl}
 
-			Vil I fortsætte, kan I forny abonnementet under Abonnement, så slettes intet.
+			Vil I fortsætte, så køb eller forny abonnementet under Abonnement, så slettes intet.
 
 			Spørgsmål? Skriv til kontakt@skoleoverblikket.dk.
 			""";

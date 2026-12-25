@@ -91,9 +91,9 @@ public sealed class SubscriptionService(
 		sub.FreeAccessGrantedAt = now;
 		sub.FreeAccessLastDay = lastDay;
 
-		// A canceled school's data retention clock (SchoolDeletionService) restarts when the free
-		// access ends.
-		if (sub.Status == SubscriptionStatus.Canceled)
+		// The data retention clock (SchoolDeletionService) of a canceled school or an ended trial
+		// restarts when the free access ends.
+		if (sub.Status == SubscriptionStatus.Canceled || sub.CanceledAt is not null)
 		{
 			sub.CanceledAt = lastDay is { } day ? FreeAccessEnd(day) : null;
 			sub.DeletionWarningSentAt = null;
@@ -114,7 +114,7 @@ public sealed class SubscriptionService(
 		}
 
 		var now = DateTimeOffset.UtcNow;
-		if (sub.Status == SubscriptionStatus.Canceled && HasFreeAccess(sub, now))
+		if ((sub.Status == SubscriptionStatus.Canceled || sub.CanceledAt is not null) && HasFreeAccess(sub, now))
 		{
 			sub.CanceledAt = now;
 			sub.DeletionWarningSentAt = null;
@@ -126,6 +126,34 @@ public sealed class SubscriptionService(
 		await db.SaveChangesAsync(cancellationToken);
 		return true;
 	}
+
+	/// <summary>
+	/// Starts the data retention clock (<see cref="SchoolDeletionService"/>) for schools whose trial
+	/// ended without a subscription. The clock starts when this first sees the ended trial, never at
+	/// the old trial end, so a school always gets the full retention period. Spans every school:
+	/// <see cref="LocalSubscription"/> is not tenant-scoped.
+	/// </summary>
+	public async Task<int> StartEndedTrialClocksAsync(DateTimeOffset now, CancellationToken cancellationToken)
+	{
+		var utcNow = now.ToUniversalTime();
+		var today = SchoolDayCalendar.DanishDate(now);
+		return await db.Subscriptions
+			.Where(s => s.CanceledAt == null
+				&& s.Status == SubscriptionStatus.Trialing
+				&& s.StripeSubscriptionId == null
+				&& s.TrialEnd <= utcNow
+				&& (s.FreeAccessGrantedAt == null || s.FreeAccessLastDay < today))
+			.ExecuteUpdateAsync(set => set.SetProperty(s => s.CanceledAt, utcNow), cancellationToken);
+	}
+
+	/// <summary>A new school's 30-day trial. Signup saves it with the school; the caller adds it.</summary>
+	public static LocalSubscription NewTrial(Guid schoolId) => new()
+	{
+		Id = Guid.NewGuid(),
+		SchoolId = schoolId,
+		Status = SubscriptionStatus.Trialing,
+		TrialEnd = DateTimeOffset.UtcNow.AddDays(TrialDays),
+	};
 
 	/// <summary>
 	/// Returns the subscription for the given school, creating a Trialing record if none exists.
@@ -141,13 +169,7 @@ public sealed class SubscriptionService(
 		var school = await db.Schools.IgnoreQueryFilters().FirstOrDefaultAsync(s => s.Id == schoolId, cancellationToken)
 					 ?? throw new InvalidOperationException($"School {schoolId} not found");
 
-		sub = new LocalSubscription
-		{
-			Id = Guid.NewGuid(),
-			SchoolId = schoolId,
-			Status = SubscriptionStatus.Trialing,
-			TrialEnd = DateTimeOffset.UtcNow.AddDays(TrialDays),
-		};
+		sub = NewTrial(schoolId);
 
 		db.Subscriptions.Add(sub);
 
@@ -769,11 +791,12 @@ public sealed class SubscriptionService(
 
 	// CanceledAt starts the data retention clock (SchoolDeletionService). Only a return to a paying
 	// or trial state stops it: a late past_due/unpaid event for the old Stripe subscription must not
-	// make a canceled school keep its data forever. Canceling during dated free access starts the
+	// make a canceled school keep its data forever. Unpaid means Stripe has given up collecting, so it
+	// starts the clock too; past_due is still being retried and does not. Canceling during dated free access starts the
 	// clock when that access ends, as when free access is given to a canceled school.
 	private static void SetStatus(LocalSubscription sub, SubscriptionStatus status)
 	{
-		if (status == SubscriptionStatus.Canceled)
+		if (status is SubscriptionStatus.Canceled or SubscriptionStatus.Unpaid)
 		{
 			var now = DateTimeOffset.UtcNow;
 			sub.CanceledAt ??= HasFreeAccess(sub, now) && sub.FreeAccessLastDay is { } lastDay
