@@ -1,0 +1,15 @@
+# Words with a capital letter that `scan` doesn't ask about. Never add a word that is also a first name or
+# surname (Maj, August, Skov, Sommer). 2-4 letters all in capitals are asked about anyway: they can be initials.
+mandag tirsdag onsdag torsdag fredag lørdag søndag
+januar februar marts april juni juli september oktober november december
+dansk matematik engelsk tysk fransk spansk historie geografi biologi fysik kemi samfundsfag religion
+kristendom kristendomskundskab idræt musik billedkunst håndværk design madkundskab natur teknik teknologi
+svømning drama værksted værksteder valgfag specialundervisning støtteundervisning lektiecafé lektiehjælp
+morgensang morgensamling samling fællestime projekt tema temauge emneuge læsning skrivning læsebånd
+skema skemaer skoleskema klasse klassen klasser årgang trin hold gruppe elev elever lærer lærere pædagog
+pædagoger vikar forælder forældre navn navne fornavn efternavn initialer rolle stilling telefon mobil adresse
+lokale lokaler rum gymnastiksal gymnastiksalen musiklokale musiklokalet hallen bibliotek biblioteket kontor kontoret
+uge ugen uger dag dage dato tid tider time timer lektion lektioner modul periode start slut pause pauser
+frikvarter spisepause frokost spisning møde ferie lukkedag fag faget emne note noter bemærkning bemærkninger
+skole skolen skoleår indskoling indskolingen mellemtrin mellemtrinnet udskoling udskolingen børnehaveklasse
+sfo ark side udskrevet version gælder husk ingen se skriv ring kontakt mail alle antal total

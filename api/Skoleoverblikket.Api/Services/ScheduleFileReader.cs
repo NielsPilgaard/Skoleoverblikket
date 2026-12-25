@@ -73,7 +73,7 @@ public static partial class ScheduleFileReader
 	/// Excel in Danish saves CSV as Windows-1252 unless told otherwise, so fall back when it isn't UTF-8.
 	/// Its "Unicode text" is UTF-16, which the reader knows by its first bytes.
 	/// </summary>
-	private static string ReadCsv(Stream content)
+	public static string ReadCsv(Stream content)
 	{
 		string text;
 		try

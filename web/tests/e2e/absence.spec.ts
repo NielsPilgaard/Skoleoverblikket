@@ -35,18 +35,44 @@ function danishDate(offsetDays = 0): string {
   return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Copenhagen' }).format(d)
 }
 
-/** The latest weekday up to today in the current quarter, or null if the quarter so far is a weekend. */
-function recentSchoolDay(): string | null {
+/**
+ * The latest school day up to today in the current quarter, or null if there is none yet. The page's own answer
+ * decides, because public holidays and the school's vacations have no fremmøde either.
+ */
+async function recentSchoolDay(page: Page, classId: string): Promise<string | null> {
   const today = danishDate()
   const quarterStartMonth = Math.floor((Number(today.slice(5, 7)) - 1) / 3) * 3 + 1
   const quarterStart = `${today.slice(0, 4)}-${String(quarterStartMonth).padStart(2, '0')}-01`
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < 21; i++) {
     const day = danishDate(-i)
     if (day < quarterStart) return null
-    const weekday = new Date(`${day}T12:00:00`).getDay()
-    if (weekday !== 0 && weekday !== 6) return day
+    const { isSchoolDay } = await api<{ isSchoolDay: boolean }>(page, 'GET', `/attendance/classes/${classId}?date=${day}`)
+    if (isSchoolDay) return day
   }
   return null
+}
+
+/** The first school day from today on, by the page's own answer. */
+async function nextSchoolDay(page: Page, classId: string): Promise<string> {
+  for (let i = 0; i < 70; i++) {
+    const day = danishDate(i)
+    const { isSchoolDay } = await api<{ isSchoolDay: boolean }>(page, 'GET', `/attendance/classes/${classId}?date=${day}`)
+    if (isSchoolDay) return day
+  }
+  throw new Error('No school day in the next 70 days')
+}
+
+/** Picks a date at or after the one shown. Does nothing when it is already picked: a second click would clear it. */
+async function pickDate(page: Page, testId: string, day: string) {
+  const picker = page.getByTestId(testId)
+  const toggle = picker.getByTestId('date-picker-toggle')
+  if ((await toggle.innerText()).includes(day.split('-').reverse().join('/'))) return
+  await toggle.click()
+  const target = picker.getByTestId(`date-picker-day-${day}`)
+  for (let i = 0; i < 3 && (await target.count()) === 0; i++) {
+    await picker.getByTestId('date-picker-next-month').click()
+  }
+  await target.click()
 }
 
 async function findMail(request: APIRequestContext, to: string): Promise<string> {
@@ -107,11 +133,10 @@ async function createClassWithStudent(admin: Page, name: string) {
 test.describe.serial('Fravær', () => {
   test('teacher notes fremmøde on a phone, parent sees ulovligt fravær', async ({ page, browser, request }) => {
     test.setTimeout(180_000)
-    const day = recentSchoolDay()
-    test.skip(day === null, 'The quarter so far is only a weekend — no school day to note.')
-
     await page.goto('/dashboard')
     const { classId, studentId } = await createClassWithStudent(page, `E2E ${Date.now()}`)
+    const day = await recentSchoolDay(page, classId)
+    test.skip(day === null, 'The quarter has had no school day yet to note.')
 
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto(`/fravaer/fremmoede/${classId}?dato=${day}`)
@@ -135,7 +160,8 @@ test.describe.serial('Fravær', () => {
     test.setTimeout(180_000)
     await page.goto('/dashboard')
     const className = `E2E fri ${Date.now()}`
-    const { studentId } = await createClassWithStudent(page, className)
+    const { classId, studentId } = await createClassWithStudent(page, className)
+    const schoolDay = await nextSchoolDay(page, classId)
     const parent = await parentSession(page, browser, request, studentId)
 
     await parent.goto('/foraeldrevisning/fravaer')
@@ -143,6 +169,8 @@ test.describe.serial('Fravær', () => {
     await parent.getByTestId('parent-absence-kind-ExtraordinaryLeave').click()
     await parent.getByTestId('parent-absence-child').selectOption(studentId)
     await parent.getByTestId('parent-absence-reason').fill('Familiefest')
+    // The form starts on today, which may be a holiday. Fri needs at least one school day.
+    await pickDate(parent, 'parent-absence-end-date', schoolDay)
     await parent.getByTestId('parent-absence-submit').click()
     const record = parent.locator('[data-testid^="parent-absence-record-"]').first()
     await expect(record).toContainText('afventer godkendelse', { timeout: 15_000 })
