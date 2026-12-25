@@ -30,8 +30,8 @@ public sealed record AcceptDataProcessingAgreementRequest(
 /// <summary>Rules for the party that accepts the agreement, shared by signup and the banner.</summary>
 public static class LegalPartyRules
 {
-	/// <summary>Eight digits, also as printed on invoices: "12 34 56 78".</summary>
-	public const string CvrPattern = @"^\s*[0-9]{2}\s?[0-9]{2}\s?[0-9]{2}\s?[0-9]{2}\s*$";
+	/// <summary>Eight digits, with spaces anywhere: "12 34 56 78". The same as <c>isCvr</c> in the web app.</summary>
+	public const string CvrPattern = @"^\s*(?:[0-9]\s*){8}$";
 	public const string CvrMessage = "Skriv et CVR-nummer på 8 cifre.";
 	public const string NameMessage = "Skriv skolens juridiske navn.";
 

@@ -254,6 +254,37 @@ public sealed class SchoolRetentionTests(ApiFactory factory)
 	}
 
 	[Test]
+	public async Task EndedTrial_KeepsNoClock_WhenTheJobRunsWhileTheSchoolPaysOrGetsFreeAccess()
+	{
+		var pays = await SeedTrialSchoolAsync(daysAgo: 1);
+		var free = await SeedTrialSchoolAsync(daysAgo: 1);
+
+		await using var scope = factory.Services.CreateAsyncScope();
+		var subscriptions = scope.ServiceProvider.GetRequiredService<SubscriptionService>();
+		await subscriptions.GetOrCreateAsync(pays);
+		await subscriptions.GetOrCreateAsync(free);
+
+		// The scope above has read both rows and doesn't see these clocks, like a request that is already running.
+		await StartEndedTrialClocksAsync(pays, free);
+		await Assert.That((await SubscriptionAsync(pays)).CanceledAt).IsNotNull();
+		await Assert.That((await SubscriptionAsync(free)).CanceledAt).IsNotNull();
+
+		await subscriptions.HandleWebhookAsync(new Stripe.Event
+		{
+			Type = "checkout.session.completed",
+			Data = new Stripe.EventData
+			{
+				Object = new Stripe.Checkout.Session { Metadata = new() { ["school_id"] = pays.ToString() } },
+			},
+		});
+		await subscriptions.GrantFreeAccessAsync(free, null);
+
+		await Assert.That((await SubscriptionAsync(pays)).Status).IsEqualTo(SubscriptionStatus.Active);
+		await Assert.That((await SubscriptionAsync(pays)).CanceledAt).IsNull();
+		await Assert.That((await SubscriptionAsync(free)).CanceledAt).IsNull();
+	}
+
+	[Test]
 	public async Task EndedTrial_IsWarnedAndDeleted_LikeACanceledSchool()
 	{
 		var schoolId = await SeedTrialSchoolAsync(daysAgo: 1);

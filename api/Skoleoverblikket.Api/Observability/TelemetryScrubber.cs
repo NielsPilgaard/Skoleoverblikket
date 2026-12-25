@@ -9,8 +9,7 @@ namespace Skoleoverblikket.Api.Observability;
 /// <summary>
 /// Removes personal data from logs and traces before they are sent to Grafana Cloud, with the same
 /// rules as <see cref="ElmahIoScrubber"/>: ids are kept; email addresses, phone and CPR numbers, tokens
-/// and row values from PostgreSQL errors are masked. Log scopes are left alone: only the framework
-/// opens them, and they hold ids and the request path.
+/// and row values from PostgreSQL errors are masked.
 /// </summary>
 public static class TelemetryScrubberExtensions
 {
@@ -18,6 +17,7 @@ public static class TelemetryScrubberExtensions
 	public static IHostApplicationBuilder AddTelemetryScrubbing(this IHostApplicationBuilder builder)
 	{
 		builder.Logging.AddOpenTelemetry(logging => logging.AddProcessor(new LogScrubber()));
+		builder.Services.AddSingleton<IExternalScopeProvider, ScrubbingScopeProvider>();
 		builder.Services.AddOpenTelemetry().WithTracing(tracing => tracing.AddProcessor(new SpanScrubber()));
 
 		// A recorded exception can't be changed afterwards, so it is recorded already scrubbed.
@@ -59,12 +59,33 @@ internal sealed class LogScrubber : BaseProcessor<LogRecord>
 	}
 
 	// Numbers, booleans and ids are exported as they are. Everything else is exported as its text.
-	private static object? ScrubValue(object? value) => value switch
+	internal static object? ScrubValue(object? value) => value switch
 	{
 		null or bool or Guid or DateTime or DateTimeOffset or TimeSpan or Enum => value,
 		_ when value.GetType().IsPrimitive || value is decimal => value,
 		_ => ElmahIoScrubber.ScrubText(value.ToString()),
 	};
+}
+
+/// <summary>
+/// Scrubs a log scope when it opens, because a processor can read a record's scopes but not change them.
+/// The request scope holds the path, and anyone can put an email address in that.
+/// </summary>
+internal sealed class ScrubbingScopeProvider : IExternalScopeProvider
+{
+	private readonly LoggerExternalScopeProvider _scopes = new();
+
+	public void ForEachScope<TState>(Action<object?, TState> callback, TState state) => _scopes.ForEachScope(callback, state);
+
+	public IDisposable Push(object? state) => _scopes.Push(state is IEnumerable<KeyValuePair<string, object?>> values
+		? new ScrubbedScope(values, state)
+		: LogScrubber.ScrubValue(state));
+
+	private sealed class ScrubbedScope(IEnumerable<KeyValuePair<string, object?>> values, object original)
+		: List<KeyValuePair<string, object?>>(values.Select(v => new KeyValuePair<string, object?>(v.Key, LogScrubber.ScrubValue(v.Value))))
+	{
+		public override string? ToString() => ElmahIoScrubber.ScrubText(original.ToString());
+	}
 }
 
 internal sealed class SpanScrubber : BaseProcessor<Activity>

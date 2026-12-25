@@ -6,18 +6,25 @@ It runs only on your machine and has no network code. Run it **in your own termi
 
 ## Before you start
 
-- The school has **Tillad AI-funktioner** on, or has said yes to AI help in its request.
+- An existing customer has **Tillad AI-funktioner** on. A yes in an email isn't enough. A school that isn't a customer yet has said yes to AI help in its request.
 - The school has accepted databehandleraftale 1.3 or later, the first version that covers migration help.
 - The original files are on an encrypted disk, outside any git repo and any synced folder.
 - For scanned PDFs only: [Tesseract](https://tesseract-ocr.github.io/tessdoc/Installation.html) with the `dan` and `osd` models, and Poppler (`pdftoppm`), on PATH.
 
 ## Steps
 
-Build once, then use the short name `pseudonymize` below:
+Build once, then use the short name `pseudonymize` below. On Windows:
 
 ```powershell
 dotnet build api/tools/Skoleoverblikket.Pseudonymize -c Release
 Set-Alias pseudonymize "$PWD/api/tools/Skoleoverblikket.Pseudonymize/bin/Release/Skoleoverblikket.Pseudonymize.exe"
+```
+
+On Linux and macOS:
+
+```bash
+dotnet build api/tools/Skoleoverblikket.Pseudonymize -c Release
+alias pseudonymize="$PWD/api/tools/Skoleoverblikket.Pseudonymize/bin/Release/Skoleoverblikket.Pseudonymize"
 ```
 
 1. **Create a key** for the school. The short name is your own choice.
@@ -49,7 +56,7 @@ Set-Alias pseudonymize "$PWD/api/tools/Skoleoverblikket.Pseudonymize/bin/Release
    pseudonymize scan laerkely skema1.xlsx skema2.pdf
    ```
 
-4. **Apply.** The output folder must be new and outside any git repo. The files are checked before they are written, and nothing is written if something real is left.
+4. **Apply.** The output folder must be new and outside any git repo. The files are checked before they are written, and nothing is written if the check finds something real. It can't find everything, so step 5 is not optional.
 
    ```powershell
    pseudonymize apply laerkely skema1.xlsx skema2.pdf --out C:/migrering/laerkely-ud
@@ -57,17 +64,23 @@ Set-Alias pseudonymize "$PWD/api/tools/Skoleoverblikket.Pseudonymize/bin/Release
 
 5. **Look the files through yourself.** See [what it can't find](#what-it-cant-find).
 6. **Give the output to the Scaleway model.** Never to Claude, GitHub or another AI: it is still personal data, because we hold the key.
-7. **Restore** the real names in what the model made (`.json`, `.csv`, `.txt`). It stops if the model made up an identifier.
+7. **Restore** the real names in what the model made (`.json`, `.csv`, `.txt`). It stops if the model made up an identifier, or if the result has random initials that were drawn again since.
 
    ```powershell
    pseudonymize restore laerkely migration.json
    ```
 
-8. **Forget** the school when the reader has shipped or the migration is done. This permanently deletes the key and the original files. Delete the output folder yourself.
+8. **Forget** the school when the reader has shipped or the migration is done. This permanently deletes the key and the original files it lists.
 
    ```powershell
    pseudonymize forget laerkely
    ```
+
+   Delete these yourself, because `forget` doesn't:
+
+   - Files you only gave to `scan`, never to `apply` or `names`.
+   - Originals that have changed since. It names them.
+   - The output folder, what the model made, and the `.restored` file, which has real names.
 
 `verify <school> <folder>` runs the check from step 4 again, for example after you edited a file.
 
@@ -89,10 +102,14 @@ CSV stays CSV. Excel keeps its values, formatting and layout, hidden sheets incl
 ## What it can't find
 
 - Names that aren't in the key and are written without a capital letter ("spørg hanne").
+- Names and initials run together with another word in lower case ("tavlehanne"). It does find them next to a schedule word ("skemahanne").
+- Initials with only one letter. `names` says so when the list has them.
 - Things that point to a person without naming them: a birthday, an illness, "the new music teacher".
 - Names spelled in a way neither the key nor `scan` shows you. `scan` does ask about a scanner's misreadings, such as "Hannc": answer with the real name, `l Hanne Jensen`.
 
 It replaces too much rather than too little. If a pupil is called Maj, the month becomes that pupil's identifier as well, and a teacher with the initials DA takes the fag code DA along. `restore` turns initials back exactly, and a name into the person's full name.
+
+Only one command at a time can run for a school.
 
 ## Where the key is
 

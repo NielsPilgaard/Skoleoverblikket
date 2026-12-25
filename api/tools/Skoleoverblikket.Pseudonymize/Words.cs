@@ -55,6 +55,47 @@ internal static partial class Words
 	public static string WithCaseOf(string pattern, string text) =>
 		string.Concat(text.Select((c, i) => char.IsLower(pattern[i]) ? char.ToLowerInvariant(c) : char.ToUpperInvariant(c)));
 
+	/// <summary>
+	/// Between the letters of initials: H.J., H. J. and, in capitals only, H J. Lower case "i a" is ordinary text.
+	/// </summary>
+	public const string Dot = @"\.[^\S\r\n]?";
+	public const string DotOrSpace = $@"(?:{Dot}|[^\S\r\n])";
+
+	/// <summary>Puts other letters in initials and keeps what is between them: H.J. becomes Q.X.</summary>
+	public static string ReplaceLetters(string written, string letters)
+	{
+		var i = 0;
+		return string.Concat(written.Select(c => char.IsLetter(c) ? letters[i++] : c));
+	}
+
+	/// <summary>All letters of initials written with something between them: "HJ" for H.J.</summary>
+	public static IEnumerable<string> SeparatedInitials(string text) =>
+		SeparatedCapitals().Matches(text).Concat(DottedLetters().Matches(text)).Select(m => string.Concat(m.Value.Where(char.IsLetter)));
+
+	/// <summary>
+	/// Where "skemahanne" becomes "skema" and "hanne": a schedule word and something real, in either order. Null when it
+	/// isn't one. Only in lower case, because `scan` asks about a word with a capital letter. A real name inside any
+	/// other word is not found: Bo is in "bord", and Ida in "idag".
+	/// </summary>
+	public static int? CompoundSplit(string word, HashSet<string> real)
+	{
+		if (!word.All(char.IsLower) || Known.Contains(word) || real.Contains(word))
+		{
+			return null;
+		}
+
+		for (var i = 2; i <= word.Length - 2; i++)
+		{
+			var (start, end) = (word[..i], word[i..]);
+			if ((Known.Contains(start) && real.Contains(end)) || (real.Contains(start) && Known.Contains(end)))
+			{
+				return i;
+			}
+		}
+
+		return null;
+	}
+
 	/// <summary>"skemaHanne" is "skema" and "Hanne".</summary>
 	public static IEnumerable<string> SplitInside(string word) => CapitalInside().Split(word).Where(part => part.Length > 1);
 
@@ -76,6 +117,16 @@ internal static partial class Words
 	/// <summary>Two or more letters. One letter alone is a klasse (7.A) or a middle initial.</summary>
 	[GeneratedRegex(@"\p{L}{2,}")]
 	public static partial Regex Letters();
+
+	[GeneratedRegex($@"(?<!\p{{L}})\p{{Lu}}(?:{DotOrSpace}\p{{Lu}})+(?!\p{{L}})")]
+	private static partial Regex SeparatedCapitals();
+
+	[GeneratedRegex($@"(?<!\p{{L}})\p{{L}}(?:{Dot}\p{{L}})+(?!\p{{L}})")]
+	private static partial Regex DottedLetters();
+
+	/// <summary>Could be initials the key doesn't have. Not 7.A.B, which is two klasser.</summary>
+	[GeneratedRegex(@"(?<![\p{L}\d.])\p{Lu}(?:\.\p{Lu}){1,3}(?!\p{L})")]
+	public static partial Regex DottedCapitals();
 
 	[GeneratedRegex(@"(?<=\p{Ll})(?=\p{Lu})")]
 	private static partial Regex CapitalInside();

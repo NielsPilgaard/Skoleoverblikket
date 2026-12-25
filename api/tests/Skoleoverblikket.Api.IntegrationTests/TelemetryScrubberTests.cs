@@ -61,7 +61,7 @@ public sealed class TelemetryScrubberTests
 		builder.AddTelemetryScrubbing();
 		await using var app = builder.Build();
 		using var source = new ActivitySource("ScrubberTest");
-		app.MapGet("/fejl", (ILogger<TelemetryScrubberTests> logger) =>
+		app.MapGet("/fejl/{address}", (ILogger<TelemetryScrubberTests> logger) =>
 		{
 			using (var kept = source.StartActivity("kept span"))
 			{
@@ -80,7 +80,7 @@ public sealed class TelemetryScrubberTests
 		await app.StartAsync();
 
 		using var client = new HttpClient();
-		var response = await client.GetAsync($"{app.Urls.Single()}/fejl");
+		var response = await client.GetAsync($"{app.Urls.Single()}/fejl/{Email}");
 		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.InternalServerError);
 
 		// Stopping waits for the request to end. Its span ends a moment after the client has the response.
@@ -108,6 +108,11 @@ public sealed class TelemetryScrubberTests
 
 		await Assert.That(logs).Contains(SchoolId.ToString());
 		await Assert.That(logs).Contains("exception.stacktrace");
+
+		// The request scope, which the alerts and dashboards read.
+		await Assert.That(logs).Contains("RequestId");
+		await Assert.That(logs).Contains("RequestPath");
+		await Assert.That(logs).Contains("/fejl/[fjernet]");
 		await Assert.That(logs).Contains("inner [fjernet]");
 		await Assert.That(traces).Contains("unhandled [fjernet]");
 		await Assert.That(traces).Contains("kept span");

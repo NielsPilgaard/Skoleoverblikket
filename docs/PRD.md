@@ -237,7 +237,7 @@ The most likely migration paths into Skoleoverblikket:
 | Source      | Data available                                         | Migration approach                                                   |
 | ----------- | ------------------------------------------------------ | -------------------------------------------------------------------- |
 | Skoleplan   | CSV import/export (staff, classes); STIL XML (WS17)    | Provide a CSV import template matching Skoleplan's semicolon format  |
-| Docendo     | Per-user iCal export; CSV schedule import              | CSV staff/class import; no bulk schedule export — expect manual work |
+| Docendo     | Unconfirmed: we don't have access to the system        | Screenshots of the class schedules; ask the school what it can export |
 | Skoleintra  | Excel schedule import format; JSON/PDF export via SFTP | Excel import template; parse exported data where structured          |
 | Spreadsheet | N/A — current state for many schools                   | CSV import template is sufficient                                    |
 

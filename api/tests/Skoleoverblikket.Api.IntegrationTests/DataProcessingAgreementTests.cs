@@ -87,11 +87,13 @@ public sealed class DataProcessingAgreementTests(ApiFactory factory)
 	}
 
 	[Test]
-	public async Task Acceptance_RecordsTheLegalParty()
+	[Arguments("12 34 56 78")]
+	[Arguments("1 2345678")]
+	public async Task Acceptance_RecordsTheLegalParty(string cvr)
 	{
 		var (_, admin) = await SeedSchoolAsync();
 
-		var response = await AcceptAsync(admin, DataProcessingAgreementService.CurrentVersion, " Syddjurs Kommune ", "12 34 56 78");
+		var response = await AcceptAsync(admin, DataProcessingAgreementService.CurrentVersion, " Syddjurs Kommune ", cvr);
 
 		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.NoContent);
 		var status = await StatusAsync(admin);

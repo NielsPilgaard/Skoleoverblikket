@@ -83,6 +83,71 @@ public sealed class PseudonymizeTests : IDisposable
 		await Assert.That(await File.ReadAllTextAsync(Path.Combine(second, "fil-01.txt"))).Contains(identifiers);
 	}
 
+	[Test]
+	[Arguments("\"dag;tid\",fag\n\"mandag;Hanne Berg\",dansk", @"^""dag;tid"",fag\n""mandag;Lærer-\d{3}"",dansk$")]
+	[Arguments("dag,\"fag;lokale\"\nHanne Berg,\"dansk;3\"", @"^dag,""fag;lokale""\nLærer-\d{3},""dansk;3""$")]
+	[Arguments("dag;\"a \"\"b\"\", c\"\nHanne Berg;\"d, e\"", @"^dag;""a """"b"""", c""\nLærer-\d{3};""d, e""$")]
+	public async Task Apply_Csv_KeepsTheColumns_WhenACellHasAnotherDelimiterInQuotes(string csv, string expected)
+	{
+		await InitAsync("lærer;Hanne Berg");
+
+		var output = await ApplyAsync(Write("a.csv", csv));
+
+		await Assert.That(await File.ReadAllTextAsync(Path.Combine(output, "fil-01.csv"))).Matches(expected);
+	}
+
+	[Test]
+	public async Task Initials_WithDotsOrSpaces_AreReplacedAndRestored()
+	{
+		await InitAsync("lærer;Hanne Jensen;H.J.\nlærer;Bo Krag;B K");
+		var file = Write("a.csv", "H.J.;H. J.;HJ;h.j.;B K;Dansk B.K. og HJ");
+
+		var output = await ApplyAsync(file);
+
+		var text = await File.ReadAllTextAsync(Path.Combine(output, "fil-01.csv"));
+		await Assert.That(text).Matches(@"^[A-Z]\.[A-Z]\.;[A-Z]\. [A-Z]\.;[A-Z]{2};[a-z]\.[a-z]\.;[A-Z] [A-Z];Dansk [A-Z]\.[A-Z]\. og [A-Z]{2}$");
+		foreach (var real in new[] { "H.J", "H. J", "HJ", "h.j", "B K", "B.K" })
+		{
+			await Assert.That(text).DoesNotContain(real);
+		}
+
+		await Assert.That((await RunAsync(["restore", School, Write("svar.csv", text)])).ExitCode).IsEqualTo(0);
+		await Assert.That(await File.ReadAllTextAsync(Path.Combine(_folder, "svar.restored.csv"))).IsEqualTo(await File.ReadAllTextAsync(file));
+	}
+
+	[Test]
+	public async Task Scan_AsksAboutInitialsWithDots()
+	{
+		await InitAsync("");
+		var file = Write("a.csv", "Mandag;K.L.;7.A.B");
+
+		await Assert.That((await RunAsync(["scan", School, file])).Output).Contains("KL   (a.csv: Mandag;K.L.");
+		await Assert.That((await RunAsync(["scan", School, file], "l\n")).ExitCode).IsEqualTo(0);
+		await Assert.That(await File.ReadAllTextAsync(Path.Combine(await ApplyAsync(file), "fil-01.csv"))).DoesNotContain("K.L.");
+	}
+
+	/// <summary>Only together with a schedule word: Bo is also in "bord".</summary>
+	[Test]
+	public async Task Apply_FindsNamesAndInitialsRunTogetherWithAScheduleWord()
+	{
+		await InitAsync("lærer;Hanne Berg;AB\nlærer;Bo Krag;ER");
+
+		var output = await ApplyAsync(Write("a.csv", "skemahanne;skemaab;hanneskema;skemaAB;bord;lektioner"));
+
+		await Assert.That(await File.ReadAllTextAsync(Path.Combine(output, "fil-01.csv")))
+			.Matches(@"^skema Lærer-\d{3};skema [a-z]{2};Lærer-\d{3} skema;skema [A-Z]{2};bord;lektioner$");
+	}
+
+	[Test]
+	public async Task Apply_Pdf_AcceptsAFileWithNothingButAName()
+	{
+		await InitAsync("lærer;Hanne Berg");
+
+		var output = await ApplyAsync(Pdf("a.pdf", ("Hanne Berg", 50, 700)));
+
+		await Assert.That(await File.ReadAllTextAsync(Path.Combine(output, "fil-01.txt"))).Matches(@"Lærer-\d{3}");
+	}
+
 	/// <summary>Drawn, not made from the name or the place in the list, which would both give the name away.</summary>
 	[Test]
 	public async Task Identifiers_AreRandom()
@@ -98,6 +163,20 @@ public sealed class PseudonymizeTests : IDisposable
 	}
 
 	[Test]
+	[Arguments("lokale")]
+	[Arguments("skole")]
+	[Arguments("adresse")]
+	public async Task RandomInitials_AreDrawnAgain_WhenSomethingElseInTheKeyIsCalledThat(string kind)
+	{
+		await InitAsync("lærer;Hanne Berg;HBK");
+		var drawn = KeyJson(School).GetProperty("initials").GetProperty("HBK").GetString()!;
+
+		await RunAsync(["names", School, "--from", "-"], $"{kind};{drawn}");
+
+		await Assert.That(KeyJson(School).GetProperty("initials").GetProperty("HBK").GetString()).IsNotEqualTo(drawn);
+	}
+
+	[Test]
 	public async Task RandomInitials_AreDrawnAgain_WhenTheyTurnOutToBeSomebodysRealOnes()
 	{
 		await InitAsync("lærer;Hanne Berg;HB");
@@ -107,6 +186,12 @@ public sealed class PseudonymizeTests : IDisposable
 
 		await Assert.That(names.Output).Contains("drawn again");
 		await Assert.That(KeyJson(School).GetProperty("initials").GetProperty("HB").GetString()).IsNotEqualTo(drawn);
+
+		// A model's answer from before now can't be restored: nobody knows whose initials it means.
+		var restore = await RunAsync(["restore", School, Write("svar.csv", $"Dansk;{drawn}")]);
+		await Assert.That(restore.ExitCode).IsEqualTo(1);
+		await Assert.That(restore.Error).Contains(drawn);
+		await Assert.That(File.Exists(Path.Combine(_folder, "svar.restored.csv"))).IsFalse();
 	}
 
 	[Test]
@@ -122,6 +207,7 @@ public sealed class PseudonymizeTests : IDisposable
 			sheet.Cell("A1").Value = "Tid";
 			sheet.Cell("B1").Value = "Mandag";
 			sheet.Cell("B1").Style.Font.Bold = true;
+			sheet.Cell("B1").Style.Font.FontName = "Hanne Kirkegård";
 			sheet.Cell("A2").Value = new TimeSpan(8, 0, 0);
 			sheet.Cell("A2").Style.NumberFormat.Format = "hh:mm";
 			sheet.Cell("B2").Value = "Dansk\nHMK";
@@ -237,6 +323,20 @@ public sealed class PseudonymizeTests : IDisposable
 	}
 
 	[Test]
+	[Arguments("April")]
+	[Arguments("Dag")]
+	[Arguments("Juni")]
+	public async Task Apply_StopsAtANameThatIsAlsoAScheduleWord(string name)
+	{
+		await InitAsync(People);
+
+		var blocked = await RunAsync(["apply", School, Write("skema.csv", $"Mandag;Dansk;{name}"), "--out", Path.Combine(_folder, "ud")]);
+
+		await Assert.That(blocked.ExitCode).IsEqualTo(1);
+		await Assert.That(blocked.Error).Contains("1 words");
+	}
+
+	[Test]
 	public async Task Scan_CanGiveAMisreadNameToSomebodyWhoIsAlreadyThere()
 	{
 		await InitAsync("lærer;Hanne Berg");
@@ -270,6 +370,10 @@ public sealed class PseudonymizeTests : IDisposable
 	[Arguments("xx kirkegaards xx", "name or initials")]
 	[Arguments("7bEmma2", "name or initials")]
 	[Arguments("skemaHanne", "name or initials")]
+	[Arguments("skemahanne", "name or initials")]
+	[Arguments("H.M.K.", "name or initials")]
+	[Arguments("H M K", "name or initials")]
+	[Arguments("A B H M K C", "name or initials: HMK")]
 	[Arguments("HMK", "name or initials")]
 	[Arguments("Lærkely", "name or initials")]
 	[Arguments("skolevej 12", "school detail")]
@@ -292,6 +396,24 @@ public sealed class PseudonymizeTests : IDisposable
 		await Assert.That(result.Error).Contains(problem);
 	}
 
+	[Test]
+	[Arguments("""{"name":"S\u00f8ren"}""", "name or initials: Søren")]
+	[Arguments("""{"a":[{"S\u00f8ren":1}]}""", "name or initials: Søren")]
+	[Arguments("""{"tlf":20304050}""", "phone")]
+	[Arguments("""{"name":""", "not valid JSON")]
+	[Arguments("""{"name":"\ud800"}""", "not valid JSON")]
+	public async Task Verify_ReadsJsonAsAProgramWould(string json, string problem)
+	{
+		await InitAsync(People);
+		var output = await ApplyAsync(Write("skema.csv", "Mandag;Dansk"));
+		await File.WriteAllTextAsync(Path.Combine(output, "ekstra.json"), json);
+
+		var result = await RunAsync(["verify", School, output]);
+
+		await Assert.That(result.ExitCode).IsEqualTo(1);
+		await Assert.That(result.Error).Contains(problem);
+	}
+
 	/// <summary>The places the schedule import never looks, so its own reading can't tell.</summary>
 	[Test]
 	public async Task Verify_ReadsAllOfAWorkbook()
@@ -306,6 +428,7 @@ public sealed class PseudonymizeTests : IDisposable
 			("psmdcp: name or initials: Hanne", (workbook, _) => workbook.Properties.Title = "Hanne"),
 			("workbook.xml: name or initials: Hanne", (_, sheet) => sheet.Name = "Hanne"),
 			("styles.xml: name or initials: Hanne", (_, sheet) => sheet.Cell("A2").SetValue(5).Style.NumberFormat.Format = "\"Hanne \"0"),
+			("styles.xml: name or initials: Hanne", (_, sheet) => sheet.Cell("A1").Style.Font.FontName = "Hanne"),
 			("sharedStrings.xml: name or initials: Hanne", (workbook, _) => workbook.Worksheets.Add("Skjult").Hide().Cell("A1").Value = "Hanne"),
 			("sheet1.xml: dataValidation", (_, sheet) => sheet.Cell("A3").CreateDataValidation().List("\"Hanne,Bo\"")),
 		];
@@ -343,6 +466,18 @@ public sealed class PseudonymizeTests : IDisposable
 		await Assert.That(Strings(restored, "c")).IsEquivalentTo(["Lærkely Friskole", "Jensen", "Bo Krag_Bo Krag_BO"]);
 
 		static List<string> Strings(JsonElement json, string property) => [.. json.GetProperty(property).EnumerateArray().Select(x => x.GetString()!)];
+	}
+
+	[Test]
+	public async Task Restore_QuotesACsvCellWhenTheNameNeedsIt()
+	{
+		await InitAsync("lærer;Hans \"Basse\" Berg");
+		var id = KeyJson(School).GetProperty("people")[0].GetProperty("id").GetString()!;
+
+		await Assert.That((await RunAsync(["restore", School, Write("svar.csv", $"\"{id}\";Mandag\n{id};\"Tirsdag\"")])).ExitCode).IsEqualTo(0);
+
+		await Assert.That(await File.ReadAllTextAsync(Path.Combine(_folder, "svar.restored.csv")))
+			.IsEqualTo("\"Hans \"\"Basse\"\" Berg\";Mandag\n\"Hans \"\"Basse\"\" Berg\";\"Tirsdag\"");
 	}
 
 	[Test]
@@ -450,6 +585,36 @@ public sealed class PseudonymizeTests : IDisposable
 	}
 
 	[Test]
+	public async Task Forget_KeepsAFileThatChangesWhileItWaits_AndNothingElseCanRunMeanwhile()
+	{
+		await InitAsync(People);
+		var original = Write("skema.csv", "Mandag;Dansk");
+		await ApplyAsync(original);
+
+		using var forget = Start(["forget", School]);
+		var shown = new StringBuilder();
+		while (!shown.ToString().Contains("to go on"))
+		{
+			var read = forget.StandardOutput.Read();
+			await Assert.That(read).IsNotEqualTo(-1).Because(shown.ToString());
+			shown.Append((char)read);
+		}
+
+		var other = await RunAsync(["verify", School, _folder]);
+		await Assert.That(other.ExitCode).IsEqualTo(1);
+		await Assert.That(other.Error).Contains("Another command is running");
+
+		await File.WriteAllTextAsync(original, "Gemt imens");
+		await forget.StandardInput.WriteLineAsync(School);
+		forget.StandardInput.Close();
+		var output = await forget.StandardOutput.ReadToEndAsync();
+		await forget.WaitForExitAsync();
+
+		await Assert.That(output).Contains("Changed since");
+		await Assert.That(await File.ReadAllTextAsync(original)).IsEqualTo("Gemt imens");
+	}
+
+	[Test]
 	public async Task RefusesToRunForClaude()
 	{
 		await InitAsync(People);
@@ -530,6 +695,17 @@ public sealed class PseudonymizeTests : IDisposable
 
 	private async Task<(int ExitCode, string Output, string Error)> RunAsync(string[] arguments, string input = "", string? home = null, bool claude = false)
 	{
+		using var process = Start(arguments, home, claude);
+		await process.StandardInput.WriteAsync(input);
+		process.StandardInput.Close();
+		var output = process.StandardOutput.ReadToEndAsync();
+		var error = process.StandardError.ReadToEndAsync();
+		await process.WaitForExitAsync();
+		return (process.ExitCode, await output, await error);
+	}
+
+	private Process Start(string[] arguments, string? home = null, bool claude = false)
+	{
 		var utf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
 		var start = new ProcessStartInfo("dotnet", [ToolPath, .. arguments])
 		{
@@ -543,12 +719,6 @@ public sealed class PseudonymizeTests : IDisposable
 		};
 		start.Environment["PSEUDONYMIZE_HOME"] = home ?? Path.Combine(_folder, "home");
 		start.Environment["CLAUDECODE"] = claude ? "1" : null;
-		using var process = Process.Start(start)!;
-		await process.StandardInput.WriteAsync(input);
-		process.StandardInput.Close();
-		var output = process.StandardOutput.ReadToEndAsync();
-		var error = process.StandardError.ReadToEndAsync();
-		await process.WaitForExitAsync();
-		return (process.ExitCode, await output, await error);
+		return Process.Start(start)!;
 	}
 }

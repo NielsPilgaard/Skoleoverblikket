@@ -51,10 +51,10 @@
    repeated on 16 cards keeps the page light for crawlers and AI agents. */
 @layer components {
   .feature-card {
-    @apply p-6 rounded-xl border border-gray-100 bg-brand-50 transition-colors hover:border-brand-200;
+    @apply grid grid-cols-[auto_1fr] gap-x-4 p-4 sm:block sm:p-6 rounded-xl border border-gray-100 bg-brand-50 transition-colors hover:border-brand-200;
   }
   .feature-card > div {
-    @apply w-10 h-10 bg-brand-100 text-brand-700 rounded-lg flex items-center justify-center mb-4;
+    @apply w-10 h-10 bg-brand-100 text-brand-700 rounded-lg flex items-center justify-center row-span-2 sm:mb-4;
   }
   .feature-card svg {
     @apply w-6 h-6;

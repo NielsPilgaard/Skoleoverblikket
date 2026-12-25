@@ -14,12 +14,20 @@ import Logo from './Logo.astro'
           Skoleoverblikket
         </span>
       </a>
-      <a
-        href="/nyheder"
-        class="hidden md:inline text-sm text-gray-600 hover:text-brand-700 transition-colors whitespace-nowrap"
-      >
-        Nyheder
-      </a>
+      {
+        [
+          ['/#priser', 'Priser'],
+          ['/skift-system', 'Skift system'],
+          ['/nyheder', 'Nyheder'],
+        ].map(([href, text]) => (
+          <a
+            href={href}
+            class="hidden lg:inline text-sm text-gray-600 hover:text-brand-700 transition-colors whitespace-nowrap"
+          >
+            {text}
+          </a>
+        ))
+      }
     </div>
     <div class="flex items-center gap-2 sm:gap-3 shrink-0">
       <a

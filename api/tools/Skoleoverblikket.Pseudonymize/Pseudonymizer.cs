@@ -23,6 +23,7 @@ internal sealed partial class Pseudonymizer
 	private readonly Func<string, string> _replaceNames;
 	private readonly Func<string, string> _replaceInitials;
 	private readonly Func<string, string> _replaceUpperInitials;
+	private readonly HashSet<string> _realWords;
 	private readonly HashSet<string> _ownInitials;
 	private readonly HashSet<string> _ignored;
 
@@ -33,7 +34,9 @@ internal sealed partial class Pseudonymizer
 			_emailTokens[real] = Token(opaque);
 		}
 
-		_replaceNames = PiiRedactor.NameReplacer(TokenByName(key), anyCase: true);
+		var tokenByName = TokenByName(key);
+		_replaceNames = PiiRedactor.NameReplacer(tokenByName, anyCase: true);
+		_realWords = tokenByName.Keys.Concat(key.Initials.Keys).ToHashSet(StringComparer.OrdinalIgnoreCase);
 		_replaceInitials = InitialsReplacer(key.Initials, ignoreCase: true);
 		_replaceUpperInitials = InitialsReplacer(key.Initials.ToDictionary(x => x.Key.ToUpperInvariant(), x => x.Value), ignoreCase: false);
 		_ownInitials = key.Initials.Values.ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -50,7 +53,7 @@ internal sealed partial class Pseudonymizer
 	{
 		text = PiiRedactor.Email().Replace(Words.Clean(text), m => _emailTokens.GetValueOrDefault(m.Value, m.Value));
 		text = Street().Replace(PiiRedactor.MaskPatterns(LoosePhone().Replace(LooseCpr().Replace(text, Roles.Removed), Roles.Removed)), Roles.Removed);
-		text = AddJoints(text);
+		text = Words.Letters().Replace(AddJoints(text), m => Words.CompoundSplit(m.Value, _realWords) is { } at ? m.Value.Insert(at, Joint.ToString()) : m.Value);
 
 		// Initials in capitals first: "BO" in a schedule is a teacher's initials, even when somebody is called Bo.
 		text = _replaceInitials(_replaceNames(_replaceUpperInitials(text)));
@@ -88,12 +91,16 @@ internal sealed partial class Pseudonymizer
 	/// Words with a capital letter that are left in replaced text and could be a name or initials the key doesn't have.
 	/// No list of names: it would miss the rare ones, which say the most about who it is.
 	/// </summary>
-	public IEnumerable<string> Leftovers(string replaced) =>
-		Words.Letters().Matches(WithoutIdentifiers(replaced))
+	public IEnumerable<string> Leftovers(string replaced)
+	{
+		var text = WithoutIdentifiers(replaced);
+		return Words.Letters().Matches(text)
 			.Select(m => m.Value)
+			.Concat(Words.DottedCapitals().Matches(text).Select(m => m.Value.Replace(".", "")))
 			.Where(word => !_ownInitials.Contains(word))
 			.SelectMany(word => char.IsUpper(word[0]) ? [word] : Words.SplitInside(word))
 			.Where(word => char.IsUpper(word[0]) && !_ignored.Contains(word) && !(Words.Known.Contains(word) && !Words.LooksLikeInitials(word)));
+	}
 
 	public static string WithoutIdentifiers(string text)
 	{
@@ -164,13 +171,23 @@ internal sealed partial class Pseudonymizer
 			return text => text;
 		}
 
+		var between = $"(?:{Joint}|{(ignoreCase ? Words.Dot : Words.DotOrSpace)})?";
 		var pattern = new Regex(
-			$@"(?<!\p{{L}})(?:{string.Join('|', opaqueByReal.Keys.OrderByDescending(x => x.Length).Select(x => string.Join($"{Joint}?", x.ToCharArray())))})(?!\p{{L}})",
+			$@"(?<!\p{{L}})(?:{string.Join('|', opaqueByReal.Keys.OrderByDescending(x => x.Length).Select(x => string.Join(between, x.ToCharArray())))})(?!\p{{L}})",
 			RegexOptions.CultureInvariant | (ignoreCase ? RegexOptions.IgnoreCase : RegexOptions.None));
 		return text => pattern.Replace(text, m =>
 		{
-			var real = m.Value.Replace(Joint.ToString(), "");
-			return opaqueByReal.TryGetValue(real, out var opaque) ? Words.WithCaseOf(real, opaque) : m.Value;
+			var real = string.Concat(m.Value.Where(char.IsLetter));
+			if (!opaqueByReal.TryGetValue(real, out var opaque))
+			{
+				return m.Value;
+			}
+
+			// "skemaHMK" becomes "skema QXV", or `restore` can't tell where the initials start.
+			var end = m.Index + m.Length;
+			var before = m.Index > 1 && text[m.Index - 1] == Joint && char.IsLetter(text[m.Index - 2]) ? " " : "";
+			var after = end + 1 < text.Length && text[end] == Joint && char.IsLetter(text[end + 1]) ? " " : "";
+			return before + Words.ReplaceLetters(m.Value, Words.WithCaseOf(real, opaque)) + after;
 		});
 	}
 

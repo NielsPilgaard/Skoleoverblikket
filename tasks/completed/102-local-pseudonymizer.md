@@ -26,7 +26,7 @@ Choices made while building:
 
 - **Folder**: `api/tools/`, next to the load seed tool, not a new `tools/`.
 - **No list of Danish names.** `scan` asks about every word with a capital letter that isn't on a short list of schedule words. A list from Danmarks Statistik would miss rare and foreign names, which identify a person best, and its reuse terms no longer matter. The price is a few more words to ignore per school, and that a name without a capital letter isn't found unless it's in the key.
-- **Too much rather than too little**: names and initials are replaced in any case, also inside words (`skemaHanne`), so a month or a fag code can go along.
+- **Too much rather than too little**: names and initials are replaced in any case, so a month or a fag code can go along. Inside a word they are found after a capital letter (`skemaHanne`) or next to a schedule word (`skemahanne`), but not in any other lower-case word, because Bo is also in "bord". What it can't find is in the README, and is why the output must be read through by hand.
 - **The workbook is built anew** with values, formatting and layout, instead of changing the original. Comments, pictures, links, headers, validation lists and properties are left out, formulas become their results, and `verify` fails on any of them.
 - **Output files are called `fil-01`…**, because a file name can hold a name. The tool prints which is which.
 - **A name two people share** (Jensen) becomes `Navn-023`, since it can't stand for one of them. First name and surname in separate columns can therefore get two identifiers.

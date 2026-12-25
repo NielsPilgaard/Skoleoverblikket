@@ -99,6 +99,7 @@ public sealed class SubscriptionService(
 			sub.DeletionWarningSentAt = null;
 		}
 
+		SaveClockEvenIfUnchanged(sub);
 		sub.UpdatedAt = now;
 		await db.SaveChangesAsync(cancellationToken);
 		return FreeAccessResult.Granted;
@@ -794,7 +795,7 @@ public sealed class SubscriptionService(
 	// make a canceled school keep its data forever. Unpaid means Stripe has given up collecting, so it
 	// starts the clock too; past_due is still being retried and does not. Canceling during dated free access starts the
 	// clock when that access ends, as when free access is given to a canceled school.
-	private static void SetStatus(LocalSubscription sub, SubscriptionStatus status)
+	private void SetStatus(LocalSubscription sub, SubscriptionStatus status)
 	{
 		if (status is SubscriptionStatus.Canceled or SubscriptionStatus.Unpaid)
 		{
@@ -807,8 +808,14 @@ public sealed class SubscriptionService(
 		{
 			sub.CanceledAt = null;
 			sub.DeletionWarningSentAt = null;
+			SaveClockEvenIfUnchanged(sub);
 		}
 
 		sub.Status = status;
 	}
+
+	// StartEndedTrialClocksAsync can start the clock after this request read the row. EF would then see
+	// null stay null, leave the column out of the update, and keep the clock of a school that just paid.
+	private void SaveClockEvenIfUnchanged(LocalSubscription sub) =>
+		db.Entry(sub).Property(s => s.CanceledAt).IsModified = true;
 }

@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useId } from 'react'
-import { DayPicker } from 'react-day-picker'
+import { DayButton, DayPicker, NextMonthButton, type CustomComponents } from 'react-day-picker'
 import { da } from 'react-day-picker/locale'
 import { toIsoDate } from '../utils/isoWeek'
 
@@ -22,6 +22,14 @@ function isoToDate(iso: string): Date {
 function formatDDMMYYYY(iso: string): string {
   const [y, m, d] = iso.split('-')
   return `${d}/${m}/${y}`
+}
+
+// Outside the component, or the calendar would mount its buttons anew on every render and lose focus.
+const components: Partial<CustomComponents> = {
+  DayButton: (props) => (
+    <DayButton {...props} data-testid={`date-picker-day-${props.day.isoDate}`} />
+  ),
+  NextMonthButton: (props) => <NextMonthButton {...props} data-testid="date-picker-next-month" />,
 }
 
 const currentYear = new Date().getFullYear()
@@ -66,6 +74,7 @@ export function DatePicker({
         onClick={() => setOpen((o) => !o)}
         aria-labelledby={labelId ? `${labelId} ${valueId}` : undefined}
         aria-expanded={open}
+        data-testid="date-picker-toggle"
         className="w-full flex items-center gap-2 px-3 py-2 border border-gray-300 rounded-lg text-sm text-left focus:outline-hidden focus:ring-2 focus:ring-brand-500 hover:border-gray-400 bg-white transition-colors"
       >
         <svg
@@ -108,6 +117,7 @@ export function DatePicker({
             `}</style>
             <DayPicker
               mode="single"
+              components={components}
               locale={da}
               captionLayout="dropdown"
               startMonth={new Date(fromYear, 0)}
