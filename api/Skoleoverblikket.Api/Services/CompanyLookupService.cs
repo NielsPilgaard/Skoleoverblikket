@@ -59,6 +59,13 @@ public sealed partial class CompanyLookupService(HttpClient http, IMemoryCache c
 
 			response.EnsureSuccessStatusCode();
 			var company = await response.Content.ReadFromJsonAsync<CvrApiCompany>(cancellationToken);
+			// "Not found" comes as a 200 with an error code. Any other code is a problem on their side or ours.
+			if (company?.Error is { } error and not ("NOT_FOUND" or "INVALID_VAT"))
+			{
+				logger.LogWarning("cvrapi.dk answered a lookup with {Error}", error);
+				return new Result(null, Available: false);
+			}
+
 			return cache.Set(cacheKey, new Result(ToDto(company)), CacheFor);
 		}
 		catch (Exception ex) when (ex is HttpRequestException or JsonException
@@ -81,7 +88,7 @@ public sealed partial class CompanyLookupService(HttpClient http, IMemoryCache c
 		return new CompanyDto(name, vat.ToString("D8"), address.Length > 0 ? address : null);
 	}
 
-	private sealed record CvrApiCompany(int? Vat, string? Name, string? Address, string? Zipcode, string? City);
+	private sealed record CvrApiCompany(int? Vat, string? Name, string? Address, string? Zipcode, string? City, string? Error);
 
 	[GeneratedRegex(@"\s")]
 	private static partial Regex Whitespace();

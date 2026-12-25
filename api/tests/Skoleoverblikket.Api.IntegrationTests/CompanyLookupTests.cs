@@ -49,14 +49,17 @@ public sealed class CompanyLookupTests(ApiFactory factory)
 		await Assert.That(stub.Queries).IsEquivalentTo(["?country=dk&version=6&vat=87654321"]);
 	}
 
+	/// <summary>cvrapi.dk answers 200 with an error code, also when nothing matches.</summary>
 	[Test]
-	public async Task NoMatch_IsNotFound()
+	[Arguments("NOT_FOUND", HttpStatusCode.NotFound)]
+	[Arguments("INTERNAL_ERROR", HttpStatusCode.ServiceUnavailable)]
+	public async Task ErrorCode_TellsNoMatchFromAFailure(string error, HttpStatusCode expected)
 	{
-		await using var app = WithCvrApi(new StubHandler(HttpStatusCode.NotFound, """{"error":"NOT_FOUND"}"""));
+		await using var app = WithCvrApi(new StubHandler(HttpStatusCode.OK, $$"""{"error":"{{error}}","t":0,"version":6}"""));
 
 		var response = await app.CreateClient().GetAsync("/api/v1/company-lookup?query=Findes%20Ikke");
 
-		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.NotFound);
+		await Assert.That(response.StatusCode).IsEqualTo(expected);
 	}
 
 	[Test]
