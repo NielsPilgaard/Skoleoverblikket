@@ -464,6 +464,12 @@ export type ClassesControllerYearRollRequest = {
     create?: Array<ClassesControllerYearRollCreateEntry>;
 };
 
+export type CompanyDto = {
+    name: string;
+    cvr: string;
+    address?: string | null;
+};
+
 export type ConflictInfo = {
     type: ConflictType;
     slotAId: string;
@@ -3055,6 +3061,24 @@ export type DeleteApiV1ClassesByClassIdPermissionsByStaffIdResponses = {
      */
     200: unknown;
 };
+
+export type GetApiV1CompanyLookupData = {
+    body?: never;
+    path?: never;
+    query: {
+        query: string;
+    };
+    url: '/api/v1/company-lookup';
+};
+
+export type GetApiV1CompanyLookupResponses = {
+    /**
+     * OK
+     */
+    200: CompanyDto;
+};
+
+export type GetApiV1CompanyLookupResponse = GetApiV1CompanyLookupResponses[keyof GetApiV1CompanyLookupResponses];
 
 export type GetApiV1ComplianceCoverageCoverageData = {
     body?: never;

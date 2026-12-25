@@ -2930,6 +2930,47 @@
         ]
       }
     },
+    "/api/v1/company-lookup": {
+      "get": {
+        "tags": [
+          "CompanyLookup"
+        ],
+        "parameters": [
+          {
+            "name": "query",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "minLength": 2,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/compliance-coverage/coverage": {
       "get": {
         "tags": [
@@ -13333,6 +13374,26 @@
         },
         "additionalProperties": false
       },
+      "CompanyDto": {
+        "required": [
+          "cvr",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "cvr": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "ConflictInfo": {
         "required": [
           "endTime",
@@ -18967,6 +19028,9 @@
     },
     {
       "name": "ClassPermissions"
+    },
+    {
+      "name": "CompanyLookup"
     },
     {
       "name": "ComplianceCoverage"

@@ -71,6 +71,31 @@ test('signup requires accepting the databehandleraftale', async ({ page }) => {
   await expect(submit).toBeEnabled()
 })
 
+// The CVR lookup is faked: the real register allows 50 lookups a day.
+test('signup finds the legal name and CVR number, and they can still be typed by hand', async ({ page }) => {
+  await page.goto('/signup')
+  await page.getByTestId('signup-name').fill('Opslag Friskole')
+
+  await page.route('**/api/v1/company-lookup?**', (route) => route.fulfill({ status: 503, json: {} }))
+  await page.getByTestId('legal-lookup').click()
+  await expect(page.getByTestId('legal-lookup-message')).toContainText('selv')
+  await page.getByTestId('legal-name').fill('Skrevet Selv S/I')
+  await expect(page.getByTestId('legal-name')).toHaveValue('Skrevet Selv S/I')
+  await page.getByTestId('legal-name').fill('')
+
+  await page.unroute('**/api/v1/company-lookup?**')
+  await page.route('**/api/v1/company-lookup?query=Opslag**', (route) =>
+    route.fulfill({
+      json: { name: 'Opslag Friskole S/I', cvr: '87654321', address: 'Skolevej 1, 5856 Ryslinge' },
+    })
+  )
+  await page.getByTestId('legal-lookup').click()
+  await expect(page.getByTestId('legal-lookup-result')).toContainText('Skolevej 1')
+  await page.getByTestId('legal-lookup-use').click()
+  await expect(page.getByTestId('legal-name')).toHaveValue('Opslag Friskole S/I')
+  await expect(page.getByTestId('legal-cvr')).toHaveValue('87654321')
+})
+
 test('signup links to the databehandleraftale on the marketing site', async ({ page }) => {
   await page.goto('/signup')
   await expect(page.getByTestId('signup-dpa-link')).toHaveAttribute(

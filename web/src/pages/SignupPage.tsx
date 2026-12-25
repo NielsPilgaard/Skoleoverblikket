@@ -327,6 +327,7 @@ export default function SignupPage() {
           </div>
 
           <LegalPartyFields
+            schoolName={name}
             legalName={legalName}
             onLegalNameChange={setLegalName}
             legalNameError={errors.legalName}

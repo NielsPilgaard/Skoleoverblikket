@@ -11,6 +11,7 @@ import { problemDetail } from '../lib/problem'
 import AgreementLinks from './AgreementLinks'
 import LegalPartyFields, { isCvr } from './LegalPartyFields'
 import { Modal } from './Modal'
+import { useSchoolBrand } from './nav/useSchoolBrand'
 
 /**
  * Asks admins to accept the databehandleraftale and handelsbetingelserne until the school has
@@ -18,6 +19,7 @@ import { Modal } from './Modal'
  */
 export default function DataProcessingAgreementBanner() {
   const { isAdmin, isSuperAdmin } = useAuth()
+  const { name: schoolName } = useSchoolBrand()
   const qc = useQueryClient()
   const enabled = isAdmin && !isSuperAdmin
   const { data } = useQuery({ ...getApiV1DataProcessingAgreementOptions(), enabled })
@@ -71,6 +73,7 @@ export default function DataProcessingAgreementBanner() {
             Læs <AgreementLinks />.
           </p>
           <LegalPartyFields
+            schoolName={schoolName}
             legalName={legalName}
             onLegalNameChange={setLegalName}
             cvr={cvr}

@@ -1,8 +1,12 @@
-import { useId } from 'react'
+import { useId, useState } from 'react'
+import { getApiV1CompanyLookup } from '../api/generated/sdk.gen'
+import type { CompanyDto } from '../api/generated/types.gen'
 
 export const isCvr = (value: string) => /^\d{8}$/.test(value.replace(/\s/g, ''))
 
 interface LegalPartyFieldsProps {
+  /** What to search for when the fields are empty. */
+  schoolName?: string
   legalName: string
   onLegalNameChange: (value: string) => void
   legalNameError?: string
@@ -16,6 +20,7 @@ const inputClass =
 
 /** Who the databehandleraftale is made with. Used at signup and when an admin accepts a new version. */
 export default function LegalPartyFields({
+  schoolName = '',
   legalName,
   onLegalNameChange,
   legalNameError,
@@ -24,6 +29,44 @@ export default function LegalPartyFields({
   cvrError,
 }: LegalPartyFieldsProps) {
   const id = useId()
+  const [searching, setSearching] = useState(false)
+  const [found, setFound] = useState<CompanyDto>()
+  const [message, setMessage] = useState<string>()
+
+  async function findCompany() {
+    setFound(undefined)
+    setMessage(undefined)
+    const query = isCvr(cvr) ? cvr : legalName.trim() || schoolName.trim()
+    if (query.length < 2) {
+      setMessage('Skriv skolens navn eller CVR-nummer først.')
+      return
+    }
+
+    setSearching(true)
+    try {
+      const { data, response } = await getApiV1CompanyLookup({
+        query: { query: query.slice(0, 100) },
+      })
+      if (data) {
+        setFound(data)
+      } else if (response?.status === 404) {
+        setMessage('Vi fandt ikke skolen. Skriv navn og CVR-nummer selv.')
+      } else {
+        setMessage('Vi kan ikke søge lige nu. Skriv navn og CVR-nummer selv.')
+      }
+    } catch {
+      setMessage('Vi kan ikke søge lige nu. Skriv navn og CVR-nummer selv.')
+    } finally {
+      setSearching(false)
+    }
+  }
+
+  function applyFound(company: CompanyDto) {
+    onLegalNameChange(company.name)
+    onCvrChange(company.cvr)
+    setFound(undefined)
+  }
+
   const shownCvrError =
     cvrError ?? (cvr.trim() && !isCvr(cvr) ? 'Et CVR-nummer har 8 cifre.' : undefined)
 
@@ -79,6 +122,44 @@ export default function LegalPartyFields({
       <p id={`${id}-hint`} className="text-xs text-gray-500">
         Står på skolens fakturaer. Er I en folkeskole, så skriv kommunens navn og CVR-nummer.
       </p>
+      <button
+        type="button"
+        onClick={findCompany}
+        disabled={searching}
+        data-testid="legal-lookup"
+        className="w-full sm:w-auto px-3 py-2 text-sm font-medium border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 disabled:opacity-50 transition-colors"
+      >
+        {searching ? 'Søger…' : 'Find i CVR-registret'}
+      </button>
+      <div aria-live="polite">
+        {message && (
+          <p className="text-sm text-gray-700" data-testid="legal-lookup-message">
+            {message}
+          </p>
+        )}
+        {found && (
+          <div
+            className="rounded-lg border border-brand-200 bg-brand-50 p-3 text-sm text-gray-700 space-y-2"
+            data-testid="legal-lookup-result"
+          >
+            <p>
+              Er det jer? <strong>{found.name}</strong>, CVR {found.cvr}
+              {found.address && `, ${found.address}`}
+            </p>
+            <button
+              type="button"
+              onClick={() => applyFound(found)}
+              data-testid="legal-lookup-use"
+              className="px-3 py-1.5 text-sm font-semibold bg-brand-700 text-white rounded-lg hover:bg-brand-800 transition-colors"
+            >
+              Ja, brug den
+            </button>
+            <p className="text-xs text-gray-500">
+              Hvis ikke, så skriv navn og CVR-nummer selv, eller ret navnet og søg igen.
+            </p>
+          </div>
+        )}
+      </div>
     </div>
   )
 }

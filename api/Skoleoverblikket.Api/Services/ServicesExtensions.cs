@@ -43,6 +43,14 @@ public static class ServicesExtensions
 		services.AddScoped<SchoolExportService>();
 		services.AddScoped<DataProcessingAgreementService>();
 		services.AddScoped<SchoolSignupService>();
+		services.AddHttpClient<CompanyLookupService>(client =>
+		{
+			client.BaseAddress = new Uri("https://cvrapi.dk/");
+			// Signup waits for this, and the fields can be typed by hand.
+			client.Timeout = TimeSpan.FromSeconds(5);
+			// cvrapi.dk turns away callers that don't say who they are.
+			client.DefaultRequestHeaders.UserAgent.ParseAdd("Skoleoverblikket (CVR-opslag)");
+		});
 		services.AddScoped<ExternalLinkService>();
 		services.AddScoped<OnboardingService>();
 		services.AddScoped<SchoolSettingsService>();
