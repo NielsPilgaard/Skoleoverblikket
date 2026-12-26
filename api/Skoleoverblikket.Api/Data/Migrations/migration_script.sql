@@ -2813,21 +2813,21 @@ START TRANSACTION;
 
 DO $EF$
 BEGIN
-    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261225232426_Add_Partners') THEN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261226220152_Add_Partners') THEN
     ALTER TABLE "Subscriptions" ADD "FirstPaidAt" timestamp with time zone;
     END IF;
 END $EF$;
 
 DO $EF$
 BEGIN
-    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261225232426_Add_Partners') THEN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261226220152_Add_Partners') THEN
     CREATE TABLE "Partners" (
         "Id" uuid NOT NULL,
         "Name" character varying(200) NOT NULL,
         "Email" character varying(500) NOT NULL,
         "KeycloakSubject" character varying(100),
         "Code" character varying(20) NOT NULL,
-        "TrialDays" integer NOT NULL,
+        "MaxTrialDays" integer NOT NULL,
         "CommissionPercent" numeric(5,2) NOT NULL,
         "CommissionMonths" integer NOT NULL,
         "IsActive" boolean NOT NULL,
@@ -2841,7 +2841,7 @@ END $EF$;
 
 DO $EF$
 BEGIN
-    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261225232426_Add_Partners') THEN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261226220152_Add_Partners') THEN
     CREATE TABLE "PartnerReferrals" (
         "Id" uuid NOT NULL,
         "PartnerId" uuid NOT NULL,
@@ -2860,7 +2860,7 @@ END $EF$;
 
 DO $EF$
 BEGIN
-    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261225232426_Add_Partners') THEN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261226220152_Add_Partners') THEN
     CREATE TABLE "PartnerCommissions" (
         "Id" uuid NOT NULL,
         "ReferralId" uuid NOT NULL,
@@ -2877,65 +2877,65 @@ END $EF$;
 
 DO $EF$
 BEGIN
-    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261225232426_Add_Partners') THEN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261226220152_Add_Partners') THEN
     CREATE INDEX "IX_PartnerCommissions_ReferralId" ON "PartnerCommissions" ("ReferralId");
     END IF;
 END $EF$;
 
 DO $EF$
 BEGIN
-    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261225232426_Add_Partners') THEN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261226220152_Add_Partners') THEN
     CREATE UNIQUE INDEX "IX_PartnerCommissions_StripeInvoiceId_RefundedTotal" ON "PartnerCommissions" ("StripeInvoiceId", "RefundedTotal");
     END IF;
 END $EF$;
 
 DO $EF$
 BEGIN
-    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261225232426_Add_Partners') THEN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261226220152_Add_Partners') THEN
     CREATE INDEX "IX_PartnerReferrals_PartnerId" ON "PartnerReferrals" ("PartnerId");
     END IF;
 END $EF$;
 
 DO $EF$
 BEGIN
-    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261225232426_Add_Partners') THEN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261226220152_Add_Partners') THEN
     CREATE UNIQUE INDEX "IX_PartnerReferrals_SchoolId" ON "PartnerReferrals" ("SchoolId") WHERE "EndedAt" IS NULL;
     END IF;
 END $EF$;
 
 DO $EF$
 BEGIN
-    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261225232426_Add_Partners') THEN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261226220152_Add_Partners') THEN
     CREATE UNIQUE INDEX "IX_Partners_Code" ON "Partners" ("Code");
     END IF;
 END $EF$;
 
 DO $EF$
 BEGIN
-    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261225232426_Add_Partners') THEN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261226220152_Add_Partners') THEN
     CREATE UNIQUE INDEX "IX_Partners_Email" ON "Partners" ("Email");
     END IF;
 END $EF$;
 
 DO $EF$
 BEGIN
-    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261225232426_Add_Partners') THEN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261226220152_Add_Partners') THEN
     CREATE UNIQUE INDEX "IX_Partners_InvitationToken" ON "Partners" ("InvitationToken");
     END IF;
 END $EF$;
 
 DO $EF$
 BEGIN
-    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261225232426_Add_Partners') THEN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261226220152_Add_Partners') THEN
     CREATE UNIQUE INDEX "IX_Partners_KeycloakSubject" ON "Partners" ("KeycloakSubject");
     END IF;
 END $EF$;
 
 DO $EF$
 BEGIN
-    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261225232426_Add_Partners') THEN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261226220152_Add_Partners') THEN
     INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
-    VALUES ('20261225232426_Add_Partners', '10.0.16');
+    VALUES ('20261226220152_Add_Partners', '10.0.16');
     END IF;
 END $EF$;
 COMMIT;

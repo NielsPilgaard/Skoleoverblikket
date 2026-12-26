@@ -85,7 +85,10 @@ const ComplianceCoveragePage = lazy(() => import('./pages/ComplianceCoveragePage
 const BoardInvitationPage = lazy(() => import('./pages/BoardInvitationPage'))
 const ImportPage = lazy(() => import('./pages/ImportPage'))
 const LinksPage = lazy(() => import('./pages/LinksPage'))
-const PartnerPage = lazy(() => import('./pages/PartnerPage'))
+const PartnerLayout = lazy(() => import('./components/PartnerLayout'))
+const PartnerInvitePage = lazy(() => import('./pages/PartnerInvitePage'))
+const PartnerQrPage = lazy(() => import('./pages/PartnerQrPage'))
+const PartnerSchoolsPage = lazy(() => import('./pages/PartnerSchoolsPage'))
 const PartnerInvitationPage = lazy(() => import('./pages/PartnerInvitationPage'))
 const BackofficePartnersPage = lazy(() => import('./pages/backoffice/BackofficePartnersPage'))
 
@@ -209,10 +212,14 @@ export default function App() {
                   path="partner"
                   element={
                     <PartnerRoute>
-                      <PartnerPage />
+                      <PartnerLayout />
                     </PartnerRoute>
                   }
-                />
+                >
+                  <Route index element={<PartnerInvitePage />} />
+                  <Route path="inviter/:days" element={<PartnerQrPage />} />
+                  <Route path="skoler" element={<PartnerSchoolsPage />} />
+                </Route>
                 <Route
                   path="backoffice"
                   element={

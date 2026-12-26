@@ -595,7 +595,7 @@ export type CreatePartnerRequest = {
     name: string;
     email: string;
     code: string;
-    trialDays: number;
+    maxTrialDays: number;
     commissionPercent: number;
     commissionMonths: number;
 };
@@ -610,6 +610,7 @@ export type CreateTenantRequest = {
     cvr: string;
     acceptDataProcessingAgreement: boolean;
     referralCode?: string | null;
+    referralTrialDays?: number | null;
 };
 
 export type DataProcessingAgreementStatusDto = {
@@ -1140,7 +1141,7 @@ export type PartnerDto = {
     name: string;
     email: string;
     code: string;
-    trialDays: number;
+    maxTrialDays: number;
     commissionPercent: number;
     commissionMonths: number;
     isActive: boolean;
@@ -1159,7 +1160,7 @@ export type PartnerLoginState = 'NotInvited' | 'Invited' | 'HasLogin';
 
 export type PartnerOverviewDto = {
     code: string;
-    trialDays: number;
+    maxTrialDays: number;
     schools?: Array<PartnerSchoolDto>;
     commissionMonths?: Array<PartnerCommissionMonthDto>;
     commissionTotal: number;
@@ -1803,7 +1804,7 @@ export type TimeSlotsControllerUpsertTimeSlotRequest = {
 export type UpdatePartnerRequest = {
     name: string;
     email: string;
-    trialDays: number;
+    maxTrialDays: number;
     commissionPercent: number;
     commissionMonths: number;
     isActive: boolean;
@@ -3156,7 +3157,7 @@ export type GetApiV1CompanyLookupResponses = {
     /**
      * OK
      */
-    200: CompanyDto;
+    200: Array<CompanyDto>;
 };
 
 export type GetApiV1CompanyLookupResponse = GetApiV1CompanyLookupResponses[keyof GetApiV1CompanyLookupResponses];
@@ -6151,6 +6152,7 @@ export type GetApiV1TenantsTrialData = {
     path?: never;
     query?: {
         ref?: string;
+        days?: number;
     };
     url: '/api/v1/tenants/trial';
 };

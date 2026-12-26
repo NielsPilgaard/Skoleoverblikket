@@ -26,7 +26,7 @@ namespace Skoleoverblikket.Api.Data.Migrations
                     Email = table.Column<string>(type: "character varying(500)", maxLength: 500, nullable: false),
                     KeycloakSubject = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: true),
                     Code = table.Column<string>(type: "character varying(20)", maxLength: 20, nullable: false),
-                    TrialDays = table.Column<int>(type: "integer", nullable: false),
+                    MaxTrialDays = table.Column<int>(type: "integer", nullable: false),
                     CommissionPercent = table.Column<decimal>(type: "numeric(5,2)", precision: 5, scale: 2, nullable: false),
                     CommissionMonths = table.Column<int>(type: "integer", nullable: false),
                     IsActive = table.Column<bool>(type: "boolean", nullable: false),

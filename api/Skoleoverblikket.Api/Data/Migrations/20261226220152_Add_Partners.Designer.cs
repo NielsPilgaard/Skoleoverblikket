@@ -12,7 +12,7 @@ using Skoleoverblikket.Api.Data;
 namespace Skoleoverblikket.Api.Data.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261225232426_Add_Partners")]
+    [Migration("20261226220152_Add_Partners")]
     partial class Add_Partners
     {
         /// <inheritdoc />
@@ -1197,13 +1197,13 @@ namespace Skoleoverblikket.Api.Data.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<int>("MaxTrialDays")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
-
-                    b.Property<int>("TrialDays")
-                        .HasColumnType("integer");
 
                     b.HasKey("Id");
 

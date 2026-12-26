@@ -13,7 +13,7 @@ status: 'Built, waiting for merge'
 
 ## TL;DR
 
-A partner meets a school, opens **Mine skoler** on their phone and shows a QR code. The school signs up through it, gets 90 days with every module instead of 30, and is recorded as that partner's school. The partner's login has its own `partner` role: it sees their schools' status and their commission, never school data. We pay out by hand from a monthly total.
+A partner meets a school, opens **Mine skoler** on their phone and shows a QR code. The school signs up through it, gets a longer trial with every module, and is recorded as that partner's school. The partner's login has its own `partner` role: it sees their schools' status and their commission, never school data. We pay out by hand from a monthly total.
 
 **This repo is public.** The partner's name, commission rate and contract terms are data entered in the backoffice. Never put them in code, seeds, tests, docs, commits or PRs. Tests use made-up values.
 
@@ -25,6 +25,12 @@ A partner meets a school, opens **Mine skoler** on their phone and shows a QR co
 - Add `charge.refunded` to the Stripe webhook endpoint in production, or refunds won't lower the commission.
 - Decide the wording in handelsbetingelserne (from 89): they promise a trial of 30 days, but a partner's schools get longer. Suggestion: "gratis i 30 dage, eller længere hvis det stod ved oprettelsen, uden kreditkort".
 - Create the partner in the backoffice and send the invitation.
+
+Changed 2026-12-26 after Niels tried it. Where the scope below differs, this applies:
+
+- **Trial length**: the partner picks it for each school, from 30 days up to a maximum per partner (`MaxTrialDays`, default 180). It is in the link (`&dage=60`), so links already shared keep their length. A school could edit the link, but the server never gives more than the maximum.
+- **What a school can see**: the partner lands on **Invitér en skole**, taps a length and shows a page with only the QR code. Schools and commission are on **Mine skoler**.
+- **Signup**: one field searches the CVR register by name or number, through apicvr.dk instead of cvrapi.dk, which returned a single match and allowed 50 lookups a day.
 
 Choices made while building:
 
@@ -49,7 +55,7 @@ Choices made while building:
 
 - Partners get their own role, not superadmin.
 - Commission is a share of what the school pays, for 24 months. Rate and months are set per partner.
-- The trial through a partner is 90 days.
+- The partner decides how long the trial is (see Changed above).
 - If the partnership ends, commission on schools already landed runs to the end of their period. Deactivating a partner only stops new referrals and the login.
 
 ## Proposed scope

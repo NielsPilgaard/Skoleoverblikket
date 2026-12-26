@@ -136,3 +136,15 @@ export async function createParentLogin(
     dispose,
   }
 }
+
+/** Fills in the school on the signup form by hand, so the test doesn't ask the CVR register. */
+export async function fillSchool(page: Page, name: string) {
+  await fillLegalParty(page, `${name} S/I`, '12345678')
+  await page.getByTestId('signup-name').fill(name)
+}
+
+export async function fillLegalParty(page: Page, name: string, cvr: string) {
+  await page.getByTestId('company-manual').click()
+  await page.getByTestId('legal-name').fill(name)
+  await page.getByTestId('legal-cvr').fill(cvr)
+}

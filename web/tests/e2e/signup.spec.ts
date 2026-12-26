@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { fillSchool } from './parents'
 
 test.use({ storageState: { cookies: [], origins: [] } })
 
@@ -11,13 +12,11 @@ test('signup creates a school and redirects to setup wizard', async ({ page }) =
 
   await page.goto('/signup')
 
-  await page.getByTestId('signup-name').fill('E2E Testskole')
+  await fillSchool(page, 'E2E Testskole')
   await page.getByTestId('signup-first-name').fill('Anne')
   await page.getByTestId('signup-last-name').fill('Jensen')
   await page.getByTestId('signup-email').fill(email)
   await page.getByTestId('signup-password').fill('TestPass123!')
-  await page.getByTestId('legal-name').fill('E2E Testskole S/I')
-  await page.getByTestId('legal-cvr').fill('12345678')
   await page.getByTestId('signup-accept-dpa').check()
 
   await page.getByTestId('signup-submit').click()
@@ -35,13 +34,11 @@ test('signup shows error when submitting duplicate email', async ({ page }) => {
 
   await page.goto('/signup')
 
-  await page.getByTestId('signup-name').fill('Duplikat Skole')
+  await fillSchool(page, 'Duplikat Skole')
   await page.getByTestId('signup-first-name').fill('Debug')
   await page.getByTestId('signup-last-name').fill('Admin')
   await page.getByTestId('signup-email').fill(existingEmail)
   await page.getByTestId('signup-password').fill('TestPass123!')
-  await page.getByTestId('legal-name').fill('E2E Testskole S/I')
-  await page.getByTestId('legal-cvr').fill('12345678')
   await page.getByTestId('signup-accept-dpa').check()
 
   await page.getByTestId('signup-submit').click()
@@ -56,13 +53,11 @@ test('signup shows error when submitting duplicate email', async ({ page }) => {
 test('signup requires accepting the databehandleraftale', async ({ page }) => {
   await page.goto('/signup')
 
-  await page.getByTestId('signup-name').fill('DPA Testskole')
+  await fillSchool(page, 'DPA Testskole')
   await page.getByTestId('signup-first-name').fill('Anne')
   await page.getByTestId('signup-last-name').fill('Jensen')
   await page.getByTestId('signup-email').fill(uniqueEmail())
   await page.getByTestId('signup-password').fill('TestPass123!')
-  await page.getByTestId('legal-name').fill('E2E Testskole S/I')
-  await page.getByTestId('legal-cvr').fill('12345678')
 
   const submit = page.getByTestId('signup-submit')
   await expect(submit).toBeDisabled()
@@ -71,35 +66,40 @@ test('signup requires accepting the databehandleraftale', async ({ page }) => {
   await expect(submit).toBeEnabled()
 })
 
-// The CVR lookup is faked: the real register allows 50 lookups a day.
-test('signup finds the legal name and CVR number, and they can still be typed by hand', async ({ page }) => {
+// The CVR register is faked: it is an outside service.
+test('signup finds the school by name or CVR number in one field', async ({ page }) => {
+  const school = { name: 'OPSLAG FRISKOLE S/I', cvr: '87654321', address: 'Skolevej 1, 5856 Ryslinge' }
+  const other = { name: 'Opslag Efterskole', cvr: '11223344', address: 'Andenvej 2, 5000 Odense C' }
+  await page.route('**/api/v1/company-lookup?**', (route) => {
+    const query = new URL(route.request().url()).searchParams.get('query')
+    return route.fulfill({ json: query === '87 65 43 21' ? [school] : [other, school] })
+  })
   await page.goto('/signup')
-  await page.getByTestId('signup-name').fill('Opslag Friskole')
 
+  // By name: pick the right one from the list. The school's name follows.
+  await page.getByTestId('company-search').fill('opslag')
+  await expect(page.getByTestId('company-match')).toHaveCount(2)
+  await page.getByTestId('company-match').filter({ hasText: 'Skolevej 1' }).click()
+  await expect(page.getByTestId('company-chosen')).toContainText('87654321')
+  await expect(page.getByTestId('signup-name')).toHaveValue('Opslag Friskole')
+
+  // By number: Enter picks the only match and doesn't submit the form.
+  await page.getByTestId('company-change').click()
+  await page.getByTestId('company-search').fill('87 65 43 21')
+  await expect(page.getByTestId('company-match')).toHaveCount(1)
+  await page.getByTestId('company-search').press('Enter')
+  await expect(page.getByTestId('company-chosen')).toContainText('OPSLAG FRISKOLE S/I')
+})
+
+test('signup still works when the CVR register is down', async ({ page }) => {
   await page.route('**/api/v1/company-lookup?**', (route) => route.fulfill({ status: 503, json: {} }))
-  await page.getByTestId('legal-lookup').click()
-  await expect(page.getByTestId('legal-lookup-message')).toContainText('selv')
-  await page.getByTestId('legal-name').fill('Skrevet Selv S/I')
-  await expect(page.getByTestId('legal-name')).toHaveValue('Skrevet Selv S/I')
-  await page.getByTestId('legal-name').fill('')
-
-  await page.unroute('**/api/v1/company-lookup?**')
-  await page.route('**/api/v1/company-lookup?query=Opslag**', (route) =>
-    route.fulfill({
-      json: { name: 'Opslag Friskole S/I', cvr: '87654321', address: 'Skolevej 1, 5856 Ryslinge' },
-    })
-  )
-  await page.getByTestId('legal-lookup').click()
-  await expect(page.getByTestId('legal-lookup-result')).toContainText('Skolevej 1')
-  await page.getByTestId('legal-lookup-use').click()
-  await expect(page.getByTestId('legal-name')).toHaveValue('Opslag Friskole S/I')
-  await expect(page.getByTestId('legal-cvr')).toHaveValue('87654321')
-
-  // Correcting the name searches for the name, not for the number that was just filled in.
-  await page.getByTestId('legal-name').fill('Opslag Realskole')
-  const search = page.waitForRequest('**/api/v1/company-lookup?**')
-  await page.getByTestId('legal-lookup').click()
-  expect(new URL((await search).url()).searchParams.get('query')).toBe('Opslag Realskole')
+  await page.goto('/signup')
+  await page.getByTestId('company-search').fill('Skrevet Selv')
+  await expect(page.getByText('Vi kan ikke søge lige nu.')).toBeVisible()
+  await page.getByTestId('company-manual').click()
+  await expect(page.getByTestId('legal-name')).toHaveValue('Skrevet Selv')
+  await page.getByTestId('legal-cvr').fill('12345678')
+  await expect(page.getByTestId('signup-name')).toHaveValue('Skrevet Selv')
 })
 
 test('signup links to the databehandleraftale on the marketing site', async ({ page }) => {
@@ -114,7 +114,7 @@ test('signup links to the databehandleraftale on the marketing site', async ({ p
 // so this test fails if a label stops naming its field.
 test('signup fields are named by their labels', async ({ page }) => {
   await page.goto('/signup')
-  await expect(page.getByLabel('Skolens navn *')).toHaveAttribute('autocomplete', 'organization')
+  await expect(page.getByLabel('Find jeres skole *')).toHaveAttribute('type', 'search')
   await expect(page.getByLabel('Fornavn *')).toHaveAttribute('autocomplete', 'given-name')
   await expect(page.getByLabel('Efternavn *')).toHaveAttribute('autocomplete', 'family-name')
   await expect(page.getByLabel('E-mail *')).toHaveAttribute('autocomplete', 'email')
@@ -122,4 +122,8 @@ test('signup fields are named by their labels', async ({ page }) => {
     'autocomplete',
     'new-password',
   )
+  await fillSchool(page, 'Navngivet Skole')
+  await expect(page.getByLabel('Navn i CVR-registret *')).toHaveValue('Navngivet Skole S/I')
+  await expect(page.getByLabel('CVR-nummer *')).toHaveValue('12345678')
+  await expect(page.getByLabel('Skolens navn *')).toHaveAttribute('autocomplete', 'organization')
 })

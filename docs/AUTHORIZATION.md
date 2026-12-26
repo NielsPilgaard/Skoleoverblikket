@@ -30,7 +30,7 @@ Keycloak authenticates, the API authorizes. `SchoolRolesClaimsTransformer` (`Aut
 | `admin` | `Staff.IsAdmin` | Full administrative access. Only present while acting as staff. See below for interaction with ClassPermissions. |
 | `parent` | a `Parent` row | Parent portal. Needs `ParentModule` (R1 under Paid modules). |
 | `board` | a `BoardMember` row | Board area. Needs `BoardModule`. |
-| `partner` | an active `Partner` row | A sales partner, not a school role. Only for a login without a `tenant_id`. Sees Mine skoler and nothing else. |
+| `partner` | an active `Partner` row | A sales partner, not a school role. Only for a login without a `tenant_id`. Sees Invitér en skole, Mine skoler and Min konto, and nothing else. |
 | `superadmin` | Keycloak realm role | The operator, not a school role. Back office only. |
 
 A login with none of these rows has no role and is refused by every endpoint that names one.

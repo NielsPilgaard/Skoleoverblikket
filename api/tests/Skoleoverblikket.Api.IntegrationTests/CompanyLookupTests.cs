@@ -8,93 +8,116 @@ using Skoleoverblikket.Api.Services;
 namespace Skoleoverblikket.Api.IntegrationTests;
 
 /// <summary>
-/// The CVR lookup on the signup form. cvrapi.dk is replaced by a stub handler. It must never block signup:
+/// The CVR search on the signup form. apicvr.dk is replaced by a stub handler. It must never block signup:
 /// when it fails, the form gets a clear 503 and the admin types the fields.
 /// </summary>
 [ClassDataSource<ApiFactory>(Shared = SharedType.PerTestSession)]
 public sealed class CompanyLookupTests(ApiFactory factory)
 {
-	private const string School = """
-		{"vat":87654321,"name":"Opslag Friskole S/I","address":"Skolevej 1","zipcode":"5856","city":"Ryslinge","phone":null,"version":6}
-		""";
+	private static readonly string School = Company("22334455", "OPSLAG  FRISKOLE S/I", 852010);
 
-	private WebApplicationFactory<Program> WithCvrApi(StubHandler stub) =>
+	private const string NoMatch = """{"detail":{"error":"NOT_FOUND","status":404,"message":null}}""";
+
+	private static readonly CompanyDto SchoolDto = new("OPSLAG FRISKOLE S/I", "22334455", "Skolevej 1, 5856 Ryslinge");
+
+	private WebApplicationFactory<Program> WithRegister(StubHandler stub) =>
 		factory.WithWebHostBuilder(builder => builder.ConfigureServices(services => services
 			.AddHttpClient(nameof(CompanyLookupService))
 			.ConfigurePrimaryHttpMessageHandler(() => stub)));
 
 	[Test]
-	public async Task Name_ReturnsTheCompany_AndAsksTheRegisterOnce()
+	public async Task Name_ReturnsActiveCompanies_SchoolsFirst()
 	{
-		var stub = new StubHandler(HttpStatusCode.OK, School);
-		await using var app = WithCvrApi(stub);
+		var stub = new StubHandler(HttpStatusCode.OK, $"""
+			[{Company("1", "Opslag Friskoles Venner", 949900)}, {Company("2", "Opslag Kommune", 841100)},
+			 {Company("3", "Opslag Gamle Friskole", 852010, end: "2012-10-31")}, {School}, {Company("4", "Opslag Efterskole", 853110)}]
+			""");
+		await using var app = WithRegister(stub);
+
 		// No test auth headers: the endpoint is used before the school exists.
+		var matches = await app.CreateClient().GetFromJsonAsync<List<CompanyDto>>("/api/v1/company-lookup?query=Opslag");
+
+		await Assert.That(matches![0]).IsEqualTo(SchoolDto);
+		await Assert.That(string.Join('|', matches.Select(m => m.Name)))
+			.IsEqualTo("OPSLAG FRISKOLE S/I|Opslag Efterskole|Opslag Kommune|Opslag Friskoles Venner");
+	}
+
+	/// <summary>The register also returns owners, email and phone. The endpoint is anonymous.</summary>
+	[Test]
+	public async Task Answer_HasOnlyNameNumberAndAddress()
+	{
+		await using var app = WithRegister(new StubHandler(HttpStatusCode.OK, $"[{School}]"));
+
+		var json = await app.CreateClient().GetFromJsonAsync<List<Dictionary<string, object>>>("/api/v1/company-lookup?query=Opslag%20Friskole");
+
+		await Assert.That(json![0].Keys).IsEquivalentTo(["name", "cvr", "address"]);
+	}
+
+	[Test]
+	public async Task SameSearchTwice_AsksTheRegisterOnce()
+	{
+		var stub = new StubHandler(HttpStatusCode.OK, $"[{School}]");
+		await using var app = WithRegister(stub);
 		var client = app.CreateClient();
 
-		var company = await client.GetFromJsonAsync<CompanyDto>("/api/v1/company-lookup?query=Opslag%20Friskole%20%26%20SFO");
-		await client.GetFromJsonAsync<CompanyDto>("/api/v1/company-lookup?query=opslag%20friskole%20%26%20sfo");
+		await client.GetAsync("/api/v1/company-lookup?query=Opslag%20%26%20SFO");
+		await client.GetAsync("/api/v1/company-lookup?query=opslag%20%20%26%20sfo%20");
 
-		await Assert.That(company).IsEqualTo(new CompanyDto("Opslag Friskole S/I", "87654321", "Skolevej 1, 5856 Ryslinge"));
-		await Assert.That(stub.Queries).IsEquivalentTo(["?country=dk&version=6&name=Opslag%20Friskole%20%26%20SFO"]);
+		await Assert.That(stub.Requests).IsEquivalentTo(["/api/v1/search?name=Opslag%20%26%20SFO"]);
 	}
 
 	[Test]
 	public async Task CvrNumberWithSpaces_IsLookedUpAsANumber()
 	{
 		var stub = new StubHandler(HttpStatusCode.OK, School);
-		await using var app = WithCvrApi(stub);
+		await using var app = WithRegister(stub);
 
-		await app.CreateClient().GetFromJsonAsync<CompanyDto>("/api/v1/company-lookup?query=87%2065%2043%2021");
+		var matches = await app.CreateClient().GetFromJsonAsync<List<CompanyDto>>("/api/v1/company-lookup?query=22%2033%2044%2055");
 
-		await Assert.That(stub.Queries).IsEquivalentTo(["?country=dk&version=6&vat=87654321"]);
-	}
-
-	/// <summary>cvrapi.dk answers 200 with an error code, also when nothing matches.</summary>
-	[Test]
-	[Arguments("NOT_FOUND", HttpStatusCode.NotFound)]
-	[Arguments("INTERNAL_ERROR", HttpStatusCode.ServiceUnavailable)]
-	public async Task ErrorCode_TellsNoMatchFromAFailure(string error, HttpStatusCode expected)
-	{
-		await using var app = WithCvrApi(new StubHandler(HttpStatusCode.OK, $$"""{"error":"{{error}}","t":0,"version":6}"""));
-
-		var response = await app.CreateClient().GetAsync("/api/v1/company-lookup?query=Findes%20Ikke");
-
-		await Assert.That(response.StatusCode).IsEqualTo(expected);
+		await Assert.That(matches).IsEquivalentTo([SchoolDto]);
+		await Assert.That(stub.Requests).IsEquivalentTo(["/api/v1/22334455"]);
 	}
 
 	[Test]
-	public async Task QuotaUsedUp_IsUnavailable_AndStopsAskingTheRegister()
+	[Arguments("99999999", HttpStatusCode.NotFound, NoMatch)]
+	[Arguments("Findes Ikke", HttpStatusCode.OK, "[]")]
+	public async Task NoMatch_IsAnEmptyList(string query, HttpStatusCode status, string json)
 	{
-		var stub = new StubHandler(HttpStatusCode.Forbidden, """{"error":"QUOTA_EXCEEDED"}""");
-		await using var app = WithCvrApi(stub);
-		var client = app.CreateClient();
+		await using var app = WithRegister(new StubHandler(status, json));
 
-		var first = await client.GetAsync("/api/v1/company-lookup?query=En%20Skole");
-		var second = await client.GetAsync("/api/v1/company-lookup?query=En%20Anden%20Skole");
+		var matches = await app.CreateClient().GetFromJsonAsync<List<CompanyDto>>($"/api/v1/company-lookup?query={Uri.EscapeDataString(query)}");
 
-		await Assert.That(first.StatusCode).IsEqualTo(HttpStatusCode.ServiceUnavailable);
-		await Assert.That(second.StatusCode).IsEqualTo(HttpStatusCode.ServiceUnavailable);
-		await Assert.That(stub.Queries.Count).IsEqualTo(1);
+		await Assert.That(matches).IsEmpty();
 	}
 
 	[Test]
-	public async Task RegisterDown_IsUnavailable()
+	[Arguments(null, "")]
+	[Arguments(HttpStatusCode.TooManyRequests, "")]
+	[Arguments(HttpStatusCode.OK, "<html>Vedligehold</html>")]
+	public async Task RegisterFails_IsUnavailable_AndIsNotRetried(HttpStatusCode? status, string body)
 	{
-		await using var app = WithCvrApi(new StubHandler(null, ""));
+		var stub = new StubHandler(status, body);
+		await using var app = WithRegister(stub);
 
 		var response = await app.CreateClient().GetAsync("/api/v1/company-lookup?query=En%20Skole");
 
 		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.ServiceUnavailable);
+		await Assert.That(stub.Requests.Count).IsEqualTo(1);
 	}
+
+	private static string Company(string vat, string name, int industry, string? end = null) => $$"""
+		{"vat":{{vat}},"name":"{{name}}","address":"Skolevej 1","zipcode":5856,"city":"Ryslinge","phone":"62000000",
+		 "email":"kontor@opslag.dk","enddate":{{(end is null ? "null" : $"\"{end}\"")}},"industrycode":{{industry}},"ejere":[{"name":"Hanne"}]}
+		""";
 
 	/// <param name="status">Response status; null makes the register unreachable.</param>
 	private sealed class StubHandler(HttpStatusCode? status, string json) : HttpMessageHandler
 	{
-		public List<string> Queries { get; } = [];
+		public List<string> Requests { get; } = [];
 
 		protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
 		{
-			Queries.Add(request.RequestUri!.Query);
+			Requests.Add(request.RequestUri!.PathAndQuery);
 			return status is { } code
 				? Task.FromResult(new HttpResponseMessage(code) { Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json") })
 				: throw new HttpRequestException("Connection refused");

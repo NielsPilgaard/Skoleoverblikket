@@ -14,7 +14,7 @@ namespace Skoleoverblikket.Api.Services;
 public record UpdatePartnerRequest(
 	[Required, StringLength(200)] string Name,
 	[Required, EmailAddress, StringLength(500)] string Email,
-	[Range(1, 365)] int TrialDays,
+	[Range(SubscriptionService.TrialDays, 365)] int MaxTrialDays,
 	[Range(0, 100)] decimal CommissionPercent,
 	[Range(0, 120)] int CommissionMonths,
 	bool IsActive);
@@ -24,7 +24,7 @@ public sealed record CreatePartnerRequest(
 	[Required, EmailAddress, StringLength(500)] string Email,
 	[Required, RegularExpression("^[A-Za-z0-9-]{3,20}$", ErrorMessage = "Koden skal være 3-20 tegn: bogstaver (A-Z), tal og bindestreg.")]
 	string Code,
-	[Range(1, 365)] int TrialDays,
+	[Range(SubscriptionService.TrialDays, 365)] int MaxTrialDays,
 	[Range(0, 100)] decimal CommissionPercent,
 	[Range(0, 120)] int CommissionMonths);
 
@@ -41,7 +41,7 @@ public sealed record PartnerDto(
 	string Name,
 	string Email,
 	string Code,
-	int TrialDays,
+	int MaxTrialDays,
 	decimal CommissionPercent,
 	int CommissionMonths,
 	bool IsActive,
@@ -68,7 +68,7 @@ public sealed record PartnerCommissionMonthDto(string Month, long Amount);
 /// <param name="CommissionTotal">In øre, less refunds. Includes schools the partner no longer has.</param>
 public sealed record PartnerOverviewDto(
 	string Code,
-	int TrialDays,
+	int MaxTrialDays,
 	IReadOnlyList<PartnerSchoolDto> Schools,
 	IReadOnlyList<PartnerCommissionMonthDto> CommissionMonths,
 	long CommissionTotal);
@@ -122,9 +122,16 @@ public sealed class PartnerService(
 
 	// ── Signup ───────────────────────────────────────────────────────────────────
 
-	/// <summary>How long the trial is through this code. The normal length for an unknown or inactive code.</summary>
-	public async Task<int> GetTrialDaysAsync(string? code, CancellationToken cancellationToken) =>
-		(await FindActiveByCodeAsync(code, cancellationToken))?.TrialDays ?? SubscriptionService.TrialDays;
+	/// <summary>How long the trial is through this link. The normal length for an unknown or inactive code.</summary>
+	/// <param name="days">What the partner chose for the school. It comes from the link, so anyone can change it.</param>
+	public async Task<int> GetTrialDaysAsync(string? code, int? days, CancellationToken cancellationToken) =>
+		TrialDaysFor(await FindActiveByCodeAsync(code, cancellationToken), days);
+
+	/// <summary>The partner's choice, but never below the normal trial or above what the partner may give.</summary>
+	public static int TrialDaysFor(Partner? partner, int? days) =>
+		partner is null
+			? SubscriptionService.TrialDays
+			: Math.Clamp(days ?? SubscriptionService.TrialDays, SubscriptionService.TrialDays, partner.MaxTrialDays);
 
 	public async Task<Partner?> FindActiveByCodeAsync(string? code, CancellationToken cancellationToken)
 	{
@@ -158,7 +165,7 @@ public sealed class PartnerService(
 				p.Name,
 				p.Email,
 				p.Code,
-				p.TrialDays,
+				p.MaxTrialDays,
 				p.CommissionPercent,
 				p.CommissionMonths,
 				p.IsActive,
@@ -189,7 +196,7 @@ public sealed class PartnerService(
 			Name = req.Name.Trim(),
 			Email = address,
 			Code = code,
-			TrialDays = req.TrialDays,
+			MaxTrialDays = req.MaxTrialDays,
 			CommissionPercent = req.CommissionPercent,
 			CommissionMonths = req.CommissionMonths,
 			IsActive = true,
@@ -224,7 +231,7 @@ public sealed class PartnerService(
 
 		partner.Name = req.Name.Trim();
 		partner.Email = address;
-		partner.TrialDays = req.TrialDays;
+		partner.MaxTrialDays = req.MaxTrialDays;
 		partner.CommissionPercent = req.CommissionPercent;
 		partner.CommissionMonths = req.CommissionMonths;
 		partner.IsActive = req.IsActive;
@@ -441,7 +448,7 @@ public sealed class PartnerService(
 		var now = DateTimeOffset.UtcNow;
 		return new PartnerOverviewDto(
 			partner.Code,
-			partner.TrialDays,
+			partner.MaxTrialDays,
 			[.. referrals.Select(r =>
 			{
 				var (status, trialEnd) = StatusOf(r.Subscription, now);

@@ -60,7 +60,7 @@ export default function BackofficePartnersPage() {
 interface Terms {
   name: string
   email: string
-  trialDays: number
+  maxTrialDays: number
   commissionPercent: number
   commissionMonths: number
 }
@@ -70,7 +70,7 @@ function readTerms(form: FormData): Terms {
   return {
     name: String(form.get('name')),
     email: String(form.get('email')),
-    trialDays: Number(form.get('trialDays')),
+    maxTrialDays: Number(form.get('maxTrialDays')),
     commissionPercent: Number(form.get('commissionPercent')),
     commissionMonths: Number(form.get('commissionMonths')),
   }
@@ -106,16 +106,17 @@ function TermsFields({ defaults, emailLocked }: { defaults?: Terms; emailLocked?
         )}
       </label>
       <label className="block text-sm font-medium text-gray-700">
-        Prøveperiode (dage)
+        Længste prøveperiode (dage)
         <input
-          name="trialDays"
+          name="maxTrialDays"
           type="number"
-          min={1}
+          min={30}
           max={365}
-          defaultValue={defaults?.trialDays ?? 90}
+          defaultValue={defaults?.maxTrialDays ?? 180}
           required
           className={inputClass}
         />
+        <span className="font-normal text-gray-600">Partneren vælger længden for hver skole.</span>
       </label>
       <label className="block text-sm font-medium text-gray-700">
         Provision (%, uden moms)

@@ -46,6 +46,7 @@ public sealed class TenantsController(SchoolSignupService signup, PartnerService
 	[HttpGet("trial")]
 	[AllowAnonymous]
 	[EnableRateLimiting("signup-trial")]
-	public async Task<ActionResult<SignupTrialDto>> GetTrial([FromQuery(Name = "ref")] string? referralCode, CancellationToken cancellationToken) =>
-		Ok(new SignupTrialDto(await partners.GetTrialDaysAsync(referralCode, cancellationToken)));
+	public async Task<ActionResult<SignupTrialDto>> GetTrial(
+		[FromQuery(Name = "ref")] string? referralCode, [FromQuery] int? days, CancellationToken cancellationToken) =>
+		Ok(new SignupTrialDto(await partners.GetTrialDaysAsync(referralCode, days, cancellationToken)));
 }

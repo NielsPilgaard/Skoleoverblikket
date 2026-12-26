@@ -4,10 +4,12 @@ import { Helmet } from 'react-helmet-async'
 import keycloak, { seedPostSignupToken } from '../auth/keycloak'
 import { BILLING_INTERVAL_STORAGE_KEY, parseBillingInterval } from '../lib/billingInterval'
 import { problemDetail } from '../lib/problem'
+import { readPartnerLink } from '../lib/partner'
+import { schoolNameFrom } from '../lib/schoolName'
 import { getApiV1TenantsTrialOptions } from '../api/generated/@tanstack/react-query.gen'
 import { postApiV1Tenants } from '../api/generated/sdk.gen'
 import AgreementLinks from '../components/AgreementLinks'
-import LegalPartyFields, { isCvr } from '../components/LegalPartyFields'
+import CompanySearch, { isLegalParty, type LegalParty } from '../components/CompanySearch'
 
 const SELF_SERVE_ENABLED = true
 const TRIAL_DAYS = 30
@@ -25,23 +27,24 @@ interface ValidationErrors {
 }
 
 export default function SignupPage() {
-  const [name, setName] = useState('')
   const [adminFirstName, setAdminFirstName] = useState('')
   const [adminLastName, setAdminLastName] = useState('')
   const [adminEmail, setAdminEmail] = useState('')
   const [adminPassword, setAdminPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
-  const [legalName, setLegalName] = useState('')
-  const [cvr, setCvr] = useState('')
+  const [legalParty, setLegalParty] = useState<LegalParty>({ name: '', cvr: '' })
+  // Undefined until the admin types, so it follows the school they pick.
+  const [typedName, setTypedName] = useState<string>()
+  const name = typedName ?? schoolNameFrom(legalParty.name)
   const [acceptDpa, setAcceptDpa] = useState(false)
   const [pending, setPending] = useState(false)
   const [errors, setErrors] = useState<ValidationErrors>({})
   const redirectingRef = useRef(false)
 
-  // A partner's link (?ref=KODE) can give a longer trial. The API decides; it ignores unknown codes.
-  const referralCode = new URLSearchParams(window.location.search).get('ref')
+  // A partner's link (?ref=KODE&dage=60) can give a longer trial. The API decides; it ignores unknown codes.
+  const { referralCode, referralTrialDays } = readPartnerLink(window.location.search)
   const { data: trial } = useQuery({
-    ...getApiV1TenantsTrialOptions({ query: { ref: referralCode ?? '' } }),
+    ...getApiV1TenantsTrialOptions({ query: { ref: referralCode ?? '', days: referralTrialDays } }),
     enabled: !!referralCode,
   })
   // While loading or if the lookup fails, don't promise a number that may be wrong.
@@ -67,10 +70,11 @@ export default function SignupPage() {
           adminFirstName,
           adminLastName,
           adminPassword,
-          legalName,
-          cvr,
+          legalName: legalParty.name,
+          cvr: legalParty.cvr,
           acceptDataProcessingAgreement: acceptDpa,
           referralCode,
+          referralTrialDays,
         },
       })
 
@@ -159,33 +163,42 @@ export default function SignupPage() {
         </div>
 
         <form onSubmit={handleSubmit} className="px-8 py-6 space-y-5">
-          {/* School name */}
-          <div>
-            <label
-              htmlFor="signup-field-name"
-              className="block text-sm font-medium text-gray-700 mb-1"
-            >
-              Skolens navn *
-            </label>
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Vores Friskole"
-              required
-              autoFocus
-              id="signup-field-name"
-              autoComplete="organization"
-              aria-invalid={!!errors.name}
-              aria-describedby={errors.name ? 'signup-field-name-error' : undefined}
-              data-testid="signup-name"
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-hidden focus:ring-2 focus:ring-brand-500 focus:border-transparent"
-            />
-            {errors.name && (
-              <p id="signup-field-name-error" className="mt-1 text-xs text-red-600">
-                {errors.name}
-              </p>
-            )}
-          </div>
+          <CompanySearch
+            value={legalParty}
+            onChange={setLegalParty}
+            nameError={errors.legalName}
+            cvrError={errors.cvr}
+            autoFocus
+          />
+
+          {/* School name: filled in from the register, so it only shows once there is a school. */}
+          {legalParty.name.trim() && (
+            <div>
+              <label
+                htmlFor="signup-field-name"
+                className="block text-sm font-medium text-gray-700 mb-1"
+              >
+                Skolens navn *
+              </label>
+              <input
+                value={name}
+                onChange={(e) => setTypedName(e.target.value)}
+                placeholder="Vores Friskole"
+                required
+                id="signup-field-name"
+                autoComplete="organization"
+                aria-invalid={!!errors.name}
+                aria-describedby={errors.name ? 'signup-field-name-error' : undefined}
+                data-testid="signup-name"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-hidden focus:ring-2 focus:ring-brand-500 focus:border-transparent"
+              />
+              {errors.name && (
+                <p id="signup-field-name-error" className="mt-1 text-xs text-red-600">
+                  {errors.name}
+                </p>
+              )}
+            </div>
+          )}
 
           {/* Admin name */}
           <div className="grid grid-cols-2 gap-3">
@@ -340,16 +353,6 @@ export default function SignupPage() {
             )}
           </div>
 
-          <LegalPartyFields
-            schoolName={name}
-            legalName={legalName}
-            onLegalNameChange={setLegalName}
-            legalNameError={errors.legalName}
-            cvr={cvr}
-            onCvrChange={setCvr}
-            cvrError={errors.cvr}
-          />
-
           <div>
             <label className="flex items-start gap-2.5 text-sm text-gray-700 cursor-pointer">
               <input
@@ -380,8 +383,7 @@ export default function SignupPage() {
               !adminFirstName.trim() ||
               !adminLastName.trim() ||
               !adminPassword ||
-              !legalName.trim() ||
-              !isCvr(cvr) ||
+              !isLegalParty(legalParty) ||
               !acceptDpa ||
               pending
             }

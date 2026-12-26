@@ -9,7 +9,7 @@ import { useAuth } from '../auth/useAuth'
 import { DPA_VERSION } from '../content/dataProcessing'
 import { problemDetail } from '../lib/problem'
 import AgreementLinks from './AgreementLinks'
-import LegalPartyFields, { isCvr } from './LegalPartyFields'
+import CompanySearch, { isLegalParty, type LegalParty } from './CompanySearch'
 import { Modal } from './Modal'
 import { useSchoolBrand } from './nav/useSchoolBrand'
 
@@ -24,9 +24,8 @@ export default function DataProcessingAgreementBanner() {
   const enabled = isAdmin && !isSuperAdmin
   const { data } = useQuery({ ...getApiV1DataProcessingAgreementOptions(), enabled })
   const [open, setOpen] = useState(false)
-  // Undefined until the admin types, so what the school gave last time is filled in.
-  const [typedName, setLegalName] = useState<string>()
-  const [typedCvr, setCvr] = useState<string>()
+  // Undefined until the admin changes it, so what the school gave last time is filled in.
+  const [changedParty, setLegalParty] = useState<LegalParty>()
 
   const accept = useMutation({
     ...postApiV1DataProcessingAgreementAcceptanceMutation(),
@@ -39,8 +38,7 @@ export default function DataProcessingAgreementBanner() {
   if (!enabled || !data || data.acceptedCurrentVersion) return null
 
   const updated = data.acceptedVersion != null
-  const legalName = typedName ?? data.legalName ?? ''
-  const cvr = typedCvr ?? data.cvr ?? ''
+  const legalParty = changedParty ?? { name: data.legalName ?? '', cvr: data.cvr ?? '' }
 
   return (
     <div
@@ -66,19 +64,15 @@ export default function DataProcessingAgreementBanner() {
           className="px-6 py-5 space-y-4 max-h-[75dvh] overflow-y-auto text-gray-700"
           onSubmit={(e) => {
             e.preventDefault()
-            accept.mutate({ body: { version: DPA_VERSION, legalName, cvr } })
+            accept.mutate({
+              body: { version: DPA_VERSION, legalName: legalParty.name, cvr: legalParty.cvr },
+            })
           }}
         >
           <p className="text-sm">
             Læs <AgreementLinks />.
           </p>
-          <LegalPartyFields
-            schoolName={schoolName}
-            legalName={legalName}
-            onLegalNameChange={setLegalName}
-            cvr={cvr}
-            onCvrChange={setCvr}
-          />
+          <CompanySearch value={legalParty} onChange={setLegalParty} initialText={schoolName} />
           {accept.isError && (
             <p className="text-sm text-red-700" role="alert">
               {problemDetail(accept.error) ?? 'Det lykkedes ikke. Prøv igen.'}
@@ -94,7 +88,7 @@ export default function DataProcessingAgreementBanner() {
             </button>
             <button
               type="submit"
-              disabled={!legalName.trim() || !isCvr(cvr) || accept.isPending}
+              disabled={!isLegalParty(legalParty) || accept.isPending}
               data-testid="dpa-accept"
               className="px-3 py-2 text-sm font-semibold bg-brand-700 text-white rounded-lg hover:bg-brand-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             >

@@ -31,8 +31,8 @@ public sealed class Partner
 	[StringLength(20)]
 	public required string Code { get; set; }
 
-	/// <summary>Length of the trial a school gets through this partner's link.</summary>
-	public int TrialDays { get; set; }
+	/// <summary>The longest trial this partner may give. They choose the length for each school.</summary>
+	public int MaxTrialDays { get; set; }
 
 	/// <summary>Share of what a school pays, excluding VAT, for new referrals. Copied to each referral.</summary>
 	[Precision(5, 2)]

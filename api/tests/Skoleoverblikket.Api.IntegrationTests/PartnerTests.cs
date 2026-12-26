@@ -67,18 +67,37 @@ public sealed class PartnerTests(ApiFactory factory)
 	// ── Signup through the link ──────────────────────────────────────────────────
 
 	[Test]
-	public async Task ValidCode_GivesThePartnersTrial_AndTiesTheSchoolToThem()
+	public async Task ValidCode_GivesTheTrialThePartnerChose_AndTiesTheSchoolToThem()
 	{
-		var partner = await CreatePartnerAsync(trialDays: 90);
+		var partner = await CreatePartnerAsync(maxTrialDays: 180);
 
 		// Typed by hand from a slide, so case and spaces must not matter.
 		var typedCode = $" {partner.Code.ToLowerInvariant()} ";
-		var shownDays = await TrialDaysAsync(typedCode);
-		var schoolId = await SignUpAsync("Partner Friskole", typedCode);
+		var shownDays = await TrialDaysAsync(typedCode, 75);
+		var schoolId = await SignUpAsync("Partner Friskole", typedCode, 75);
 
-		await Assert.That(shownDays).IsEqualTo(90);
-		await Assert.That(await TrialDaysLeftAsync(schoolId)).IsBetween(89, 90);
+		await Assert.That(shownDays).IsEqualTo(75);
+		await Assert.That(await TrialDaysLeftAsync(schoolId)).IsBetween(74, 75);
 		await Assert.That((await SchoolPartnerAsync(schoolId))?.PartnerId).IsEqualTo(partner.Id);
+	}
+
+	/// <summary>The days are in the link, so a school can change them.</summary>
+	[Test]
+	[Arguments(9999, 120)]
+	[Arguments(121, 120)]
+	[Arguments(120, 120)]
+	[Arguments(1, 30)]
+	[Arguments(-5, 30)]
+	[Arguments(null, 30)]
+	public async Task ChangedTrialLength_StaysWithinWhatThePartnerMayGive(int? days, int expected)
+	{
+		var partner = await CreatePartnerAsync(maxTrialDays: 120);
+
+		var shownDays = await TrialDaysAsync(partner.Code, days);
+		var schoolId = await SignUpAsync("Ændret Link Friskole", partner.Code, days);
+
+		await Assert.That(shownDays).IsEqualTo(expected);
+		await Assert.That(await TrialDaysLeftAsync(schoolId)).IsBetween(expected - 1, expected);
 	}
 
 	[Test]
@@ -88,8 +107,8 @@ public sealed class PartnerTests(ApiFactory factory)
 	[Arguments(null)]
 	public async Task UnknownCode_NeverBlocksSignup_AndGivesTheNormalTrial(string? code)
 	{
-		var shownDays = await TrialDaysAsync(code);
-		var schoolId = await SignUpAsync("Uden Partner Friskole", code);
+		var shownDays = await TrialDaysAsync(code, 90);
+		var schoolId = await SignUpAsync("Uden Partner Friskole", code, 90);
 
 		await Assert.That(shownDays).IsEqualTo(30);
 		await Assert.That(await TrialDaysLeftAsync(schoolId)).IsBetween(29, 30);
@@ -99,11 +118,11 @@ public sealed class PartnerTests(ApiFactory factory)
 	[Test]
 	public async Task InactivePartnersCode_GivesTheNormalTrial_AndNoReferral()
 	{
-		var partner = await CreatePartnerAsync(trialDays: 90);
+		var partner = await CreatePartnerAsync(maxTrialDays: 90);
 		await UpdatePartnerAsync(partner, isActive: false);
 
-		var shownDays = await TrialDaysAsync(partner.Code);
-		var schoolId = await SignUpAsync("Inaktiv Partner Friskole", partner.Code);
+		var shownDays = await TrialDaysAsync(partner.Code, 90);
+		var schoolId = await SignUpAsync("Inaktiv Partner Friskole", partner.Code, 90);
 
 		await Assert.That(shownDays).IsEqualTo(30);
 		await Assert.That(await TrialDaysLeftAsync(schoolId)).IsBetween(29, 30);
@@ -468,15 +487,15 @@ public sealed class PartnerTests(ApiFactory factory)
 
 	private HttpClient PartnerClient(PartnerDto partner) => ClientFor(_keycloak.SubjectFor(partner.Email));
 
-	private static CreatePartnerRequest NewPartner(string? code = null, int trialDays = 60, decimal percent = 20, int months = 12)
+	private static CreatePartnerRequest NewPartner(string? code = null, int maxTrialDays = 60, decimal percent = 20, int months = 12)
 	{
 		var unique = Guid.NewGuid().ToString("N")[..12].ToUpperInvariant();
-		return new CreatePartnerRequest($"Testpartner {unique}", $"partner-{unique}@eksempel.dk".ToLowerInvariant(), code ?? $"T-{unique}", trialDays, percent, months);
+		return new CreatePartnerRequest($"Testpartner {unique}", $"partner-{unique}@eksempel.dk".ToLowerInvariant(), code ?? $"T-{unique}", maxTrialDays, percent, months);
 	}
 
-	private async Task<PartnerDto> CreatePartnerAsync(int trialDays = 60, decimal percent = 20, int months = 12)
+	private async Task<PartnerDto> CreatePartnerAsync(int maxTrialDays = 60, decimal percent = 20, int months = 12)
 	{
-		var request = NewPartner(trialDays: trialDays, percent: percent, months: months);
+		var request = NewPartner(maxTrialDays: maxTrialDays, percent: percent, months: months);
 		var response = await _superAdmin.PostAsJsonAsync("/api/v1/admin/partners", request);
 		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.NoContent);
 		var all = await _superAdmin.GetFromJsonAsync<List<PartnerDto>>("/api/v1/admin/partners", JsonOpts);
@@ -493,7 +512,7 @@ public sealed class PartnerTests(ApiFactory factory)
 	private async Task UpdatePartnerAsync(PartnerDto partner, bool isActive = true, decimal percent = 20, int months = 12)
 	{
 		var response = await _superAdmin.PutAsJsonAsync($"/api/v1/admin/partners/{partner.Id}",
-			new UpdatePartnerRequest(partner.Name, partner.Email, partner.TrialDays, percent, months, isActive));
+			new UpdatePartnerRequest(partner.Name, partner.Email, partner.MaxTrialDays, percent, months, isActive));
 		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.NoContent);
 	}
 
@@ -508,10 +527,10 @@ public sealed class PartnerTests(ApiFactory factory)
 	private Task<HttpResponseMessage> SetPasswordAsync(string token, string password) =>
 		_anonymous.PostAsJsonAsync("/api/v1/partner-invitations/password", new SetInvitationPasswordRequest(token, password));
 
-	private async Task<int> TrialDaysAsync(string? code) =>
-		(await _anonymous.GetFromJsonAsync<TenantsController.SignupTrialDto>($"/api/v1/tenants/trial?ref={Uri.EscapeDataString(code ?? "")}"))!.Days;
+	private async Task<int> TrialDaysAsync(string? code, int? days = null) =>
+		(await _anonymous.GetFromJsonAsync<TenantsController.SignupTrialDto>($"/api/v1/tenants/trial?ref={Uri.EscapeDataString(code ?? "")}&days={days}"))!.Days;
 
-	private async Task<Guid> SignUpAsync(string name, string? code)
+	private async Task<Guid> SignUpAsync(string name, string? code, int? days = null)
 	{
 		var response = await _anonymous.PostAsJsonAsync("/api/v1/tenants", new CreateTenantRequest(
 			Name: name,
@@ -522,7 +541,8 @@ public sealed class PartnerTests(ApiFactory factory)
 			LegalName: name,
 			Cvr: "12345678",
 			AcceptDataProcessingAgreement: true,
-			ReferralCode: code));
+			ReferralCode: code,
+			ReferralTrialDays: days));
 		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
 		return (await response.Content.ReadFromJsonAsync<TenantCreatedDto>())!.Id;
 	}

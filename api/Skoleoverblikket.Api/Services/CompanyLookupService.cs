@@ -5,92 +5,90 @@ using Microsoft.Extensions.Caching.Memory;
 
 namespace Skoleoverblikket.Api.Services;
 
-/// <summary>A company from the CVR register, for the admin to confirm.</summary>
+/// <summary>A company from the CVR register, for the admin to pick.</summary>
 public sealed record CompanyDto(string Name, string Cvr, string? Address);
 
 /// <summary>
-/// Finds a school's legal name and CVR number through cvrapi.dk, so the admin doesn't have to type them.
-/// Only a help: cvrapi.dk gives 50 free lookups a day, so the fields can always be filled in by hand.
+/// Searches the CVR register by name or number through apicvr.dk, a free, open source copy of the official
+/// register, so the admin picks the school instead of typing its legal name and CVR number. Only a help:
+/// both can always be typed by hand. The register also returns owners and contact details; never pass them on.
 /// </summary>
 public sealed partial class CompanyLookupService(HttpClient http, IMemoryCache cache, ILogger<CompanyLookupService> logger)
 {
-	private const string PausedKey = "company-lookup:paused";
-
-	/// <summary>cvrapi.dk blocks callers that keep asking after the quota is used, so wait before trying again.</summary>
-	private static readonly TimeSpan PauseAfterRefusal = TimeSpan.FromHours(1);
+	private const int MaxMatches = 6;
 
 	private static readonly TimeSpan CacheFor = TimeSpan.FromDays(1);
 
-	/// <summary><see cref="Available"/> is false when the register could not be asked, as opposed to having no match.</summary>
-	public sealed record Result(CompanyDto? Company, bool Available = true);
-
-	/// <summary>Looks up a CVR number if the query is one, and otherwise the best match on name.</summary>
-	public async Task<Result> FindAsync(string query, CancellationToken cancellationToken)
+	/// <summary>Active companies that match, schools first. Null when the register can't be asked.</summary>
+	public async Task<IReadOnlyList<CompanyDto>?> SearchAsync(string query, CancellationToken cancellationToken)
 	{
-		var compact = Whitespace().Replace(query, "");
-		var search = CvrNumber().IsMatch(compact) ? $"vat={compact}" : $"name={Uri.EscapeDataString(query.Trim())}";
-		var cacheKey = $"company-lookup:{search.ToLowerInvariant()}";
+		var name = Whitespace().Replace(query.Trim(), " ");
+		var compact = name.Replace(" ", "", StringComparison.Ordinal);
+		var byNumber = CvrNumber().IsMatch(compact);
+		var path = byNumber ? $"api/v1/{compact}" : $"api/v1/search?name={Uri.EscapeDataString(name)}";
+		var cacheKey = $"company-lookup:{path.ToLowerInvariant()}";
 
-		if (cache.TryGetValue(cacheKey, out Result? cached))
+		if (cache.TryGetValue(cacheKey, out IReadOnlyList<CompanyDto>? cached))
 		{
-			return cached!;
-		}
-
-		if (cache.TryGetValue(PausedKey, out _))
-		{
-			return new Result(null, Available: false);
+			return cached;
 		}
 
 		try
 		{
-			using var response = await http.GetAsync($"api?country=dk&version=6&{search}", cancellationToken);
-			if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests)
+			using var response = await http.GetAsync(path, cancellationToken);
+			List<RegisterCompany> found = [];
+			if (response.StatusCode != HttpStatusCode.NotFound)
 			{
-				logger.LogWarning("cvrapi.dk refused a lookup with {StatusCode}, pausing lookups", (int)response.StatusCode);
-				cache.Set(PausedKey, true, PauseAfterRefusal);
-				return new Result(null, Available: false);
+				response.EnsureSuccessStatusCode();
+				found = byNumber
+					? [(await response.Content.ReadFromJsonAsync<RegisterCompany>(cancellationToken))!]
+					: (await response.Content.ReadFromJsonAsync<List<RegisterCompany>>(cancellationToken))!;
 			}
 
-			// 400 is a CVR number that can't exist.
-			if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.BadRequest)
-			{
-				return cache.Set(cacheKey, new Result(null), CacheFor);
-			}
-
-			response.EnsureSuccessStatusCode();
-			var company = await response.Content.ReadFromJsonAsync<CvrApiCompany>(cancellationToken);
-			// "Not found" comes as a 200 with an error code. Any other code is a problem on their side or ours.
-			if (company?.Error is { } error and not ("NOT_FOUND" or "INVALID_VAT"))
-			{
-				logger.LogWarning("cvrapi.dk answered a lookup with {Error}", error);
-				return new Result(null, Available: false);
-			}
-
-			return cache.Set(cacheKey, new Result(ToDto(company)), CacheFor);
+			IReadOnlyList<CompanyDto> matches =
+			[
+				.. found
+					.Where(c => c is { Vat: > 0, EndDate: null } && !string.IsNullOrWhiteSpace(c.Name))
+					.OrderBy(Rank)
+					.Take(MaxMatches)
+					.Select(ToDto),
+			];
+			return cache.Set(cacheKey, matches, CacheFor);
 		}
 		catch (Exception ex) when (ex is HttpRequestException or JsonException
 			|| (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested))
 		{
-			logger.LogWarning(ex, "Could not look up a company at cvrapi.dk");
-			return new Result(null, Available: false);
-		}
-	}
-
-	private static CompanyDto? ToDto(CvrApiCompany? company)
-	{
-		if (company is not { Vat: { } vat, Name: { } name })
-		{
+			logger.LogWarning(ex, "Could not search the CVR register at apicvr.dk");
 			return null;
 		}
-
-		var city = $"{company.Zipcode} {company.City}".Trim();
-		var address = string.Join(", ", new[] { company.Address, city }.Where(part => !string.IsNullOrWhiteSpace(part)));
-		return new CompanyDto(name, vat.ToString("D8"), address.Length > 0 ? address : null);
 	}
 
-	private sealed record CvrApiCompany(int? Vat, string? Name, string? Address, string? Zipcode, string? City, string? Error);
+	/// <summary>
+	/// Schools first, then municipalities, which a folkeskole belongs to. A school's name also matches its
+	/// support associations and sports clubs. Codes are from Dansk Branchekode.
+	/// </summary>
+	private static int Rank(RegisterCompany company) => company.IndustryCode switch
+	{
+		// 8520xx is grundskoler and specialskoler, 8531xx efterskoler and gymnasier.
+		(>= 852000 and < 853000) or (>= 853100 and < 853200) => 0,
+		841100 => 1,
+		_ => 2,
+	};
 
-	[GeneratedRegex(@"\s")]
+	private static CompanyDto ToDto(RegisterCompany company)
+	{
+		var city = $"{company.Zipcode:D4} {company.City}".Trim();
+		var address = string.Join(", ", new[] { company.Address, city }.Where(part => !string.IsNullOrWhiteSpace(part)));
+		return new CompanyDto(
+			Whitespace().Replace(company.Name!.Trim(), " "),
+			company.Vat.ToString("D8", System.Globalization.CultureInfo.InvariantCulture),
+			address.Length > 0 ? address : null);
+	}
+
+	/// <param name="EndDate">Set when the company has closed.</param>
+	private sealed record RegisterCompany(int Vat, string? Name, string? Address, int? Zipcode, string? City, string? EndDate, int? IndustryCode);
+
+	[GeneratedRegex(@"\s+")]
 	private static partial Regex Whitespace();
 
 	[GeneratedRegex("^[0-9]{8}$")]
