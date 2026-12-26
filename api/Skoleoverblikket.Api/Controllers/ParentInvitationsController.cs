@@ -1,8 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 using Skoleoverblikket.Api.Auth;
-using Skoleoverblikket.Api.Data;
 using Skoleoverblikket.Api.Services;
 using Skoleoverblikket.Api.Models;
 using Skoleoverblikket.Api.Tenancy;
@@ -11,9 +9,7 @@ namespace Skoleoverblikket.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/parent-invitations")]
-public sealed class ParentInvitationsController(
-	AppDbContext db,
-	ParentInvitationService invitationService) : ControllerBase
+public sealed class ParentInvitationsController(ParentInvitationService invitationService) : ControllerBase
 {
 	[HttpGet("preview")]
 	[AllowAnonymous]
@@ -78,17 +74,14 @@ public sealed class ParentInvitationsController(
 	[Authorize(Roles = Roles.Admin)]
 	public async Task<ActionResult> Resend(Guid parentId, CancellationToken cancellationToken)
 	{
-		var parent = await db.Parents.FirstOrDefaultAsync(p => p.Id == parentId, cancellationToken);
-		if (parent is null)
+		return await invitationService.ResendAsync(parentId, cancellationToken) switch
 		{
-			return NotFound();
-		}
-
-		return await invitationService.ResendAsync(parent, cancellationToken)
-			? NoContent()
-			: Problem(
-			title: "E-mailadressen bruges på en anden skole",
-			detail: "Denne e-mail bruges allerede på en anden skole. Brug en anden e-mailadresse.",
-			statusCode: StatusCodes.Status409Conflict);
+			ParentInvitationService.ResendResult.Sent => NoContent(),
+			ParentInvitationService.ResendResult.EmailInOtherSchool => Problem(
+				title: "E-mailadressen bruges på en anden skole",
+				detail: "Denne e-mail bruges allerede på en anden skole. Brug en anden e-mailadresse.",
+				statusCode: StatusCodes.Status409Conflict),
+			_ => NotFound(),
+		};
 	}
 }
