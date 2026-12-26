@@ -17,6 +17,7 @@ public static class ServicesExtensions
 		services.AddScoped<ParentInvitationService>();
 		services.AddScoped<BoardMemberInvitationService>();
 		services.AddScoped<ExcelReportBuilder>();
+		services.AddScoped<PartnerService>();
 		services.AddScoped<SubscriptionService>();
 		services.AddScoped<FileUploadService>();
 		services.AddScoped<ClassMembershipService>();

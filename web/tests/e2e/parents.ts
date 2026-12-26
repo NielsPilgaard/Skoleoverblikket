@@ -30,7 +30,7 @@ export async function invitationToken(
   page: Page,
   email: string,
   since: number,
-  kind: 'parent-invitation' | 'board-invitation' = 'parent-invitation'
+  kind: 'parent-invitation' | 'board-invitation' | 'partner-invitation' = 'parent-invitation'
 ): Promise<string> {
   for (let i = 0; i < 20; i++) {
     const list = (await (await page.request.get(`${MAILPIT_API}/messages`)).json()) as {

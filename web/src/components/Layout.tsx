@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { Link, Outlet } from 'react-router-dom'
+import { Link, Navigate, Outlet } from 'react-router-dom'
 import Sidebar from './Sidebar'
 import { useSchoolBrand } from './nav/useSchoolBrand'
 import BottomBar from './nav/BottomBar'
@@ -94,7 +94,11 @@ function MobileTopBar() {
 
 export default function Layout() {
   const inactiveModule = useInactiveModule()
+  const { isPartner } = useAuth()
   useEffect(startFeedback, [])
+
+  // A partner has no school, so none of these pages have anything to show.
+  if (isPartner) return <Navigate to="/partner" replace />
 
   if (inactiveModule) return <ModuleInactiveScreen moduleName={inactiveModule} />
 

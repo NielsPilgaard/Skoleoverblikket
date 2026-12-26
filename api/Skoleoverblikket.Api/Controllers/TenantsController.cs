@@ -8,7 +8,7 @@ namespace Skoleoverblikket.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/tenants")]
-public sealed class TenantsController(SchoolSignupService signup) : ControllerBase
+public sealed class TenantsController(SchoolSignupService signup, PartnerService partners) : ControllerBase
 {
 	private const string TryAgain = "Der skete en fejl hos os. Prøv igen om lidt.";
 
@@ -35,4 +35,17 @@ public sealed class TenantsController(SchoolSignupService signup) : ControllerBa
 			_ => Problem(title: "Skole oprettet, men login fejlede", detail: "Skolen er oprettet. Log ind med din e-mail og adgangskode.", statusCode: 502),
 		};
 	}
+
+	/// <summary>How many days the trial is.</summary>
+	public sealed record SignupTrialDto(int Days);
+
+	/// <summary>
+	/// The trial length the signup page shows for a partner's link. Says nothing else about the code: an
+	/// unknown one gives the normal length.
+	/// </summary>
+	[HttpGet("trial")]
+	[AllowAnonymous]
+	[EnableRateLimiting("signup-trial")]
+	public async Task<ActionResult<SignupTrialDto>> GetTrial([FromQuery(Name = "ref")] string? referralCode, CancellationToken cancellationToken) =>
+		Ok(new SignupTrialDto(await partners.GetTrialDaysAsync(referralCode, cancellationToken)));
 }

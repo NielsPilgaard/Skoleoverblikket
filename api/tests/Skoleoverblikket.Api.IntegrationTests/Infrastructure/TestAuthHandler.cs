@@ -13,7 +13,8 @@ namespace Skoleoverblikket.Api.IntegrationTests.Infrastructure;
 /// <c>realm_access</c>. As in production, SchoolRolesClaimsTransformer then works out the school roles
 /// from Staff, BoardMember and Parent rows, so a test acting as staff, parent or board needs that row.
 /// Realm roles only grant <c>superadmin</c>. <see cref="TestDataBuilder.CreateSchoolAsync"/> makes the
-/// default subject the school's admin.
+/// default subject the school's admin. <c>X-Test-TenantId: none</c> is a login without a school (a
+/// partner), whose token has no <c>tenant_id</c>.
 /// </summary>
 public sealed class TestAuthHandler(
 	IOptionsMonitor<AuthenticationSchemeOptions> options,
@@ -22,6 +23,8 @@ public sealed class TestAuthHandler(
 	: AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
 	public const string SchemeName = "Test";
+
+	public const string NoTenant = "none";
 
 	protected override Task<AuthenticateResult> HandleAuthenticateAsync()
 	{
@@ -41,8 +44,12 @@ public sealed class TestAuthHandler(
 			new(ClaimTypes.Name, "Test User"),
 			new(ClaimTypes.NameIdentifier, subject),
 			new("sub", subject),
-			new("tenant_id", tenantId),
 		};
+		if (tenantId != NoTenant)
+		{
+			claims.Add(new Claim("tenant_id", tenantId));
+		}
+
 		claims.Add(new Claim("realm_access", JsonSerializer.Serialize(new { roles })));
 
 		var identity = new ClaimsIdentity(claims, SchemeName);

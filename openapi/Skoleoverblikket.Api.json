@@ -5955,6 +5955,126 @@
         ]
       }
     },
+    "/api/v1/partner/schools": {
+      "get": {
+        "tags": [
+          "Partner"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerOverviewDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerOverviewDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerOverviewDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/partner-invitations/preview": {
+      "get": {
+        "tags": [
+          "PartnerInvitations"
+        ],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerInvitationPreview"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerInvitationPreview"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerInvitationPreview"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/partner-invitations/password": {
+      "post": {
+        "tags": [
+          "PartnerInvitations"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetInvitationPasswordRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetInvitationPasswordRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetInvitationPasswordRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationLoginDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationLoginDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationLoginDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/reports/hours/staff.xlsx": {
       "get": {
         "tags": [
@@ -9940,6 +10060,33 @@
         ]
       }
     },
+    "/api/v1/admin/email-preview/partner-invitation": {
+      "get": {
+        "tags": [
+          "SuperAdminEmailPreview"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "default": "Kim Sælger"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "Bearer": [ ]
+          }
+        ]
+      }
+    },
     "/api/v1/admin/email-preview/notification": {
       "get": {
         "tags": [
@@ -10149,6 +10296,293 @@
             "application/*+json": {
               "schema": {
                 "$ref": "#/components/schemas/AccountService_ResetTwoFactorRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "security": [
+          {
+            "Bearer": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/partners": {
+      "get": {
+        "tags": [
+          "SuperAdminPartners"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PartnerDto"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PartnerDto"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PartnerDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": [ ]
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "SuperAdminPartners"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePartnerRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePartnerRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePartnerRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "security": [
+          {
+            "Bearer": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/partners/{id}": {
+      "put": {
+        "tags": [
+          "SuperAdminPartners"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePartnerRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePartnerRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePartnerRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "security": [
+          {
+            "Bearer": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/partners/{id}/overview": {
+      "get": {
+        "tags": [
+          "SuperAdminPartners"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerOverviewDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerOverviewDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerOverviewDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/partners/{id}/invitation": {
+      "post": {
+        "tags": [
+          "SuperAdminPartners"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "security": [
+          {
+            "Bearer": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/tenants/{schoolId}/partner": {
+      "get": {
+        "tags": [
+          "SuperAdminPartners"
+        ],
+        "parameters": [
+          {
+            "name": "schoolId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuperAdminPartnersController_SchoolPartnerResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuperAdminPartnersController_SchoolPartnerResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuperAdminPartnersController_SchoolPartnerResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": [ ]
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "SuperAdminPartners"
+        ],
+        "parameters": [
+          {
+            "name": "schoolId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuperAdminPartnersController_SetSchoolPartnerRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuperAdminPartnersController_SetSchoolPartnerRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuperAdminPartnersController_SetSchoolPartnerRequest"
               }
             }
           }
@@ -10394,6 +10828,44 @@
               "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/TenantCreatedDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tenants/trial": {
+      "get": {
+        "tags": [
+          "Tenants"
+        ],
+        "parameters": [
+          {
+            "name": "ref",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantsController_SignupTrialDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantsController_SignupTrialDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TenantsController_SignupTrialDto"
                 }
               }
             }
@@ -13857,6 +14329,41 @@
         },
         "additionalProperties": false
       },
+      "CreatePartnerRequest": {
+        "required": [
+          "code",
+          "commissionMonths",
+          "commissionPercent",
+          "email",
+          "name",
+          "trialDays"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "trialDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "commissionPercent": {
+            "type": "number",
+            "format": "double"
+          },
+          "commissionMonths": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
       "CreateTenantRequest": {
         "required": [
           "acceptDataProcessingAgreement",
@@ -13893,6 +14400,10 @@
           },
           "acceptDataProcessingAgreement": {
             "type": "boolean"
+          },
+          "referralCode": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -14813,6 +15324,7 @@
       "MeController_MeDto": {
         "required": [
           "isAdmin",
+          "isPartner",
           "isSuperAdmin"
         ],
         "type": "object",
@@ -14831,6 +15343,9 @@
             "type": "boolean"
           },
           "isSuperAdmin": {
+            "type": "boolean"
+          },
+          "isPartner": {
             "type": "boolean"
           }
         },
@@ -15891,6 +16406,178 @@
         },
         "additionalProperties": false
       },
+      "PartnerCommissionMonthDto": {
+        "required": [
+          "amount",
+          "month"
+        ],
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerDto": {
+        "required": [
+          "code",
+          "commissionMonths",
+          "commissionPercent",
+          "commissionTotal",
+          "email",
+          "id",
+          "isActive",
+          "login",
+          "name",
+          "schoolCount",
+          "trialDays"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "trialDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "commissionPercent": {
+            "type": "number",
+            "format": "double"
+          },
+          "commissionMonths": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "login": {
+            "$ref": "#/components/schemas/PartnerLoginState"
+          },
+          "schoolCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "commissionTotal": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerInvitationPreview": {
+        "required": [
+          "email",
+          "expiresAt",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerLoginState": {
+        "enum": [
+          "NotInvited",
+          "Invited",
+          "HasLogin"
+        ],
+        "type": "string"
+      },
+      "PartnerOverviewDto": {
+        "required": [
+          "code",
+          "commissionTotal",
+          "trialDays"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "trialDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "schools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerSchoolDto"
+            }
+          },
+          "commissionMonths": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerCommissionMonthDto"
+            }
+          },
+          "commissionTotal": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerSchoolDto": {
+        "required": [
+          "name",
+          "signedUpAt",
+          "status"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "signedUpAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PartnerSchoolStatus"
+          },
+          "trialEnd": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "PartnerSchoolStatus": {
+        "enum": [
+          "Trial",
+          "Paying",
+          "Stopped"
+        ],
+        "type": "string"
+      },
       "PendingAttendanceDto": {
         "required": [
           "checkpoint",
@@ -16456,6 +17143,23 @@
         "type": "object",
         "properties": {
           "url": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SchoolPartnerDto": {
+        "required": [
+          "partnerId",
+          "partnerName"
+        ],
+        "type": "object",
+        "properties": {
+          "partnerId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "partnerName": {
             "type": "string"
           }
         },
@@ -17878,6 +18582,26 @@
         },
         "additionalProperties": false
       },
+      "SuperAdminPartnersController_SchoolPartnerResponse": {
+        "type": "object",
+        "properties": {
+          "partner": {
+            "$ref": "#/components/schemas/SchoolPartnerDto"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SuperAdminPartnersController_SetSchoolPartnerRequest": {
+        "type": "object",
+        "properties": {
+          "partnerId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "SuperAdminSchoolDeletionController_DeleteSchoolRequest": {
         "required": [
           "confirmSchoolName"
@@ -18043,6 +18767,19 @@
             "type": "string",
             "format": "date",
             "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "TenantsController_SignupTrialDto": {
+        "required": [
+          "days"
+        ],
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "integer",
+            "format": "int32"
           }
         },
         "additionalProperties": false
@@ -18226,6 +18963,41 @@
             "nullable": true
           },
           "isBreak": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdatePartnerRequest": {
+        "required": [
+          "commissionMonths",
+          "commissionPercent",
+          "email",
+          "isActive",
+          "name",
+          "trialDays"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "trialDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "commissionPercent": {
+            "type": "number",
+            "format": "double"
+          },
+          "commissionMonths": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "isActive": {
             "type": "boolean"
           }
         },
@@ -19084,6 +19856,12 @@
       "name": "Parents"
     },
     {
+      "name": "Partner"
+    },
+    {
+      "name": "PartnerInvitations"
+    },
+    {
       "name": "Reports"
     },
     {
@@ -19148,6 +19926,9 @@
     },
     {
       "name": "SuperAdminLogins"
+    },
+    {
+      "name": "SuperAdminPartners"
     },
     {
       "name": "SuperAdminSchoolDeletion"

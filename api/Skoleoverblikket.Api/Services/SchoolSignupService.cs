@@ -33,7 +33,9 @@ public sealed record CreateTenantRequest(
 	[RegularExpression(LegalPartyRules.CvrPattern, ErrorMessage = LegalPartyRules.CvrMessage)]
 	string Cvr,
 	[Range(typeof(bool), "true", "true", ErrorMessage = "Du skal acceptere handelsbetingelserne og databehandleraftalen for at oprette skolen.")]
-	bool AcceptDataProcessingAgreement) : IValidatableObject
+	bool AcceptDataProcessingAgreement,
+	// The code from a partner's link. No length rule: a mangled code must never block signup.
+	string? ReferralCode = null) : IValidatableObject
 {
 	public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
 	{
@@ -55,6 +57,7 @@ public sealed class SchoolSignupService(
 	AppDbContext db,
 	KeycloakAdminService keycloakAdmin,
 	DataProcessingAgreementService agreements,
+	PartnerService partners,
 	ITenantContext tenant,
 	IEmailSender email,
 	ILogger<SchoolSignupService> logger)
@@ -123,7 +126,14 @@ public sealed class SchoolSignupService(
 			IsAdmin = true,
 		});
 
-		db.Subscriptions.Add(SubscriptionService.NewTrial(school.Id));
+		// An unknown or inactive code gives the normal trial.
+		var partner = await partners.FindActiveByCodeAsync(req.ReferralCode, cancellationToken);
+		if (partner is not null)
+		{
+			partners.AddReferral(partner, school.Id, school.Name, signedUpAt: DateTimeOffset.UtcNow);
+		}
+
+		db.Subscriptions.Add(SubscriptionService.NewTrial(school.Id, partner?.TrialDays));
 		db.Courses.AddRange(CourseSeeder.BuildStandardCourses(school.Id));
 		agreements.AddSignupAcceptance(school.Id, keycloakSubject, adminName, req.AdminEmail, req.LegalName, req.Cvr);
 

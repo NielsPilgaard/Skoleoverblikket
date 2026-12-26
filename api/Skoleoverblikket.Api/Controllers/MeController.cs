@@ -23,14 +23,15 @@ public sealed class MeController(SubscriptionService subscriptions) : Controller
 	/// <param name="Roles">Held school roles, in the default order staff, parent, board.</param>
 	/// <param name="ActingAs">The role this request acted as: the X-Acting-As header, or the default.</param>
 	/// <param name="IsAdmin">Admin at the school. Only applies while acting as staff.</param>
-	public sealed record MeDto(IReadOnlyList<MeRoleDto> Roles, string? ActingAs, bool IsAdmin, bool IsSuperAdmin);
+	/// <param name="IsPartner">An active sales partner. Only for a login without a school.</param>
+	public sealed record MeDto(IReadOnlyList<MeRoleDto> Roles, string? ActingAs, bool IsAdmin, bool IsSuperAdmin, bool IsPartner);
 
 	[HttpGet]
 	public async Task<ActionResult<MeDto>> Get(CancellationToken cancellationToken)
 	{
 		if (SchoolRolesClaimsTransformer.For(HttpContext) is not { } roles)
 		{
-			return Ok(new MeDto([], null, IsAdmin: false, User.IsInRole(Auth.Roles.SuperAdmin)));
+			return Ok(new MeDto([], null, IsAdmin: false, User.IsInRole(Auth.Roles.SuperAdmin), IsPartner: false));
 		}
 
 		var activeModules = roles.TenantId is { } tenantId && roles.Held.Count > 0
@@ -41,7 +42,8 @@ public sealed class MeController(SubscriptionService subscriptions) : Controller
 			roles.Held.Select(r => new MeRoleDto(r, IsActive(r, activeModules))).ToList(),
 			roles.Acting,
 			roles.IsAdmin,
-			roles.IsSuperAdmin));
+			roles.IsSuperAdmin,
+			roles.IsPartner));
 	}
 
 	private static bool IsActive(string role, IReadOnlyList<string> activeModules) => role switch

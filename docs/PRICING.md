@@ -66,6 +66,7 @@ When the budget is used, AI features pause until the next month. A school that d
 ## Trial
 
 - **30-day free trial** with full Basis access.
+- **Through a partner's link** (`/signup?ref=KODE`) the trial is as long as the partner's `TrialDays`, set in the backoffice (default 90). An unknown or inactive code gives the normal 30 days.
 - No credit card required to start the trial.
 - Trial converts to paid via Stripe Checkout at the end of the 30 days.
 - Schools that don't convert become read-only (`SubscriptionAccessFilter` blocks writes). 90 days later their data is deleted, with a warning 7 days before.

@@ -18,6 +18,8 @@ export interface AuthContextValue {
   isParent: boolean
   isBoard: boolean
   isSuperAdmin: boolean
+  /** A sales partner: a login without a school. Lands on /partner. */
+  isPartner: boolean
   /** Every school role the person holds (staff, parent, board), from /api/v1/me. */
   schoolRoles: SchoolRoleState[]
   /** The role this browser acts as; sent to the API as X-Acting-As. */

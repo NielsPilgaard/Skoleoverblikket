@@ -1,13 +1,16 @@
 import { useState, useEffect, useRef } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Helmet } from 'react-helmet-async'
 import keycloak, { seedPostSignupToken } from '../auth/keycloak'
 import { BILLING_INTERVAL_STORAGE_KEY, parseBillingInterval } from '../lib/billingInterval'
 import { problemDetail } from '../lib/problem'
+import { getApiV1TenantsTrialOptions } from '../api/generated/@tanstack/react-query.gen'
 import { postApiV1Tenants } from '../api/generated/sdk.gen'
 import AgreementLinks from '../components/AgreementLinks'
 import LegalPartyFields, { isCvr } from '../components/LegalPartyFields'
 
 const SELF_SERVE_ENABLED = true
+const TRIAL_DAYS = 30
 
 interface ValidationErrors {
   name?: string
@@ -35,6 +38,15 @@ export default function SignupPage() {
   const [errors, setErrors] = useState<ValidationErrors>({})
   const redirectingRef = useRef(false)
 
+  // A partner's link (?ref=KODE) can give a longer trial. The API decides; it ignores unknown codes.
+  const referralCode = new URLSearchParams(window.location.search).get('ref')
+  const { data: trial } = useQuery({
+    ...getApiV1TenantsTrialOptions({ query: { ref: referralCode ?? '' } }),
+    enabled: !!referralCode,
+  })
+  // While loading or if the lookup fails, don't promise a number that may be wrong.
+  const trialDays = referralCode ? trial?.days : TRIAL_DAYS
+
   // If already logged in, go straight to setup
   useEffect(() => {
     if (keycloak.authenticated) {
@@ -58,6 +70,7 @@ export default function SignupPage() {
           legalName,
           cvr,
           acceptDataProcessingAgreement: acceptDpa,
+          referralCode,
         },
       })
 
@@ -139,8 +152,9 @@ export default function SignupPage() {
             Skoleoverblikket
           </span>
           <h1 className="mt-3 text-lg font-semibold text-gray-900">Opret din skole</h1>
-          <p className="mt-1 text-sm text-gray-500">
-            30 dages gratis prøveperiode · Intet kreditkort
+          <p className="mt-1 text-sm text-gray-500" data-testid="signup-trial">
+            {trialDays ? `${trialDays} dages gratis prøveperiode` : 'Gratis prøveperiode'} · Intet
+            kreditkort
           </p>
         </div>
 

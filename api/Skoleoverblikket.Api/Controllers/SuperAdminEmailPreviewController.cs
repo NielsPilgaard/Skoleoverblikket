@@ -41,6 +41,14 @@ public sealed class SuperAdminEmailPreviewController(IOptions<ApplicationOptions
 		return Content(html, "text/html");
 	}
 
+	[HttpGet("partner-invitation")]
+	[Produces("text/html")]
+	public ContentResult PartnerInvitation([FromQuery] string name = "Kim Sælger") =>
+		Content(
+			PartnerInvitationEmail.Build(
+				"preview@skoleoverblikket.dk", name, $"{appOptions.Value.SanitizedBaseUrl}/partner-invitation/preview-token").HtmlBody,
+			"text/html");
+
 	[HttpGet("notification")]
 	[Produces("text/html")]
 	public ContentResult Notification(

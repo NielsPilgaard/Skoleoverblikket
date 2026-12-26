@@ -340,9 +340,14 @@ public sealed class SchoolDeletionService(
 		foreach (var entityType in model.GetEntityTypes().Where(t => !IsTenantScoped(t)))
 		{
 			// SchoolDeletionRecord outlives the school on purpose; PruneDeletionRecordsAsync removes it.
+			// Partners belong to no school. Their referrals and commissions are bookkeeping that must
+			// outlive it: the school's name and amounts, no personal data.
 			var handledExplicitly = entityType.ClrType == typeof(Subscription)
 				|| entityType.ClrType == typeof(SubscriptionModuleItem)
-				|| entityType.ClrType == typeof(SchoolDeletionRecord);
+				|| entityType.ClrType == typeof(SchoolDeletionRecord)
+				|| entityType.ClrType == typeof(Partner)
+				|| entityType.ClrType == typeof(PartnerReferral)
+				|| entityType.ClrType == typeof(PartnerCommission);
 			var cascades = entityType.GetForeignKeys().Any(fk =>
 				fk.IsRequired && fk.DeleteBehavior == DeleteBehavior.Cascade && IsTenantScoped(fk.PrincipalEntityType));
 			if (!handledExplicitly && !cascades)

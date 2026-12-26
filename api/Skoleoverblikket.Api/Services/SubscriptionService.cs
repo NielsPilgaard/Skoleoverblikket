@@ -32,9 +32,10 @@ public sealed class SubscriptionService(
 	SessionService sessionService,
 	Stripe.BillingPortal.SessionService billingPortalSessionService,
 	SubscriptionItemService subscriptionItemService,
-	Stripe.SubscriptionService stripeSubscriptionService)
+	Stripe.SubscriptionService stripeSubscriptionService,
+	PartnerService partners)
 {
-	private const int TrialDays = 30;
+	public const int TrialDays = 30;
 
 	/// <summary>
 	/// True when the school may make changes: a paid subscription, a running trial, or free access
@@ -147,13 +148,16 @@ public sealed class SubscriptionService(
 			.ExecuteUpdateAsync(set => set.SetProperty(s => s.CanceledAt, utcNow), cancellationToken);
 	}
 
-	/// <summary>A new school's 30-day trial. Signup saves it with the school; the caller adds it.</summary>
-	public static LocalSubscription NewTrial(Guid schoolId) => new()
+	/// <summary>
+	/// A new school's trial: <see cref="TrialDays"/>, or longer through a partner's link. Signup saves it
+	/// with the school; the caller adds it.
+	/// </summary>
+	public static LocalSubscription NewTrial(Guid schoolId, int? trialDays = null) => new()
 	{
 		Id = Guid.NewGuid(),
 		SchoolId = schoolId,
 		Status = SubscriptionStatus.Trialing,
-		TrialEnd = DateTimeOffset.UtcNow.AddDays(TrialDays),
+		TrialEnd = DateTimeOffset.UtcNow.AddDays(trialDays ?? TrialDays),
 	};
 
 	/// <summary>
@@ -622,7 +626,7 @@ public sealed class SubscriptionService(
 				{
 					if (stripeEvent.Data.Object is Invoice invoice)
 					{
-						await HandleInvoicePaymentSucceededAsync(invoice, cancellationToken);
+						await HandleInvoicePaymentSucceededAsync(invoice, stripeEvent.Created, cancellationToken);
 					}
 
 					break;
@@ -633,6 +637,17 @@ public sealed class SubscriptionService(
 					if (stripeEvent.Data.Object is Invoice failedInvoice)
 					{
 						await HandleInvoicePaymentFailedAsync(failedInvoice, cancellationToken);
+					}
+
+					break;
+				}
+
+			case EventTypes.ChargeRefunded:
+				{
+					if (stripeEvent.Data.Object is Charge { InvoiceId: not null } charge)
+					{
+						await partners.RecordRefundAsync(
+							charge.InvoiceId, charge.Amount, charge.AmountRefunded, ToUtc(stripeEvent.Created), cancellationToken);
 					}
 
 					break;
@@ -750,7 +765,39 @@ public sealed class SubscriptionService(
 		await db.SaveChangesAsync(cancellationToken);
 	}
 
-	private async Task HandleInvoicePaymentSucceededAsync(Invoice invoice, CancellationToken cancellationToken)
+	private static DateTimeOffset ToUtc(DateTime stripeTime) => new(DateTime.SpecifyKind(stripeTime, DateTimeKind.Utc));
+
+	/// <summary>
+	/// What the school paid without VAT, in øre. AmountPaid, not the invoice total: credit from an earlier
+	/// invoice was already counted when it was paid. Our prices include 25 % VAT, and Stripe only splits it
+	/// out when tax is set up there.
+	/// </summary>
+	private static long PaidExVat(Invoice invoice) =>
+		invoice.TotalExcludingTax is { } exVat && exVat != invoice.Total && invoice.Total > 0
+			? (long)Math.Round((decimal)invoice.AmountPaid * exVat / invoice.Total, MidpointRounding.AwayFromZero)
+			: (long)Math.Round(invoice.AmountPaid / 1.25m, MidpointRounding.AwayFromZero);
+
+	/// <summary>
+	/// Marks the school's first payment and adds the partner's commission. The caller saves both together,
+	/// so a webhook Stripe resends after a failure starts over.
+	/// </summary>
+	private async Task RecordPaymentAsync(LocalSubscription sub, Invoice invoice, DateTime eventCreated, CancellationToken cancellationToken)
+	{
+		if (invoice.AmountPaid <= 0)
+		{
+			return;
+		}
+
+		var paidAt = ToUtc(invoice.StatusTransitions?.PaidAt ?? eventCreated);
+		if (sub.FirstPaidAt is not { } firstPaidAt || paidAt < firstPaidAt)
+		{
+			sub.FirstPaidAt = firstPaidAt = paidAt;
+		}
+
+		await partners.AddCommissionAsync(sub.SchoolId, invoice.Id, PaidExVat(invoice), paidAt, firstPaidAt, cancellationToken);
+	}
+
+	private async Task HandleInvoicePaymentSucceededAsync(Invoice invoice, DateTime eventCreated, CancellationToken cancellationToken)
 	{
 		if (invoice.SubscriptionId is null)
 		{
@@ -761,10 +808,24 @@ public sealed class SubscriptionService(
 			s => s.StripeSubscriptionId == invoice.SubscriptionId, cancellationToken);
 		if (sub is null)
 		{
+			// The first payment can arrive before checkout.session.completed has linked the Stripe
+			// subscription. The customer is saved before checkout, so the payment is still counted. The
+			// status waits for the checkout event.
+			var byCustomer = invoice.CustomerId is null
+				? null
+				: await db.Subscriptions.FirstOrDefaultAsync(s => s.StripeCustomerId == invoice.CustomerId, cancellationToken);
+			if (byCustomer is not null)
+			{
+				await RecordPaymentAsync(byCustomer, invoice, eventCreated, cancellationToken);
+				await db.SaveChangesAsync(cancellationToken);
+				return;
+			}
+
 			logger.LogWarning("SubscriptionService.HandleInvoicePaymentSucceededAsync: Subscription not found for StripeSubscriptionId {StripeSubscriptionId}, InvoiceId {InvoiceId}", invoice.SubscriptionId, invoice.Id);
 			return;
 		}
 
+		await RecordPaymentAsync(sub, invoice, eventCreated, cancellationToken);
 		SetStatus(sub, SubscriptionStatus.Active);
 		sub.UpdatedAt = DateTimeOffset.UtcNow;
 		await db.SaveChangesAsync(cancellationToken);
