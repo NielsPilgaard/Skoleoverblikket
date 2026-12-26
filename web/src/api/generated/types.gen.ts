@@ -54,6 +54,8 @@ export type AbsentStudentRequest = {
 
 export type AcceptDataProcessingAgreementRequest = {
     version: string;
+    legalName: string;
+    cvr: string;
 };
 
 export type AccountServiceAccountCredentialDto = {
@@ -462,6 +464,12 @@ export type ClassesControllerYearRollRequest = {
     create?: Array<ClassesControllerYearRollCreateEntry>;
 };
 
+export type CompanyDto = {
+    name: string;
+    cvr: string;
+    address?: string | null;
+};
+
 export type ConflictInfo = {
     type: ConflictType;
     slotAId: string;
@@ -583,13 +591,25 @@ export type CreateCoverageSnapshotRequest = {
     reason?: string | null;
 };
 
+export type CreatePartnerRequest = {
+    name: string;
+    email: string;
+    code: string;
+    trialDays: number;
+    commissionPercent: number;
+    commissionMonths: number;
+};
+
 export type CreateTenantRequest = {
     name: string;
     adminEmail: string;
     adminFirstName: string;
     adminLastName: string;
     adminPassword: string;
+    legalName: string;
+    cvr: string;
     acceptDataProcessingAgreement: boolean;
+    referralCode?: string | null;
 };
 
 export type DataProcessingAgreementStatusDto = {
@@ -598,6 +618,8 @@ export type DataProcessingAgreementStatusDto = {
     acceptedVersion?: string | null;
     acceptedAt?: string | null;
     acceptedByName?: string | null;
+    legalName?: string | null;
+    cvr?: string | null;
 };
 
 export type DayOfWeek = 'Sunday' | 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday';
@@ -846,6 +868,7 @@ export type MeControllerMeDto = {
     actingAs?: string | null;
     isAdmin: boolean;
     isSuperAdmin: boolean;
+    isPartner: boolean;
 };
 
 export type MeControllerMeRoleDto = {
@@ -1107,6 +1130,50 @@ export type ParentsControllerUpdateParentContactRequest = {
     city?: string | null;
 };
 
+export type PartnerCommissionMonthDto = {
+    month: string;
+    amount: number;
+};
+
+export type PartnerDto = {
+    id: string;
+    name: string;
+    email: string;
+    code: string;
+    trialDays: number;
+    commissionPercent: number;
+    commissionMonths: number;
+    isActive: boolean;
+    login: PartnerLoginState;
+    schoolCount: number;
+    commissionTotal: number;
+};
+
+export type PartnerInvitationPreview = {
+    name: string;
+    email: string;
+    expiresAt: string;
+};
+
+export type PartnerLoginState = 'NotInvited' | 'Invited' | 'HasLogin';
+
+export type PartnerOverviewDto = {
+    code: string;
+    trialDays: number;
+    schools?: Array<PartnerSchoolDto>;
+    commissionMonths?: Array<PartnerCommissionMonthDto>;
+    commissionTotal: number;
+};
+
+export type PartnerSchoolDto = {
+    name: string;
+    signedUpAt: string;
+    status: PartnerSchoolStatus;
+    trialEnd?: string | null;
+};
+
+export type PartnerSchoolStatus = 'Trial' | 'Paying' | 'Stopped';
+
 export type PendingAttendanceDto = {
     classId: string;
     className: string;
@@ -1254,6 +1321,11 @@ export type SchemasControllerUpsertSlotRequest = {
 
 export type SchoolExportControllerExportLinkDto = {
     url: string;
+};
+
+export type SchoolPartnerDto = {
+    partnerId: string;
+    partnerName: string;
 };
 
 export type SchoolsControllerOnboardingStatusDto = {
@@ -1628,6 +1700,14 @@ export type SuperAdminFreeAccessControllerGrantFreeAccessRequest = {
     lastDay?: string | null;
 };
 
+export type SuperAdminPartnersControllerSchoolPartnerResponse = {
+    partner?: SchoolPartnerDto;
+};
+
+export type SuperAdminPartnersControllerSetSchoolPartnerRequest = {
+    partnerId?: string | null;
+};
+
 export type SuperAdminSchoolDeletionControllerDeleteSchoolRequest = {
     confirmSchoolName: string;
 };
@@ -1668,6 +1748,10 @@ export type TenantListItemDto = {
     activeModuleCount: number;
     freeAccessGrantedAt?: string | null;
     freeAccessLastDay?: string | null;
+};
+
+export type TenantsControllerSignupTrialDto = {
+    days: number;
 };
 
 export type TimeSlotsControllerBreakDto = {
@@ -1714,6 +1798,15 @@ export type TimeSlotsControllerUpsertTimeSlotRequest = {
     endTime: string;
     label?: string | null;
     isBreak: boolean;
+};
+
+export type UpdatePartnerRequest = {
+    name: string;
+    email: string;
+    trialDays: number;
+    commissionPercent: number;
+    commissionMonths: number;
+    isActive: boolean;
 };
 
 export type UpdateStaffAbsenceRequest = {
@@ -3050,6 +3143,24 @@ export type DeleteApiV1ClassesByClassIdPermissionsByStaffIdResponses = {
     200: unknown;
 };
 
+export type GetApiV1CompanyLookupData = {
+    body?: never;
+    path?: never;
+    query: {
+        query: string;
+    };
+    url: '/api/v1/company-lookup';
+};
+
+export type GetApiV1CompanyLookupResponses = {
+    /**
+     * OK
+     */
+    200: CompanyDto;
+};
+
+export type GetApiV1CompanyLookupResponse = GetApiV1CompanyLookupResponses[keyof GetApiV1CompanyLookupResponses];
+
 export type GetApiV1ComplianceCoverageCoverageData = {
     body?: never;
     path?: never;
@@ -4196,6 +4307,56 @@ export type PatchApiV1ParentsByIdContactResponses = {
      */
     200: unknown;
 };
+
+export type GetApiV1PartnerSchoolsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/partner/schools';
+};
+
+export type GetApiV1PartnerSchoolsResponses = {
+    /**
+     * OK
+     */
+    200: PartnerOverviewDto;
+};
+
+export type GetApiV1PartnerSchoolsResponse = GetApiV1PartnerSchoolsResponses[keyof GetApiV1PartnerSchoolsResponses];
+
+export type GetApiV1PartnerInvitationsPreviewData = {
+    body?: never;
+    path?: never;
+    query?: {
+        token?: string;
+    };
+    url: '/api/v1/partner-invitations/preview';
+};
+
+export type GetApiV1PartnerInvitationsPreviewResponses = {
+    /**
+     * OK
+     */
+    200: PartnerInvitationPreview;
+};
+
+export type GetApiV1PartnerInvitationsPreviewResponse = GetApiV1PartnerInvitationsPreviewResponses[keyof GetApiV1PartnerInvitationsPreviewResponses];
+
+export type PostApiV1PartnerInvitationsPasswordData = {
+    body?: SetInvitationPasswordRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/partner-invitations/password';
+};
+
+export type PostApiV1PartnerInvitationsPasswordResponses = {
+    /**
+     * OK
+     */
+    200: InvitationLoginDto;
+};
+
+export type PostApiV1PartnerInvitationsPasswordResponse = PostApiV1PartnerInvitationsPasswordResponses[keyof PostApiV1PartnerInvitationsPasswordResponses];
 
 export type GetApiV1ReportsHoursStaffXlsxData = {
     body?: never;
@@ -5646,6 +5807,22 @@ export type GetApiV1AdminEmailPreviewParentInvitationResponses = {
     200: unknown;
 };
 
+export type GetApiV1AdminEmailPreviewPartnerInvitationData = {
+    body?: never;
+    path?: never;
+    query?: {
+        name?: string;
+    };
+    url: '/api/v1/admin/email-preview/partner-invitation';
+};
+
+export type GetApiV1AdminEmailPreviewPartnerInvitationResponses = {
+    /**
+     * OK
+     */
+    200: unknown;
+};
+
 export type GetApiV1AdminEmailPreviewNotificationData = {
     body?: never;
     path?: never;
@@ -5763,6 +5940,128 @@ export type PostApiV1AdminLoginsResetTwoFactorResponses = {
 
 export type PostApiV1AdminLoginsResetTwoFactorResponse = PostApiV1AdminLoginsResetTwoFactorResponses[keyof PostApiV1AdminLoginsResetTwoFactorResponses];
 
+export type GetApiV1AdminPartnersData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/partners';
+};
+
+export type GetApiV1AdminPartnersResponses = {
+    /**
+     * OK
+     */
+    200: Array<PartnerDto>;
+};
+
+export type GetApiV1AdminPartnersResponse = GetApiV1AdminPartnersResponses[keyof GetApiV1AdminPartnersResponses];
+
+export type PostApiV1AdminPartnersData = {
+    body?: CreatePartnerRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/partners';
+};
+
+export type PostApiV1AdminPartnersResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type PostApiV1AdminPartnersResponse = PostApiV1AdminPartnersResponses[keyof PostApiV1AdminPartnersResponses];
+
+export type PutApiV1AdminPartnersByIdData = {
+    body?: UpdatePartnerRequest;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/partners/{id}';
+};
+
+export type PutApiV1AdminPartnersByIdResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type PutApiV1AdminPartnersByIdResponse = PutApiV1AdminPartnersByIdResponses[keyof PutApiV1AdminPartnersByIdResponses];
+
+export type GetApiV1AdminPartnersByIdOverviewData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/partners/{id}/overview';
+};
+
+export type GetApiV1AdminPartnersByIdOverviewResponses = {
+    /**
+     * OK
+     */
+    200: PartnerOverviewDto;
+};
+
+export type GetApiV1AdminPartnersByIdOverviewResponse = GetApiV1AdminPartnersByIdOverviewResponses[keyof GetApiV1AdminPartnersByIdOverviewResponses];
+
+export type PostApiV1AdminPartnersByIdInvitationData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/partners/{id}/invitation';
+};
+
+export type PostApiV1AdminPartnersByIdInvitationResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type PostApiV1AdminPartnersByIdInvitationResponse = PostApiV1AdminPartnersByIdInvitationResponses[keyof PostApiV1AdminPartnersByIdInvitationResponses];
+
+export type GetApiV1AdminTenantsBySchoolIdPartnerData = {
+    body?: never;
+    path: {
+        schoolId: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/tenants/{schoolId}/partner';
+};
+
+export type GetApiV1AdminTenantsBySchoolIdPartnerResponses = {
+    /**
+     * OK
+     */
+    200: SuperAdminPartnersControllerSchoolPartnerResponse;
+};
+
+export type GetApiV1AdminTenantsBySchoolIdPartnerResponse = GetApiV1AdminTenantsBySchoolIdPartnerResponses[keyof GetApiV1AdminTenantsBySchoolIdPartnerResponses];
+
+export type PutApiV1AdminTenantsBySchoolIdPartnerData = {
+    body?: SuperAdminPartnersControllerSetSchoolPartnerRequest;
+    path: {
+        schoolId: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/tenants/{schoolId}/partner';
+};
+
+export type PutApiV1AdminTenantsBySchoolIdPartnerResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type PutApiV1AdminTenantsBySchoolIdPartnerResponse = PutApiV1AdminTenantsBySchoolIdPartnerResponses[keyof PutApiV1AdminTenantsBySchoolIdPartnerResponses];
+
 export type PostApiV1AdminTenantsBySchoolIdDeletionData = {
     body?: SuperAdminSchoolDeletionControllerDeleteSchoolRequest;
     path: {
@@ -5846,6 +6145,24 @@ export type PostApiV1TenantsResponses = {
 };
 
 export type PostApiV1TenantsResponse = PostApiV1TenantsResponses[keyof PostApiV1TenantsResponses];
+
+export type GetApiV1TenantsTrialData = {
+    body?: never;
+    path?: never;
+    query?: {
+        ref?: string;
+    };
+    url: '/api/v1/tenants/trial';
+};
+
+export type GetApiV1TenantsTrialResponses = {
+    /**
+     * OK
+     */
+    200: TenantsControllerSignupTrialDto;
+};
+
+export type GetApiV1TenantsTrialResponse = GetApiV1TenantsTrialResponses[keyof GetApiV1TenantsTrialResponses];
 
 export type GetApiV1TimeSlotTemplateData = {
     body?: never;

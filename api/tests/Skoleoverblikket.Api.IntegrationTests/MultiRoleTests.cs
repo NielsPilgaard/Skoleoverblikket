@@ -176,6 +176,8 @@ public sealed class MultiRoleTests(ApiFactory factory)
 			AdminFirstName: "Hanne",
 			AdminLastName: "Kontor",
 			AdminPassword: "hemmeligt-123",
+			LegalName: "Den Selvejende Institution Rolle Friskole",
+			Cvr: "12345678",
 			AcceptDataProcessingAgreement: true));
 		await Assert.That(signup.StatusCode).IsEqualTo(HttpStatusCode.OK);
 		var school = await signup.Content.ReadFromJsonAsync<TenantCreatedDto>(JsonOpts);

@@ -6,7 +6,7 @@ description: >-
   up with a longer trial. The school is tied to the partner, who gets a login
   that sees only their own schools and what they have earned. Commission comes
   from paid Stripe invoices for a fixed number of months. Requested 2026-12-25.
-status: 'Proposed'
+status: 'Built, waiting for merge'
 ---
 
 # Partner invites and commission
@@ -16,6 +16,25 @@ status: 'Proposed'
 A partner meets a school, opens **Mine skoler** on their phone and shows a QR code. The school signs up through it, gets 90 days with every module instead of 30, and is recorded as that partner's school. The partner's login has its own `partner` role: it sees their schools' status and their commission, never school data. We pay out by hand from a monthly total.
 
 **This repo is public.** The partner's name, commission rate and contract terms are data entered in the backoffice. Never put them in code, seeds, tests, docs, commits or PRs. Tests use made-up values.
+
+## Status
+
+**Built 2026-12-26**, all three phases (branch `feat/107-partner-invites`, on top of 89). Left (Niels):
+
+- Review the migration and set the `migration-reviewed` label.
+- Add `charge.refunded` to the Stripe webhook endpoint in production, or refunds won't lower the commission.
+- Decide the wording in handelsbetingelserne (from 89): they promise a trial of 30 days, but a partner's schools get longer. Suggestion: "gratis i 30 dage, eller længere hvis det stod ved oprettelsen, uden kreditkort".
+- Create the partner in the backoffice and send the invitation.
+
+Choices made while building:
+
+- **VAT**: our prices include 25 % VAT, and we don't ask Stripe to split it out. Commission is on the amount paid divided by 1.25, or on Stripe's own amount without tax if it ever reports one.
+- **Credit**: commission is on what was actually paid. Credit from switching between monthly and yearly was counted when it was first paid.
+- **Period**: `Subscription.FirstPaidAt` records every school's first paid invoice. A partner set later gets what is left of the period, not a new one.
+- **Changing or removing a partner** ends the referral and never deletes it. Earned commission stays with the partner who earned it.
+- **Status**: free access shows as Prøveperiode, because the school doesn't pay. Past due shows as Betaler while Stripe retries the card.
+- **Email** is locked once the partner has a login, and the **code** can never change.
+- Chargebacks (disputes) don't lower the commission. Correct them in the payout.
 
 ## Context
 

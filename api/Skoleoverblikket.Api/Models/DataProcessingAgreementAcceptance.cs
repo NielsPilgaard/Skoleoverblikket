@@ -27,6 +27,14 @@ public sealed class DataProcessingAgreementAcceptance : ITenantScoped, IEntityTy
 	[StringLength(500)]
 	public string? AcceptedByEmail { get; set; }
 
+	/// <summary>The party to the agreement: the school's legal name, or the kommune's for a folkeskole. Null before version 1.3.</summary>
+	[StringLength(200)]
+	public string? LegalName { get; set; }
+
+	/// <summary>CVR number of <see cref="LegalName"/>. Null before version 1.3.</summary>
+	[StringLength(8)]
+	public string? Cvr { get; set; }
+
 	public DateTimeOffset AcceptedAt { get; set; }
 
 	public void Configure(EntityTypeBuilder<DataProcessingAgreementAcceptance> builder) =>

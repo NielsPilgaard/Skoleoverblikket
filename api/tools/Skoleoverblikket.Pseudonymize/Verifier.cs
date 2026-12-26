@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 using Skoleoverblikket.Api.Llm;
+using Skoleoverblikket.Api.Services;
 
 namespace Skoleoverblikket.Pseudonymize;
 
@@ -61,10 +62,10 @@ internal sealed partial class Verifier
 					problems.AddRange(CheckWorkbook(path).Select(p => $"{name}: {p}"));
 					break;
 				case ".json":
-					problems.AddRange(CheckJson(File.ReadAllText(path)).Select(p => $"{name}: {p}"));
+					problems.AddRange(CheckFile(path, CheckJson).Select(p => $"{name}: {p}"));
 					break;
 				case ".csv" or ".txt":
-					problems.AddRange(CheckText(File.ReadAllText(path)).Select(p => $"{name}: {p}"));
+					problems.AddRange(CheckFile(path, CheckText).Select(p => $"{name}: {p}"));
 					break;
 				default:
 					problems.Add($"{name}: not a file this tool makes");
@@ -73,6 +74,20 @@ internal sealed partial class Verifier
 		}
 
 		return problems;
+	}
+
+	/// <summary>Excel in Danish saves CSV as Windows-1252, and read as UTF-8 "Søren" would be "S?ren".</summary>
+	private static IEnumerable<string> CheckFile(string path, Func<string, IEnumerable<string>> check)
+	{
+		try
+		{
+			using var content = File.OpenRead(path);
+			return check(ScheduleFileReader.ReadCsv(content));
+		}
+		catch (InvalidDataException)
+		{
+			return ["not text in a known encoding, so it can't be checked"];
+		}
 	}
 
 	/// <summary>Reads the strings, because "Søren" can be written as "S\u00f8ren".</summary>

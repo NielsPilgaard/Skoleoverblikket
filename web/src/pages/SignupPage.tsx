@@ -1,12 +1,16 @@
 import { useState, useEffect, useRef } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Helmet } from 'react-helmet-async'
-import { SITE_URL } from '../constants/site'
 import keycloak, { seedPostSignupToken } from '../auth/keycloak'
 import { BILLING_INTERVAL_STORAGE_KEY, parseBillingInterval } from '../lib/billingInterval'
 import { problemDetail } from '../lib/problem'
+import { getApiV1TenantsTrialOptions } from '../api/generated/@tanstack/react-query.gen'
 import { postApiV1Tenants } from '../api/generated/sdk.gen'
+import AgreementLinks from '../components/AgreementLinks'
+import LegalPartyFields, { isCvr } from '../components/LegalPartyFields'
 
 const SELF_SERVE_ENABLED = true
+const TRIAL_DAYS = 30
 
 interface ValidationErrors {
   name?: string
@@ -14,6 +18,8 @@ interface ValidationErrors {
   adminFirstName?: string
   adminLastName?: string
   adminPassword?: string
+  legalName?: string
+  cvr?: string
   acceptDataProcessingAgreement?: string
   general?: string
 }
@@ -25,10 +31,21 @@ export default function SignupPage() {
   const [adminEmail, setAdminEmail] = useState('')
   const [adminPassword, setAdminPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
+  const [legalName, setLegalName] = useState('')
+  const [cvr, setCvr] = useState('')
   const [acceptDpa, setAcceptDpa] = useState(false)
   const [pending, setPending] = useState(false)
   const [errors, setErrors] = useState<ValidationErrors>({})
   const redirectingRef = useRef(false)
+
+  // A partner's link (?ref=KODE) can give a longer trial. The API decides; it ignores unknown codes.
+  const referralCode = new URLSearchParams(window.location.search).get('ref')
+  const { data: trial } = useQuery({
+    ...getApiV1TenantsTrialOptions({ query: { ref: referralCode ?? '' } }),
+    enabled: !!referralCode,
+  })
+  // While loading or if the lookup fails, don't promise a number that may be wrong.
+  const trialDays = referralCode ? trial?.days : TRIAL_DAYS
 
   // If already logged in, go straight to setup
   useEffect(() => {
@@ -50,7 +67,10 @@ export default function SignupPage() {
           adminFirstName,
           adminLastName,
           adminPassword,
+          legalName,
+          cvr,
           acceptDataProcessingAgreement: acceptDpa,
+          referralCode,
         },
       })
 
@@ -132,8 +152,9 @@ export default function SignupPage() {
             Skoleoverblikket
           </span>
           <h1 className="mt-3 text-lg font-semibold text-gray-900">Opret din skole</h1>
-          <p className="mt-1 text-sm text-gray-500">
-            30 dages gratis prøveperiode · Intet kreditkort
+          <p className="mt-1 text-sm text-gray-500" data-testid="signup-trial">
+            {trialDays ? `${trialDays} dages gratis prøveperiode` : 'Gratis prøveperiode'} · Intet
+            kreditkort
           </p>
         </div>
 
@@ -319,6 +340,16 @@ export default function SignupPage() {
             )}
           </div>
 
+          <LegalPartyFields
+            schoolName={name}
+            legalName={legalName}
+            onLegalNameChange={setLegalName}
+            legalNameError={errors.legalName}
+            cvr={cvr}
+            onCvrChange={setCvr}
+            cvrError={errors.cvr}
+          />
+
           <div>
             <label className="flex items-start gap-2.5 text-sm text-gray-700 cursor-pointer">
               <input
@@ -329,17 +360,7 @@ export default function SignupPage() {
                 className="mt-0.5 h-4 w-4 rounded-sm border-gray-300 text-brand-600 focus:ring-brand-500"
               />
               <span>
-                Jeg accepterer{' '}
-                <a
-                  href={`${SITE_URL}/databehandleraftale`}
-                  data-testid="signup-dpa-link"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-brand-600 hover:underline"
-                >
-                  databehandleraftalen
-                </a>{' '}
-                på vegne af skolen.
+                Jeg accepterer <AgreementLinks /> på vegne af skolen.
               </span>
             </label>
             {errors.acceptDataProcessingAgreement && (
@@ -359,6 +380,8 @@ export default function SignupPage() {
               !adminFirstName.trim() ||
               !adminLastName.trim() ||
               !adminPassword ||
+              !legalName.trim() ||
+              !isCvr(cvr) ||
               !acceptDpa ||
               pending
             }

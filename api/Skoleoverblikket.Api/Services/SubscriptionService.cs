@@ -32,9 +32,10 @@ public sealed class SubscriptionService(
 	SessionService sessionService,
 	Stripe.BillingPortal.SessionService billingPortalSessionService,
 	SubscriptionItemService subscriptionItemService,
-	Stripe.SubscriptionService stripeSubscriptionService)
+	Stripe.SubscriptionService stripeSubscriptionService,
+	PartnerService partners)
 {
-	private const int TrialDays = 30;
+	public const int TrialDays = 30;
 
 	/// <summary>
 	/// True when the school may make changes: a paid subscription, a running trial, or free access
@@ -91,14 +92,15 @@ public sealed class SubscriptionService(
 		sub.FreeAccessGrantedAt = now;
 		sub.FreeAccessLastDay = lastDay;
 
-		// A canceled school's data retention clock (SchoolDeletionService) restarts when the free
-		// access ends.
-		if (sub.Status == SubscriptionStatus.Canceled)
+		// The data retention clock (SchoolDeletionService) of a canceled school or an ended trial
+		// restarts when the free access ends.
+		if (sub.Status == SubscriptionStatus.Canceled || sub.CanceledAt is not null)
 		{
 			sub.CanceledAt = lastDay is { } day ? FreeAccessEnd(day) : null;
 			sub.DeletionWarningSentAt = null;
 		}
 
+		SaveClockEvenIfUnchanged(sub);
 		sub.UpdatedAt = now;
 		await db.SaveChangesAsync(cancellationToken);
 		return FreeAccessResult.Granted;
@@ -114,7 +116,7 @@ public sealed class SubscriptionService(
 		}
 
 		var now = DateTimeOffset.UtcNow;
-		if (sub.Status == SubscriptionStatus.Canceled && HasFreeAccess(sub, now))
+		if ((sub.Status == SubscriptionStatus.Canceled || sub.CanceledAt is not null) && HasFreeAccess(sub, now))
 		{
 			sub.CanceledAt = now;
 			sub.DeletionWarningSentAt = null;
@@ -126,6 +128,37 @@ public sealed class SubscriptionService(
 		await db.SaveChangesAsync(cancellationToken);
 		return true;
 	}
+
+	/// <summary>
+	/// Starts the data retention clock (<see cref="SchoolDeletionService"/>) for schools whose trial
+	/// ended without a subscription. The clock starts when this first sees the ended trial, never at
+	/// the old trial end, so a school always gets the full retention period. Spans every school:
+	/// <see cref="LocalSubscription"/> is not tenant-scoped.
+	/// </summary>
+	public async Task<int> StartEndedTrialClocksAsync(DateTimeOffset now, CancellationToken cancellationToken)
+	{
+		var utcNow = now.ToUniversalTime();
+		var today = SchoolDayCalendar.DanishDate(now);
+		return await db.Subscriptions
+			.Where(s => s.CanceledAt == null
+				&& s.Status == SubscriptionStatus.Trialing
+				&& s.StripeSubscriptionId == null
+				&& s.TrialEnd <= utcNow
+				&& (s.FreeAccessGrantedAt == null || s.FreeAccessLastDay < today))
+			.ExecuteUpdateAsync(set => set.SetProperty(s => s.CanceledAt, utcNow), cancellationToken);
+	}
+
+	/// <summary>
+	/// A new school's trial: <see cref="TrialDays"/>, or longer through a partner's link. Signup saves it
+	/// with the school; the caller adds it.
+	/// </summary>
+	public static LocalSubscription NewTrial(Guid schoolId, int? trialDays = null) => new()
+	{
+		Id = Guid.NewGuid(),
+		SchoolId = schoolId,
+		Status = SubscriptionStatus.Trialing,
+		TrialEnd = DateTimeOffset.UtcNow.AddDays(trialDays ?? TrialDays),
+	};
 
 	/// <summary>
 	/// Returns the subscription for the given school, creating a Trialing record if none exists.
@@ -141,13 +174,7 @@ public sealed class SubscriptionService(
 		var school = await db.Schools.IgnoreQueryFilters().FirstOrDefaultAsync(s => s.Id == schoolId, cancellationToken)
 					 ?? throw new InvalidOperationException($"School {schoolId} not found");
 
-		sub = new LocalSubscription
-		{
-			Id = Guid.NewGuid(),
-			SchoolId = schoolId,
-			Status = SubscriptionStatus.Trialing,
-			TrialEnd = DateTimeOffset.UtcNow.AddDays(TrialDays),
-		};
+		sub = NewTrial(schoolId);
 
 		db.Subscriptions.Add(sub);
 
@@ -599,7 +626,7 @@ public sealed class SubscriptionService(
 				{
 					if (stripeEvent.Data.Object is Invoice invoice)
 					{
-						await HandleInvoicePaymentSucceededAsync(invoice, cancellationToken);
+						await HandleInvoicePaymentSucceededAsync(invoice, stripeEvent.Created, cancellationToken);
 					}
 
 					break;
@@ -610,6 +637,17 @@ public sealed class SubscriptionService(
 					if (stripeEvent.Data.Object is Invoice failedInvoice)
 					{
 						await HandleInvoicePaymentFailedAsync(failedInvoice, cancellationToken);
+					}
+
+					break;
+				}
+
+			case EventTypes.ChargeRefunded:
+				{
+					if (stripeEvent.Data.Object is Charge { InvoiceId: not null } charge)
+					{
+						await partners.RecordRefundAsync(
+							charge.InvoiceId, charge.Amount, charge.AmountRefunded, ToUtc(stripeEvent.Created), cancellationToken);
 					}
 
 					break;
@@ -727,7 +765,39 @@ public sealed class SubscriptionService(
 		await db.SaveChangesAsync(cancellationToken);
 	}
 
-	private async Task HandleInvoicePaymentSucceededAsync(Invoice invoice, CancellationToken cancellationToken)
+	private static DateTimeOffset ToUtc(DateTime stripeTime) => new(DateTime.SpecifyKind(stripeTime, DateTimeKind.Utc));
+
+	/// <summary>
+	/// What the school paid without VAT, in øre. AmountPaid, not the invoice total: credit from an earlier
+	/// invoice was already counted when it was paid. Our prices include 25 % VAT, and Stripe only splits it
+	/// out when tax is set up there.
+	/// </summary>
+	private static long PaidExVat(Invoice invoice) =>
+		invoice.TotalExcludingTax is { } exVat && exVat != invoice.Total && invoice.Total > 0
+			? (long)Math.Round((decimal)invoice.AmountPaid * exVat / invoice.Total, MidpointRounding.AwayFromZero)
+			: (long)Math.Round(invoice.AmountPaid / 1.25m, MidpointRounding.AwayFromZero);
+
+	/// <summary>
+	/// Marks the school's first payment and adds the partner's commission. The caller saves both together,
+	/// so a webhook Stripe resends after a failure starts over.
+	/// </summary>
+	private async Task RecordPaymentAsync(LocalSubscription sub, Invoice invoice, DateTime eventCreated, CancellationToken cancellationToken)
+	{
+		if (invoice.AmountPaid <= 0)
+		{
+			return;
+		}
+
+		var paidAt = ToUtc(invoice.StatusTransitions?.PaidAt ?? eventCreated);
+		if (sub.FirstPaidAt is not { } firstPaidAt || paidAt < firstPaidAt)
+		{
+			sub.FirstPaidAt = firstPaidAt = paidAt;
+		}
+
+		await partners.AddCommissionAsync(sub.SchoolId, invoice.Id, PaidExVat(invoice), paidAt, firstPaidAt, cancellationToken);
+	}
+
+	private async Task HandleInvoicePaymentSucceededAsync(Invoice invoice, DateTime eventCreated, CancellationToken cancellationToken)
 	{
 		if (invoice.SubscriptionId is null)
 		{
@@ -738,10 +808,24 @@ public sealed class SubscriptionService(
 			s => s.StripeSubscriptionId == invoice.SubscriptionId, cancellationToken);
 		if (sub is null)
 		{
+			// The first payment can arrive before checkout.session.completed has linked the Stripe
+			// subscription. The customer is saved before checkout, so the payment is still counted. The
+			// status waits for the checkout event.
+			var byCustomer = invoice.CustomerId is null
+				? null
+				: await db.Subscriptions.FirstOrDefaultAsync(s => s.StripeCustomerId == invoice.CustomerId, cancellationToken);
+			if (byCustomer is not null)
+			{
+				await RecordPaymentAsync(byCustomer, invoice, eventCreated, cancellationToken);
+				await db.SaveChangesAsync(cancellationToken);
+				return;
+			}
+
 			logger.LogWarning("SubscriptionService.HandleInvoicePaymentSucceededAsync: Subscription not found for StripeSubscriptionId {StripeSubscriptionId}, InvoiceId {InvoiceId}", invoice.SubscriptionId, invoice.Id);
 			return;
 		}
 
+		await RecordPaymentAsync(sub, invoice, eventCreated, cancellationToken);
 		SetStatus(sub, SubscriptionStatus.Active);
 		sub.UpdatedAt = DateTimeOffset.UtcNow;
 		await db.SaveChangesAsync(cancellationToken);
@@ -769,11 +853,12 @@ public sealed class SubscriptionService(
 
 	// CanceledAt starts the data retention clock (SchoolDeletionService). Only a return to a paying
 	// or trial state stops it: a late past_due/unpaid event for the old Stripe subscription must not
-	// make a canceled school keep its data forever. Canceling during dated free access starts the
+	// make a canceled school keep its data forever. Unpaid means Stripe has given up collecting, so it
+	// starts the clock too; past_due is still being retried and does not. Canceling during dated free access starts the
 	// clock when that access ends, as when free access is given to a canceled school.
-	private static void SetStatus(LocalSubscription sub, SubscriptionStatus status)
+	private void SetStatus(LocalSubscription sub, SubscriptionStatus status)
 	{
-		if (status == SubscriptionStatus.Canceled)
+		if (status is SubscriptionStatus.Canceled or SubscriptionStatus.Unpaid)
 		{
 			var now = DateTimeOffset.UtcNow;
 			sub.CanceledAt ??= HasFreeAccess(sub, now) && sub.FreeAccessLastDay is { } lastDay
@@ -784,8 +869,14 @@ public sealed class SubscriptionService(
 		{
 			sub.CanceledAt = null;
 			sub.DeletionWarningSentAt = null;
+			SaveClockEvenIfUnchanged(sub);
 		}
 
 		sub.Status = status;
 	}
+
+	// StartEndedTrialClocksAsync can start the clock after this request read the row. EF would then see
+	// null stay null, leave the column out of the update, and keep the clock of a school that just paid.
+	private void SaveClockEvenIfUnchanged(LocalSubscription sub) =>
+		db.Entry(sub).Property(s => s.CanceledAt).IsModified = true;
 }

@@ -16,6 +16,8 @@ async function signUp(page: Page): Promise<string> {
   await page.getByTestId('signup-last-name').fill('Jensen')
   await page.getByTestId('signup-email').fill(email)
   await page.getByTestId('signup-password').fill(FIRST_PASSWORD)
+  await page.getByTestId('legal-name').fill('E2E Testskole S/I')
+  await page.getByTestId('legal-cvr').fill('12345678')
   await page.getByTestId('signup-accept-dpa').check()
   await page.getByTestId('signup-submit').click()
   await expect(page).toHaveURL(/\/setup/, { timeout: 15_000 })

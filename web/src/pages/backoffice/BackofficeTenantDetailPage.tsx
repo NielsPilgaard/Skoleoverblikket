@@ -14,6 +14,7 @@ import {
 import type { SubscriptionModule, TenantDetailDto } from '../../api/generated/types.gen'
 import type { SubscriptionStatus } from '../../api/client'
 import { problemDetail } from '../../lib/problem'
+import SchoolPartnerCard from './SchoolPartnerCard'
 
 type ModuleItem = { module: SubscriptionModule }
 
@@ -160,6 +161,8 @@ export default function BackofficeTenantDetailPage() {
       </div>
 
       <FreeAccessCard key={tenant.id} tenant={tenant} onChanged={invalidate} />
+
+      <SchoolPartnerCard schoolId={tenant.id} />
 
       {/* Modules */}
       <div className="bg-white border border-gray-200 rounded-xl p-5">

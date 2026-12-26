@@ -23,6 +23,11 @@ public static class RateLimitingExtensions
 			options.AddPolicy("demo-request", context => PerClientIp(context, permits: 5, TimeSpan.FromMinutes(15)));
 			// A school signs up once. This stops scripts creating schools and logins in bulk.
 			options.AddPolicy("signup", context => PerClientIp(context, permits: 20, TimeSpan.FromHours(1)));
+			// cvrapi.dk gives the whole API 50 lookups a day, so one visitor must not use them all.
+			options.AddPolicy("company-lookup", context => PerClientIp(context, permits: 10, TimeSpan.FromHours(1)));
+			// The signup page asks once per visit how long the trial is.
+			options.AddPolicy("signup-trial", context => PerClientIp(context, permits: 60, TimeSpan.FromMinutes(15)));
+			options.AddPolicy("partner-invitation", context => PerClientIp(context, permits: 30, TimeSpan.FromMinutes(15)));
 			options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
 		});
 

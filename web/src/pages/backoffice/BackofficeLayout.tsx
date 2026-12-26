@@ -7,10 +7,10 @@ export default function BackofficeLayout() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <header className="bg-white border-b border-gray-200 px-6 py-3 flex items-center justify-between">
-        <div className="flex items-center gap-4">
+      <header className="bg-white border-b border-gray-200 px-6 py-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <span className="font-semibold text-gray-900">Skoleoverblikket Backoffice</span>
-          <nav className="flex gap-1">
+          <nav className="flex flex-wrap gap-1">
             <Link
               to="/backoffice/tenants"
               className={`px-3 py-1.5 text-sm rounded-md transition-colors ${
@@ -20,6 +20,16 @@ export default function BackofficeLayout() {
               }`}
             >
               Skoler
+            </Link>
+            <Link
+              to="/backoffice/partnere"
+              className={`px-3 py-1.5 text-sm rounded-md transition-colors ${
+                location.pathname.startsWith('/backoffice/partnere')
+                  ? 'bg-indigo-50 text-indigo-700 font-medium'
+                  : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100'
+              }`}
+            >
+              Partnere
             </Link>
             <Link
               to="/backoffice/emails"

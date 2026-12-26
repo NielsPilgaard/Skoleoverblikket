@@ -30,6 +30,7 @@ Keycloak authenticates, the API authorizes. `SchoolRolesClaimsTransformer` (`Aut
 | `admin` | `Staff.IsAdmin` | Full administrative access. Only present while acting as staff. See below for interaction with ClassPermissions. |
 | `parent` | a `Parent` row | Parent portal. Needs `ParentModule` (R1 under Paid modules). |
 | `board` | a `BoardMember` row | Board area. Needs `BoardModule`. |
+| `partner` | an active `Partner` row | A sales partner, not a school role. Only for a login without a `tenant_id`. Sees Mine skoler and nothing else. |
 | `superadmin` | Keycloak realm role | The operator, not a school role. Back office only. |
 
 A login with none of these rows has no role and is refused by every endpoint that names one.
@@ -47,6 +48,13 @@ A person can be staff, parent and board member at the same school with one login
 - **Removing a role never deletes a shared login** (`SchoolLoginService`): deleting a `Staff`, `BoardMember` or `Parent` row deletes the Keycloak user only when no other row in any school uses it.
 - **Invitations never email a password.** A new invitee's login has no password; the invitation page asks them to choose one (`POST /api/v1/{staff,parent,board}-invitations/password`, anonymous, the invitation token proves the email) and returns tokens so they are logged in straight away. A lost or failed email can simply be resent. The endpoint refuses (409) once the login has a password the person chose, so an invitation link can never replace it.
 - **Inviting an existing login** links the new row to it and emails "Log ind med din eksisterende konto". A login that belongs to another school gets 409 "Denne e-mail bruges allerede på en anden skole"; one login across several schools isn't supported yet.
+
+### Sales partners
+
+- A partner's login belongs to no school, so its token has no `tenant_id`. `SchoolRolesClaimsTransformer` gives it `partner` when an active `Partner` row matches its `sub`. A login with a `tenant_id` never gets the role.
+- The superadmin invites the partner from the backoffice. An email that already has a login is refused (409), so a school login can't become a partner. A partner who also helps at a school needs a separate email for that.
+- Deactivating a partner removes the role on the next request.
+- `GET /api/v1/partner/schools` takes the partner from the login, never from a parameter. It returns each school's name, signup date, status and trial end, plus the partner's commission. Never add contact details or anything from inside a school.
 
 ---
 
@@ -155,7 +163,7 @@ HasQueryFilter(e => e.TenantId == tenantContext.TenantId)
 | Claim | Required | Purpose |
 |---|---|---|
 | `sub` | Yes | Identifies the user; matched against `KeycloakSubject` on `Staff`, `BoardMember` and `Parent` to work out the school roles |
-| `tenant_id` | Yes | Resolves the tenant; missing → 401. Only rows in this school give roles |
+| `tenant_id` | Yes, except partners and the superadmin | Resolves the tenant; missing → 401 on school endpoints. Only rows in this school give roles |
 | `realm_access.roles` | No | Only `superadmin` is read, by `SchoolRolesClaimsTransformer` |
 | `email` | No | Display only |
 
@@ -209,6 +217,10 @@ A bare `[Authorize]` admits any login: parents, board members and logins with no
 | `POST /api/v1/{staff,parents,board-members}/{id}/reset-two-factor` | `[Authorize(Roles = "admin")]` | Single-school logins only (409 otherwise), never your own (403). Parents and board members also need their module |
 | `POST /api/v1/admin/logins/reset-two-factor` | `[Authorize(Roles = "superadmin")]` | Back office, by email, for shared logins |
 | `GET {staff,parent,board}-invitations/preview`, `POST …/password` | `[AllowAnonymous]` | The invitation token is the credential. `password` only sets a login's first password (409 otherwise) |
+| `GET /api/v1/partner/schools` | `[Authorize(Roles = "partner")]` | The caller's own schools and commission, see [Sales partners](#sales-partners) |
+| `/api/v1/admin/partners`, `GET/PUT /api/v1/admin/tenants/{id}/partner` | `[Authorize(Roles = "superadmin")]` | Partners, their terms, invitation and commission, and the partner on a school |
+| `GET partner-invitations/preview`, `POST …/password` | `[AllowAnonymous]` | The invitation token is the credential and works once. Rate limited |
+| `GET /api/v1/tenants/trial?ref=…` | `[AllowAnonymous]` | Only the trial length in days; 30 for an unknown code. Rate limited |
 | `GET /api/v1/exports/school.zip/download?token=…` | `ExportLink` scheme, admin | The only endpoint not authenticated by a Keycloak JWT. The token comes from `POST school.zip/link`, carries the admin's tenant and subject (data protection, signed and encrypted), lasts one minute and works once (`ExportLinkAuthHandler`) |
 
 ---

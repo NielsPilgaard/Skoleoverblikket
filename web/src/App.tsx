@@ -85,6 +85,10 @@ const ComplianceCoveragePage = lazy(() => import('./pages/ComplianceCoveragePage
 const BoardInvitationPage = lazy(() => import('./pages/BoardInvitationPage'))
 const ImportPage = lazy(() => import('./pages/ImportPage'))
 const LinksPage = lazy(() => import('./pages/LinksPage'))
+const PartnerPage = lazy(() => import('./pages/PartnerPage'))
+const PartnerInvitationPage = lazy(() => import('./pages/PartnerInvitationPage'))
+const BackofficePartnersPage = lazy(() => import('./pages/backoffice/BackofficePartnersPage'))
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
@@ -111,9 +115,10 @@ function AuthReady() {
 }
 
 function HomeRedirect() {
-  const { authenticated, isAdmin, isParent, isBoard, isSuperAdmin, viewAs } = useAuth()
+  const { authenticated, isAdmin, isParent, isBoard, isSuperAdmin, isPartner, viewAs } = useAuth()
   if (authenticated) {
     if (isSuperAdmin && viewAs === 'default') return <Navigate to="/backoffice" replace />
+    if (isPartner) return <Navigate to="/partner" replace />
     if (isParent) return <Navigate to="/foraeldrevisning/skema" replace />
     if (isBoard) return <Navigate to="/bestyrelse/oversigt" replace />
     return <Navigate to={isAdmin ? '/dashboard' : '/mig/oversigt'} replace />
@@ -139,6 +144,12 @@ function ParentRoute({ children }: { children: ReactElement }) {
 function SuperAdminRoute({ children }: { children: ReactElement }) {
   const { isSuperAdmin } = useAuth()
   if (!isSuperAdmin) return <Navigate to="/dashboard" replace />
+  return <>{children}</>
+}
+
+function PartnerRoute({ children }: { children: ReactElement }) {
+  const { isPartner } = useAuth()
+  if (!isPartner) return <Navigate to="/" replace />
   return <>{children}</>
 }
 
@@ -185,6 +196,7 @@ export default function App() {
                 <Route path="invitation/:token" element={<InvitationAcceptPage />} />
                 <Route path="parent-invitation/:token" element={<InvitationAcceptPage />} />
                 <Route path="board-invitation/:token" element={<BoardInvitationPage />} />
+                <Route path="partner-invitation/:token" element={<PartnerInvitationPage />} />
                 <Route path="udskriv/klasse/:classId" element={<PrintSchemaPage />} />
                 <Route path="udskriv/medarbejder/:staffId" element={<PrintSchemaPage />} />
                 <Route path="udskriv/lokale/:roomId" element={<PrintSchemaPage />} />
@@ -193,6 +205,14 @@ export default function App() {
 
                 {/* Pages outside Layout (no sidebar) */}
                 <Route path="setup" element={<SchoolSetupWizardPage />} />
+                <Route
+                  path="partner"
+                  element={
+                    <PartnerRoute>
+                      <PartnerPage />
+                    </PartnerRoute>
+                  }
+                />
                 <Route
                   path="backoffice"
                   element={
@@ -204,6 +224,7 @@ export default function App() {
                   <Route index element={<Navigate to="tenants" replace />} />
                   <Route path="tenants" element={<BackofficeTenantsPage />} />
                   <Route path="tenants/:schoolId" element={<BackofficeTenantDetailPage />} />
+                  <Route path="partnere" element={<BackofficePartnersPage />} />
                   <Route path="emails" element={<BackofficeEmailPreviewPage />} />
                   <Route
                     path="underdatabehandlere"

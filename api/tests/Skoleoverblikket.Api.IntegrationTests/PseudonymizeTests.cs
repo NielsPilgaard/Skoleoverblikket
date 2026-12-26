@@ -163,6 +163,20 @@ public sealed class PseudonymizeTests : IDisposable
 	}
 
 	[Test]
+	[Arguments("lokale")]
+	[Arguments("skole")]
+	[Arguments("adresse")]
+	public async Task RandomInitials_AreDrawnAgain_WhenSomethingElseInTheKeyIsCalledThat(string kind)
+	{
+		await InitAsync("lærer;Hanne Berg;HBK");
+		var drawn = KeyJson(School).GetProperty("initials").GetProperty("HBK").GetString()!;
+
+		await RunAsync(["names", School, "--from", "-"], $"{kind};{drawn}");
+
+		await Assert.That(KeyJson(School).GetProperty("initials").GetProperty("HBK").GetString()).IsNotEqualTo(drawn);
+	}
+
+	[Test]
 	public async Task RandomInitials_AreDrawnAgain_WhenTheyTurnOutToBeSomebodysRealOnes()
 	{
 		await InitAsync("lærer;Hanne Berg;HB");
@@ -309,6 +323,20 @@ public sealed class PseudonymizeTests : IDisposable
 	}
 
 	[Test]
+	[Arguments("April")]
+	[Arguments("Dag")]
+	[Arguments("Juni")]
+	public async Task Apply_StopsAtANameThatIsAlsoAScheduleWord(string name)
+	{
+		await InitAsync(People);
+
+		var blocked = await RunAsync(["apply", School, Write("skema.csv", $"Mandag;Dansk;{name}"), "--out", Path.Combine(_folder, "ud")]);
+
+		await Assert.That(blocked.ExitCode).IsEqualTo(1);
+		await Assert.That(blocked.Error).Contains("1 words");
+	}
+
+	[Test]
 	public async Task Scan_CanGiveAMisreadNameToSomebodyWhoIsAlreadyThere()
 	{
 		await InitAsync("lærer;Hanne Berg");
@@ -387,6 +415,22 @@ public sealed class PseudonymizeTests : IDisposable
 	}
 
 	/// <summary>The places the schedule import never looks, so its own reading can't tell.</summary>
+	[Test]
+	[Arguments(1252, "name or initials: Søren")]
+	[Arguments(1201, "known encoding")]
+	public async Task Verify_ReadsAFileSavedInAnotherEncoding(int codePage, string problem)
+	{
+		await InitAsync("lærer;Søren Berg");
+		var output = await ApplyAsync(Write("skema.csv", "Mandag;Dansk"));
+		var encoding = CodePagesEncodingProvider.Instance.GetEncoding(codePage) ?? Encoding.GetEncoding(codePage);
+		await File.WriteAllBytesAsync(Path.Combine(output, "fil-01.csv"), encoding.GetBytes("Mandag;Søren"));
+
+		var result = await RunAsync(["verify", School, output]);
+
+		await Assert.That(result.ExitCode).IsEqualTo(1);
+		await Assert.That(result.Error).Contains(problem);
+	}
+
 	[Test]
 	public async Task Verify_ReadsAllOfAWorkbook()
 	{
