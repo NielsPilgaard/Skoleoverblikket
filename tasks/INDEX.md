@@ -72,6 +72,7 @@ Gaps found by comparing with Lectio. Not ranked yet: place each in **Up next** o
 | [104 Klasser med flere klassetrin](104-mixed-grade-classes.md) | S–M | Agent | Coverage checks each trin of a 2.–3. klasse. Small, and sells to small friskoler. Suggested first of these. |
 | [105 Lektionstider der varierer per dag](105-time-slots-per-weekday.md) | M–L | Agent | Short fredag, long onsdag. Most work is the schema builder grid. |
 | [106 Projektundervisning](106-project-lessons.md) | M | Niels + agent | Several teachers per lektion; one fag counting for several. Ask pilot schools about Part 2 first. |
+| [113 Keep the agreement acceptance after a school is deleted](113-archive-agreement-acceptances.md) | S | Agent | Not from Lectio: section 10 of the databehandleraftale promises it. Kept for 3 years. Needs a migration. Build before the first school can be deleted. |
 
 ## Held-back dependency upgrades
 

@@ -13,7 +13,7 @@ purpose: 'Keeps the promise in the databehandleraftale (§8) when there is no ti
 
 ## TL;DR
 
-We are the processor, so **we tell the schools and the schools tell Datatilsynet**. The databehandleraftale promises notice without undue delay, within 48 hours. **Count from when we found out**, not from when we know which schools are affected. The school then has 72 hours. Send what you know, and send the rest later.
+We are the processor, so **we tell the schools and the schools tell Datatilsynet**. The databehandleraftale promises notice without undue delay, within 48 hours. **Count from when we found out**, not from when we know which schools are affected. The school must report without undue delay and, where possible, within 72 hours of when **it** became aware, which can be before our email. Send what you know, and send the rest later.
 
 A breach is any loss, change or unauthorised access or disclosure: a leaked login, a school seeing another school's data, a lost laptop with migration files, a restore that lost data, or a notice from a sub-processor.
 
@@ -24,7 +24,7 @@ A breach is any loss, change or unauthorised access or disclosure: a leaked logi
 3. **Find the scope**: which schools, which people (children?), which data, how many, from when to when. Health data and protected addresses make it more serious.
 4. **Email each affected school's administrators** with the template below. One email per school. Never name one school to another.
 5. **Follow up** when you know more, and when it is fixed.
-6. **Our own customer data** (admins' names and emails, invoices): there we are the controller. Report to Datatilsynet within 72 hours at [virk.dk](https://virk.dk) if there is a risk to the people affected.
+6. **Our own customer data** (admins' names and emails, invoices): there we are the controller. Report to Datatilsynet within 72 hours at [virk.dk](https://virk.dk) if there is a risk to the people affected. If the risk to them is high, also tell them directly without undue delay (GDPR Art. 34).
 7. **Keep the log** of the breach, its effects and what was done, also when it wasn't reported (GDPR Art. 33(5)). Keep it outside this repo: the repo is public.
 
 A sub-processor's notice starts the same steps. Notices from OVHcloud, Scaleway, Grafana Labs and elmah.io go to the email address on the account, so keep those addresses current.
@@ -45,7 +45,7 @@ A sub-processor's notice starts the same steps. Notices from OVHcloud, Scaleway,
 >
 > **Hvad vi har gjort:** {tiltag}
 >
-> **Hvad I bør gøre:** Skolen er dataansvarlig og skal vurdere, om bruddet skal anmeldes til Datatilsynet. Det skal ske inden for 72 timer på virk.dk. Vurder også, om de berørte personer skal have besked. Vi hjælper gerne med begge dele.
+> **Hvad I bør gøre:** Skolen er dataansvarlig og skal vurdere, om bruddet skal anmeldes til Datatilsynet. Det skal ske på virk.dk uden unødig forsinkelse og om muligt inden for 72 timer, efter at skolen blev opmærksom på bruddet. Vurder også, om de berørte personer skal have besked. Vi hjælper gerne med begge dele.
 >
 > Vi blev opmærksomme på bruddet {dato og klokkeslæt}. Vi skriver igen, når vi ved mere, senest {dato}.
 >

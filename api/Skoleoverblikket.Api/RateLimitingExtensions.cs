@@ -28,7 +28,11 @@ public static class RateLimitingExtensions
 			// The signup page asks once per visit how long the trial is.
 			options.AddPolicy("signup-trial", context => PerClientIp(context, permits: 60, TimeSpan.FromMinutes(15)));
 			options.AddPolicy("partner-invitation", context => PerClientIp(context, permits: 30, TimeSpan.FromMinutes(15)));
-			options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+			options.OnRejected = async (context, _) =>
+				await Results.Problem(
+					statusCode: StatusCodes.Status429TooManyRequests,
+					title: "For mange forsøg",
+					detail: "Der er kommet for mange forsøg herfra. Vent lidt, og prøv igen.").ExecuteAsync(context.HttpContext);
 		});
 
 		return services;

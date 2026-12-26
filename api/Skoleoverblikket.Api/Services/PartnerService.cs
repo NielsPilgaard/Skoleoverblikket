@@ -513,6 +513,11 @@ public sealed class PartnerService(
 	public async Task RecordRefundAsync(
 		string invoiceId, long charged, long refundedTotal, DateTimeOffset refundedAt, CancellationToken cancellationToken)
 	{
+		// Two refunds at once must not both subtract from the same earlier rows, so the second waits for the
+		// invoice's payment row.
+		await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+		await db.Database.ExecuteSqlAsync(
+			$"SELECT 1 FROM \"PartnerCommissions\" WHERE \"StripeInvoiceId\" = {invoiceId} AND \"RefundedTotal\" = 0 FOR UPDATE", cancellationToken);
 		var rows = await db.PartnerCommissions.AsNoTracking()
 			.Where(c => c.StripeInvoiceId == invoiceId)
 			.ToListAsync(cancellationToken);
@@ -536,6 +541,7 @@ public sealed class PartnerService(
 			Commission = -RoundOere(payment.Commission * share) - refunds.Sum(c => c.Commission),
 		});
 		await db.SaveChangesAsync(cancellationToken);
+		await transaction.CommitAsync(cancellationToken);
 	}
 
 	private static long RoundOere(decimal amount) => (long)Math.Round(amount, MidpointRounding.AwayFromZero);

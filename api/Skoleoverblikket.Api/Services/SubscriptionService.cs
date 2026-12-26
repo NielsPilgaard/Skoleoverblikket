@@ -152,6 +152,7 @@ public sealed class SubscriptionService(
 			.Where(s => s.CanceledAt == null
 				&& s.Status == SubscriptionStatus.Trialing
 				&& s.StripeSubscriptionId == null
+				&& s.FirstPaidAt == null
 				&& s.TrialEnd <= utcNow
 				&& (s.FreeAccessGrantedAt == null || s.FreeAccessLastDay < today))
 			.ExecuteUpdateAsync(set => set.SetProperty(s => s.CanceledAt, utcNow), cancellationToken);

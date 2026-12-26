@@ -284,6 +284,30 @@ public sealed class SchoolRetentionTests(ApiFactory factory)
 		await Assert.That((await SubscriptionAsync(free)).CanceledAt).IsNull();
 	}
 
+	[Test]
+	public async Task EndedTrial_IsNotDeleted_WhenItsPaymentArrivesBeforeTheCheckoutEvent()
+	{
+		var schoolId = await SeedTrialSchoolAsync(daysAgo: 1);
+		await using (var scope = factory.Services.CreateAsyncScope())
+		{
+			// Starting checkout saves the customer.
+			await scope.ServiceProvider.GetRequiredService<AppDbContext>().Subscriptions.Where(s => s.SchoolId == schoolId)
+				.ExecuteUpdateAsync(set => set.SetProperty(s => s.StripeCustomerId, $"cus_{schoolId:N}"));
+		}
+
+		await StartEndedTrialClocksAsync(schoolId);
+		await RunAsync(DateTimeOffset.UtcNow + 84 * Day);
+		await Assert.That((await SubscriptionAsync(schoolId)).DeletionWarningSentAt).IsNotNull();
+
+		await PostWebhookAsync("invoice.payment_succeeded", $$"""
+			{ "id": "in_{{schoolId:N}}", "object": "invoice", "subscription": "sub_{{schoolId:N}}", "customer": "cus_{{schoolId:N}}",
+			  "amount_paid": 49900, "total": 49900, "status_transitions": { "paid_at": {{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}} } }
+			""", schoolId);
+		await RunAsync(DateTimeOffset.UtcNow + 200 * Day);
+
+		await Assert.That(await RowCountAsync(schoolId)).IsGreaterThan(0);
+	}
+
 	/// <summary>
 	/// Runs <paramref name="request"/> while another request, which changes the row with <paramref name="change"/>,
 	/// holds the subscription. The change is saved once the first one waits for it.

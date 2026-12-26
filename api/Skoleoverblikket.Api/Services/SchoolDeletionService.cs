@@ -74,7 +74,8 @@ public sealed class SchoolDeletionService(
 		// after a superadmin granted it.
 		if (sub?.CanceledAt is not { } canceledAt
 			|| canceledAt > now - (RetentionPeriod - WarningNotice)
-			|| SubscriptionService.HasFreeAccess(sub, now))
+			|| SubscriptionService.HasFreeAccess(sub, now)
+			|| HasPaidBeforeCheckout(sub))
 		{
 			return Outcome.NotDue;
 		}
@@ -102,7 +103,8 @@ public sealed class SchoolDeletionService(
 			now,
 			locked => locked is { CanceledAt: { } c, DeletionWarningSentAt: { } w }
 				&& IsDeletionDue(c, w, now)
-				&& !SubscriptionService.HasFreeAccess(locked, now),
+				&& !SubscriptionService.HasFreeAccess(locked, now)
+				&& !HasPaidBeforeCheckout(locked),
 			cancellationToken);
 	}
 
@@ -187,8 +189,8 @@ public sealed class SchoolDeletionService(
 	}
 
 	/// <summary>
-	/// Only a school Stripe will not bill again may be deleted: canceled, or a trial without a Stripe
-	/// subscription. Free access is a superadmin's promise to the school, so it must be revoked first.
+	/// Only a school Stripe will not bill again may be deleted: canceled, or a trial that never paid and has
+	/// no Stripe subscription. Free access is a superadmin's promise to the school, so it must be revoked first.
 	/// A school without a subscription row never reached Stripe.
 	/// </summary>
 	private static DeleteNowResult? SubscriptionRefusal(Subscription? sub, DateTimeOffset now) => sub switch
@@ -196,6 +198,7 @@ public sealed class SchoolDeletionService(
 		null => null,
 		{ } s when SubscriptionService.HasFreeAccess(s, now) => DeleteNowResult.FreeAccessActive,
 		{ Status: SubscriptionStatus.Canceled } => null,
+		{ } s when HasPaidBeforeCheckout(s) => DeleteNowResult.StripeSubscriptionLive,
 		{ Status: SubscriptionStatus.Trialing, StripeSubscriptionId: null } => null,
 		_ => DeleteNowResult.StripeSubscriptionLive,
 	};
@@ -205,6 +208,13 @@ public sealed class SchoolDeletionService(
 		await db.Staff.IgnoreQueryFilters().AnyAsync(s => s.TenantId == schoolId && s.KeycloakSubject == subject, cancellationToken)
 		|| await db.Parents.IgnoreQueryFilters().AnyAsync(p => p.TenantId == schoolId && p.KeycloakSubject == subject, cancellationToken)
 		|| await db.BoardMembers.IgnoreQueryFilters().AnyAsync(b => b.TenantId == schoolId && b.KeycloakSubject == subject, cancellationToken);
+
+	/// <summary>
+	/// The first payment can arrive before the checkout event that links the subscription and stops the clock.
+	/// Until then the school still looks like an ended trial, but it is a customer.
+	/// </summary>
+	private static bool HasPaidBeforeCheckout(Subscription sub) =>
+		sub is { Status: SubscriptionStatus.Trialing, FirstPaidAt: not null };
 
 	private static bool IsDeletionDue(DateTimeOffset canceledAt, DateTimeOffset warnedAt, DateTimeOffset now) =>
 		canceledAt <= now - RetentionPeriod && warnedAt <= now - WarningNotice;

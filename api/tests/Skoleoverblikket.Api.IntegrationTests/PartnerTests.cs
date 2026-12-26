@@ -395,6 +395,38 @@ public sealed class PartnerTests(ApiFactory factory)
 	}
 
 	[Test]
+	public async Task RefundsAtTheSameTime_TakeBackTheirShareOnce()
+	{
+		var partner = await CreatePartnerAsync(percent: 20);
+		var schoolId = await PayingSchoolAsync(partner);
+		await PayAsync(schoolId, "a", MonthlyPrice, FirstPayment);
+
+		// Hold the payment row until both refunds wait for it.
+		await using var scope = factory.Services.CreateAsyncScope();
+		var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+		await using var transaction = await db.Database.BeginTransactionAsync();
+		await db.PartnerCommissions.Where(c => c.StripeInvoiceId == $"in_{schoolId:N}_a")
+			.ExecuteUpdateAsync(set => set.SetProperty(c => c.RefundedTotal, 0));
+		var refunds = Task.WhenAll(RefundAsync(schoolId, "a", MonthlyPrice / 5), RefundAsync(schoolId, "a", MonthlyPrice));
+		var deadline = DateTime.UtcNow.AddSeconds(15);
+		// The second in line waits for the first, so follow the chain.
+		while (await db.Database.SqlQuery<int>($"""
+			SELECT count(*)::int AS "Value" FROM pg_stat_activity a
+			WHERE pg_backend_pid() = ANY(pg_blocking_pids(a.pid))
+				OR EXISTS (SELECT 1 FROM unnest(pg_blocking_pids(a.pid)) b WHERE pg_backend_pid() = ANY(pg_blocking_pids(b)))
+			""").SingleAsync() < 2)
+		{
+			await Assert.That(refunds.IsCompleted || DateTime.UtcNow > deadline).IsFalse().Because("both refunds should wait for the payment row");
+			await Task.Delay(20);
+		}
+
+		await transaction.CommitAsync();
+		await refunds;
+
+		await Assert.That((await OverviewAsync(partner)).CommissionTotal).IsEqualTo(0);
+	}
+
+	[Test]
 	public async Task ChangedTerms_ApplyOnlyToNewSchools()
 	{
 		var partner = await CreatePartnerAsync(percent: 20, months: 24);

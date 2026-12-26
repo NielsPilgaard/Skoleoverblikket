@@ -212,12 +212,14 @@ function PartnerCard({ partner }: { partner: PartnerDto }) {
   const save = useMutation({
     ...putApiV1AdminPartnersByIdMutation(),
     onSuccess: async () => {
+      invite.reset()
       await refresh()
       setOpen(null)
     },
   })
   const invite = useMutation({
     ...postApiV1AdminPartnersByIdInvitationMutation(),
+    onSuccess: () => save.reset(),
     // Also after a failed email: the login exists by then.
     onSettled: refresh,
   })

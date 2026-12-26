@@ -12,8 +12,10 @@ import { problemDetail } from '../../lib/problem'
 export default function SchoolPartnerCard({ schoolId }: { schoolId: string }) {
   const qc = useQueryClient()
   const path = { schoolId }
-  const { data: current } = useQuery(getApiV1AdminTenantsBySchoolIdPartnerOptions({ path }))
-  const { data: partners } = useQuery(getApiV1AdminPartnersOptions())
+  const currentQuery = useQuery(getApiV1AdminTenantsBySchoolIdPartnerOptions({ path }))
+  const partnersQuery = useQuery(getApiV1AdminPartnersOptions())
+  const current = currentQuery.data
+  const partners = partnersQuery.data
   const save = useMutation({
     ...putApiV1AdminTenantsBySchoolIdPartnerMutation(),
     onSuccess: async () => {
@@ -24,7 +26,25 @@ export default function SchoolPartnerCard({ schoolId }: { schoolId: string }) {
     },
   })
 
-  if (!current || !partners) return null
+  if (!current || !partners) {
+    if (!currentQuery.isError && !partnersQuery.isError) return null
+    return (
+      <div className="bg-white border border-gray-200 rounded-xl p-5">
+        <h2 className="text-base font-semibold text-gray-900">Partner</h2>
+        <p className="mt-1 text-sm text-red-700">Kunne ikke hente partneren.</p>
+        <button
+          type="button"
+          onClick={() => {
+            if (currentQuery.isError) currentQuery.refetch()
+            if (partnersQuery.isError) partnersQuery.refetch()
+          }}
+          className="mt-3 text-sm px-3 py-2 rounded-lg font-medium bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
+        >
+          Prøv igen
+        </button>
+      </div>
+    )
+  }
   const currentId = current.partner?.partnerId ?? ''
 
   function submit(e: React.FormEvent<HTMLFormElement>) {

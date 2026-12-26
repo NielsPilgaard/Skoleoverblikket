@@ -23,7 +23,6 @@ A partner meets a school, opens **Mine skoler** on their phone and shows a QR co
 
 - Review the migration and set the `migration-reviewed` label.
 - Add `charge.refunded` to the Stripe webhook endpoint in production, or refunds won't lower the commission.
-- Decide the wording in handelsbetingelserne (from 89): they promise a trial of 30 days, but a partner's schools get longer. Suggestion: "gratis i 30 dage, eller længere hvis det stod ved oprettelsen, uden kreditkort".
 - Create the partner in the backoffice and send the invitation.
 
 Changed 2026-12-26 after Niels tried it. Where the scope below differs, this applies:
