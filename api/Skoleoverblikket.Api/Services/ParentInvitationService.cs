@@ -91,12 +91,26 @@ public sealed class ParentInvitationService(
 			.Select(i => i.ParentId)
 			.ToHashSetAsync(cancellationToken);
 
+	public enum ResendResult
+	{
+		Sent,
+		NotFound,
+
+		/// <summary>The email belongs to a login at another school.</summary>
+		EmailInOtherSchool,
+	}
+
 	/// <summary>
 	/// Sends a new invitation to an existing parent, creating their login if they have none.
-	/// False when the email belongs to a login at another school.
 	/// </summary>
-	public async Task<bool> ResendAsync(Parent parent, CancellationToken cancellationToken)
+	public async Task<ResendResult> ResendAsync(Guid parentId, CancellationToken cancellationToken)
 	{
+		var parent = await db.Parents.FirstOrDefaultAsync(p => p.Id == parentId, cancellationToken);
+		if (parent is null)
+		{
+			return ResendResult.NotFound;
+		}
+
 		if (string.IsNullOrWhiteSpace(parent.KeycloakSubject))
 		{
 			if (string.IsNullOrWhiteSpace(parent.Name))
@@ -110,14 +124,14 @@ public sealed class ParentInvitationService(
 			}
 			catch (KeycloakUserInOtherSchoolException)
 			{
-				return false;
+				return ResendResult.EmailInOtherSchool;
 			}
 
 			await db.SaveChangesAsync(cancellationToken);
 		}
 
 		await SendAsync(parent, cancellationToken);
-		return true;
+		return ResendResult.Sent;
 	}
 
 	/// <summary>

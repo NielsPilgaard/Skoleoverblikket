@@ -16,8 +16,9 @@ namespace Skoleoverblikket.Api.IntegrationTests;
 
 /// <summary>
 /// Integration tests for ParentInvitationsController at /api/v1/parent-invitations.
-/// Covers the token preview and accept flow. Only the pending-invitation test invites, via <see cref="FakeKeycloak"/>.
-/// Resend is excluded because it calls ParentInvitationService.CreateAndSendAsync.
+/// Covers the token preview and accept flow, and that resend stays inside the school. Only the
+/// pending-invitation test invites, via <see cref="FakeKeycloak"/>. A successful resend is covered in
+/// <see cref="InvitationPasswordTests"/>.
 /// </summary>
 [ClassDataSource<ApiFactory>(Shared = SharedType.PerTestSession)]
 public sealed class ParentInvitationTests(ApiFactory factory)
@@ -197,6 +198,40 @@ public sealed class ParentInvitationTests(ApiFactory factory)
 		var response = await client.PostAsync(
 			$"/api/v1/parent-invitations/accept?token={invitation.Token}",
 			content: null);
+
+		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.NotFound);
+	}
+
+	// ── POST /{parentId}/resend ──────────────────────────────────────────────────
+
+	[Test]
+	public async Task ResendInvitation_ParentAtAnotherSchool_Returns404AndKeepsTheirInvitation()
+	{
+		var (parent, invitation) = await SeedInvitationAsync("Gitte Testforælder");
+
+		var otherTenantId = Guid.NewGuid();
+		await TestDataBuilder.CreateSchoolAsync(_factory.Services, otherTenantId, adminSubject: "other-admin-subject");
+		using var otherAdmin = _factory.CreateClient();
+		otherAdmin.DefaultRequestHeaders.Add("X-Test-TenantId", otherTenantId.ToString());
+		otherAdmin.DefaultRequestHeaders.Add("X-Test-Subject", "other-admin-subject");
+
+		var response = await otherAdmin.PostAsync($"/api/v1/parent-invitations/{parent.Id}/resend", content: null);
+
+		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.NotFound);
+		// A resend would have replaced the pending invitation and created a login.
+		var preview = await _adminClient.GetAsync($"/api/v1/parent-invitations/preview?token={invitation.Token}");
+		await Assert.That(preview.StatusCode).IsEqualTo(HttpStatusCode.OK);
+		using var scope = _factory.Services.CreateScope();
+		var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+		// IgnoreQueryFilters: the test scope has no tenant, and the parent is looked up by its own id.
+		var unchanged = await db.Parents.IgnoreQueryFilters().SingleAsync(p => p.Id == parent.Id);
+		await Assert.That(unchanged.KeycloakSubject).IsNull();
+	}
+
+	[Test]
+	public async Task ResendInvitation_UnknownParent_Returns404()
+	{
+		var response = await _adminClient.PostAsync($"/api/v1/parent-invitations/{Guid.NewGuid()}/resend", content: null);
 
 		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.NotFound);
 	}
