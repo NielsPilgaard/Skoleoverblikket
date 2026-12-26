@@ -23,7 +23,16 @@ public static class RateLimitingExtensions
 			options.AddPolicy("demo-request", context => PerClientIp(context, permits: 5, TimeSpan.FromMinutes(15)));
 			// A school signs up once. This stops scripts creating schools and logins in bulk.
 			options.AddPolicy("signup", context => PerClientIp(context, permits: 20, TimeSpan.FromHours(1)));
-			options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+			// The signup form searches while the admin types. The register we ask is a free, shared service.
+			options.AddPolicy("company-lookup", context => PerClientIp(context, permits: 100, TimeSpan.FromMinutes(15)));
+			// The signup page asks once per visit how long the trial is.
+			options.AddPolicy("signup-trial", context => PerClientIp(context, permits: 60, TimeSpan.FromMinutes(15)));
+			options.AddPolicy("partner-invitation", context => PerClientIp(context, permits: 30, TimeSpan.FromMinutes(15)));
+			options.OnRejected = async (context, _) =>
+				await Results.Problem(
+					statusCode: StatusCodes.Status429TooManyRequests,
+					title: "For mange forsøg",
+					detail: "Der er kommet for mange forsøg herfra. Vent lidt, og prøv igen.").ExecuteAsync(context.HttpContext);
 		});
 
 		return services;

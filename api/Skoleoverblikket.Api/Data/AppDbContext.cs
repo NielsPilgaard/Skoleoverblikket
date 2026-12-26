@@ -57,6 +57,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, ITenant
 	public DbSet<ClassChatAttachment> ClassChatAttachments => Set<ClassChatAttachment>();
 	public DbSet<DataProcessingAgreementAcceptance> DataProcessingAgreementAcceptances => Set<DataProcessingAgreementAcceptance>();
 	public DbSet<SchoolDeletionRecord> SchoolDeletionRecords => Set<SchoolDeletionRecord>();
+	public DbSet<Partner> Partners => Set<Partner>();
+	public DbSet<PartnerReferral> PartnerReferrals => Set<PartnerReferral>();
+	public DbSet<PartnerCommission> PartnerCommissions => Set<PartnerCommission>();
 	public DbSet<ExternalLink> ExternalLinks => Set<ExternalLink>();
 	public DbSet<LlmUsage> LlmUsages => Set<LlmUsage>();
 

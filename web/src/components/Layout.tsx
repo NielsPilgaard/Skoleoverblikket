@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { Link, Outlet } from 'react-router-dom'
+import { Link, Navigate, Outlet, useLocation } from 'react-router-dom'
 import Sidebar from './Sidebar'
 import { useSchoolBrand } from './nav/useSchoolBrand'
 import BottomBar from './nav/BottomBar'
@@ -7,6 +7,7 @@ import Logo from './Logo'
 import ErrorBoundary from './ErrorBoundary'
 import DataProcessingAgreementBanner from './DataProcessingAgreementBanner'
 import NotificationBell from './NotificationBell'
+import PartnerLayout from './PartnerLayout'
 import { useQuery } from '@tanstack/react-query'
 import { getApiV1BillingSubscriptionOptions } from '../api/generated/@tanstack/react-query.gen'
 import { useAuth } from '../auth/useAuth'
@@ -94,7 +95,14 @@ function MobileTopBar() {
 
 export default function Layout() {
   const inactiveModule = useInactiveModule()
+  const { isPartner } = useAuth()
+  const { pathname } = useLocation()
   useEffect(startFeedback, [])
+
+  // A partner has no school, so only the page about their own login has anything to show.
+  if (isPartner) {
+    return pathname === '/min-konto' ? <PartnerLayout /> : <Navigate to="/partner" replace />
+  }
 
   if (inactiveModule) return <ModuleInactiveScreen moduleName={inactiveModule} />
 

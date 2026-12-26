@@ -173,7 +173,7 @@ internal sealed partial class Key
 
 	/// <summary>
 	/// Draws what is still missing after people or initials were added. Returns the initials that had to be drawn
-	/// again, because their random ones turned out to be real for somebody else.
+	/// again, because their random ones turned out to be something real: initials, a name, or a room called WC.
 	/// </summary>
 	public List<string> Complete()
 	{
@@ -190,7 +190,12 @@ internal sealed partial class Key
 		}
 
 		var taken = Initials.Keys
-			.Concat(People.SelectMany(p => p.Aliases.Prepend(p.Name)).SelectMany(Words.OfName).SelectMany(Words.Spellings))
+			.Concat(People.SelectMany(p => p.Aliases.Prepend(p.Name)).SelectMany(Words.OfName)
+				.Concat(Rooms.SelectMany(r => r.Aliases.Prepend(r.Name)))
+				.Concat(SchoolNames).Concat(SchoolNames.SelectMany(Words.OfSchool))
+				.Concat(Domains.SelectMany(Pseudonymizer.DomainWords))
+				.Concat(Masked)
+				.SelectMany(Words.Spellings))
 			.Concat(RetiredInitials).Concat(Ignored).Concat(Words.Known)
 			.ToHashSet(StringComparer.OrdinalIgnoreCase);
 		var redrawn = Initials.Where(x => x.Value.Length > 0 && taken.Contains(x.Value)).Select(x => x.Key).ToList();

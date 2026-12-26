@@ -17,10 +17,6 @@ status: 'Active'
 
 **Size**: S ≈ under a day, M ≈ 1–3 days, L ≈ a week or more. **Owner**: *Agent* = an agent can do it end to end. *Niels + agent* = needs Niels for accounts, servers or decisions, an agent does the code. *Niels only* = no code to write.
 
-## Do now (no code)
-
-- **DPA decisions D1–D6** in [89](89-dpa-v1-2.md): liability cap, hourly rate, refund on objection, venue, observability pipeline, Keycloak event retention. No lawyer available; three agent reviews stand in (2026-12-10).
-
 ## Up next
 
 | # | Task | Size | Owner | Depends on | Why this spot |
@@ -31,12 +27,12 @@ status: 'Active'
 | 4 | [66 AI suggestions in the ugeplan](66-ai-weekplan-suggestions.md) | M | Niels + agent | Migration label | **Built 2026-12-15** (branch `feat/66-ai-weekplan-suggestions`): "Foreslå indhold" drafts the next lesson and lektier from the class's last ~12 lessons, names removed, 30 a day per person. Eval picked `deepseek-v4.1-flash-1017`. Left (Niels): the `migration-reviewed` label, merge, a try on a real class once the production key is set. |
 | 5 | [91 Fresh promo media from the seed-demo schools](91-fresh-promo-media.md) | M | Niels + agent | — | **Built 2026-12-20** (branch `feat/91-fresh-promo-media`), 78 included: eight clips that tell one story and new screenshots from the seed-demo Lærkely Friskole, shown on the landing page. Left (Niels): check Safari on a Mac and an iPhone. |
 | 6 | [56 Gratis flyttehjælp](56-free-migration-help.md) | M | Niels + agent | — | **Built 2026-12-22** (branch `feat/56-free-migration-help`): landing section, `/book-demo?emne=flytning`, links from Importer data and the setup wizard, `DemoRequestService`, runbook [MIGRATION_HELP.md](../docs/MIGRATION_HELP.md). Left (Niels): `support@` in Zoho, read the runbook templates, merge after #232. |
-| 7 | [107 Partner invites and commission](107-partner-invites.md) | M | Niels + agent | Migration label | **Sales.** A sales partner needs a link to hand out and a login that shows their schools before they start selling. Phase 1 (invite link, longer trial, referrer) is enough to begin. |
+| 7 | [107 Partner invites and commission](107-partner-invites.md) | M | Niels + agent | Migration label | **Built 2026-12-26** (branch `feat/107-partner-invites`, on top of 89): invite link and QR code with a longer trial, partner login with Mine skoler, commission from Stripe invoices, and partners in the backoffice. Left (Niels): the `migration-reviewed` label, `charge.refunded` on the production Stripe webhook, merge after 89. |
 | 8 | [100 Hele skolens skema fra skemaprogrammer](100-whole-school-schedule-import.md) | L | Niels + agent | Phase 1: 108. Phase 2: 94's model, a Tabulex sample | **Switching focus.** Untis first, then any format a school sends. Keeps schools that also use a timetabling tool. |
 | 9 | [111 Import through the owning services](111-import-through-owning-services.md) | M | Agent | — (students and parents with 79 phase 5) | **Switching focus.** Import is a school's first real use and skips rules the rest of the app follows. Before 57, which calls it, and 100 reuses the matching. |
 | 10 | [57 Migration CLI](57-migration-cli.md) | M | Niels + agent | 56 | **Switching focus.** Makes our free migration help fast enough to repeat for every school. |
 | 11 | [103 Skolepenge og SFO-betaling til regnskabsprogrammet](103-skolepenge-export.md) | M–L | Agent (phase 0, 1), Niels + agent (phase 2) | Phase 0: none | First outgoing connection ([ADR](../docs/adr/build-or-integrate.md)). Removes Hanne's monthly double entry into the accounting system, and a school keeps its bookkeeping when it switches. Phase 0 checks what e-conomic, Uniconta and Dinero can import before we promise it. |
-| 12 | [89 Databehandleraftale v1.3 and short terms of service](89-dpa-v1-2.md) | M | Niels + agent | D1–D6 (Do now) | Agent reviews found the sub-processor list and some purposes don't match what runs today, plus gaps a school DPO or kommune will flag, and no liability cap or terms of service. Must land before relying on the DPA in sales. |
+| 12 | [89 Databehandleraftale v1.3 and short terms of service](89-dpa-v1-2.md) | M | Niels + agent | Migration label | **Built 2026-12-25** (branch `feat/89-dpa-v1-3`): version 1.3 with annexes, handelsbetingelser, legal name and CVR with the acceptance, a cleaned-up sub-processor list, scrubbed logs and traces, and deletion of trials nobody bought. Left (Niels): the steps before deploy in the task, then merge. Must land before relying on the DPA in sales. |
 | 13 | [53 Restore drill and off-site backup](53-restore-drill.md) | M | Niels + agent | — (54, 60 done) | Drill itself moved to 60. Off-site copy runs (Scaleway repo2 + encrypted files copy) and is in DPA 1.2; left: the open Phase 2 checkboxes and the quarterly full-rebuild drill. Losing a school's data would end the company. |
 | 14 | [110 Beskeder, klassechat and kontaktbog get owning services](110-conversation-services.md) | M–L | Agent | — | Phase 0 (S) earns the spot: group messages seem to be emailed twice, and one ignores the recipient's settings. Phases 1 and 2 can wait until their code next changes. |
 | 15 | [82 Prod Keycloak and the smoke school as config](82-rebuildable-prod-config.md) | M | Niels + agent | — (54 done) | **Built 2026-12-16** (branch `feat/82-rebuildable-prod-config`): sync-keycloak-auth.ps1 also sets SMTP, the admin client secret and the superadmin; seed-smoke-school.ps1 creates the smoke school through the API. Proven on the local fake prod. Left (Niels): merge, then one dry run and `-Apply` of each against prod. |
@@ -81,6 +77,7 @@ Gaps found by comparing with Lectio. Not ranked yet: place each in **Up next** o
 | [104 Klasser med flere klassetrin](104-mixed-grade-classes.md) | S–M | Agent | Coverage checks each trin of a 2.–3. klasse. Small, and sells to small friskoler. Suggested first of these. |
 | [105 Lektionstider der varierer per dag](105-time-slots-per-weekday.md) | M–L | Agent | Short fredag, long onsdag. Most work is the schema builder grid. |
 | [106 Projektundervisning](106-project-lessons.md) | M | Niels + agent | Several teachers per lektion; one fag counting for several. Ask pilot schools about Part 2 first. |
+| [113 Keep the agreement acceptance after a school is deleted](113-archive-agreement-acceptances.md) | S | Agent | Not from Lectio: section 10 of the databehandleraftale promises it. Kept for 3 years. Needs a migration. Build before the first school can be deleted. |
 
 ## Held-back dependency upgrades
 

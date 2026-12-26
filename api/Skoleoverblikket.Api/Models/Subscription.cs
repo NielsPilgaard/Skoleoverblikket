@@ -39,11 +39,18 @@ public sealed class Subscription : IEntityTypeConfiguration<Subscription>
 	/// <summary>When the current billing period ends (null during trial)</summary>
 	public DateTimeOffset? CurrentPeriodEnd { get; set; }
 
-	/// <summary>When the trial ends (30 days from school creation)</summary>
+	/// <summary>When the trial ends: 30 days from school creation, or the partner's trial length</summary>
 	public DateTimeOffset TrialEnd { get; set; }
 
 	/// <summary>
-	/// When the subscription became canceled. The school's data is permanently deleted
+	/// When the school first paid an invoice above 0 kr. A partner's commission period starts here, also
+	/// when the partner is set later. Never moves, not even when the school leaves and comes back.
+	/// </summary>
+	public DateTimeOffset? FirstPaidAt { get; set; }
+
+	/// <summary>
+	/// When the subscription ended: canceled, unpaid after every retry, or a trial that never became a
+	/// subscription. The school's data is permanently deleted
 	/// <see cref="Services.SchoolDeletionService.RetentionPeriod"/> after this. Cleared when the
 	/// school subscribes again.
 	/// </summary>

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { fillSchool } from './parents'
 
 // Signup creates a new account — must not carry global auth state or Keycloak will skip the flow.
 test.use({ storageState: { cookies: [], origins: [] } })
@@ -14,7 +15,7 @@ async function signupAndLandOnWizard(page: Page) {
   const email = uniqueEmail()
 
   await page.goto('/signup')
-  await page.getByTestId('signup-name').fill('E2E Wizard Skole')
+  await fillSchool(page, 'E2E Wizard Skole')
   await page.getByTestId('signup-first-name').fill('Anne')
   await page.getByTestId('signup-last-name').fill('Jensen')
   await page.getByTestId('signup-email').fill(email)

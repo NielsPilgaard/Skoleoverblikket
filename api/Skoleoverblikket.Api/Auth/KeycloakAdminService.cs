@@ -77,7 +77,25 @@ public sealed class KeycloakAdminService(IKeycloakAdminApi adminApi, IKeycloakTo
 		return await ReadCreatedUserIdAsync(createResponse, cancellationToken);
 	}
 
-	private static CreateUserRequest NewUser(string email, string firstName, string lastName, string? password, Guid tenantId) =>
+	/// <summary>
+	/// Creates a sales partner's login: no school and no password, which the partner chooses on the
+	/// invitation page. An existing user is never reused, so a school login can't become a partner.
+	/// </summary>
+	/// <exception cref="KeycloakUserExistsException">A user with this email already exists.</exception>
+	public async Task<string> CreatePartnerUserAsync(string email, string firstName, string lastName, CancellationToken cancellationToken)
+	{
+		var createResponse = await adminApi.CreateUserAsync(
+			NewUser(email, firstName, lastName, password: null, tenantId: null),
+			cancellationToken);
+		if (createResponse.StatusCode == System.Net.HttpStatusCode.Conflict)
+		{
+			throw new KeycloakUserExistsException();
+		}
+
+		return await ReadCreatedUserIdAsync(createResponse, cancellationToken);
+	}
+
+	private static CreateUserRequest NewUser(string email, string firstName, string lastName, string? password, Guid? tenantId) =>
 		new(
 			Username: email,
 			Email: email,
@@ -86,7 +104,7 @@ public sealed class KeycloakAdminService(IKeycloakAdminApi adminApi, IKeycloakTo
 			Enabled: true,
 			EmailVerified: true,
 			Credentials: password is null ? [] : [new CredentialRepresentation("password", password, Temporary: false)],
-			Attributes: new Dictionary<string, IReadOnlyList<string>> { ["tenant_id"] = [tenantId.ToString()] });
+			Attributes: tenantId is { } id ? new() { ["tenant_id"] = [id.ToString()] } : []);
 
 	/// <summary>
 	/// True when the person has chosen a password. Logins from invitations sent before task 61 hold a

@@ -132,10 +132,10 @@ public sealed class PseudonymizeTests : IDisposable
 	{
 		await InitAsync("lærer;Hanne Berg;AB\nlærer;Bo Krag;ER");
 
-		var output = await ApplyAsync(Write("a.csv", "skemahanne;skemaab;hanneskema;skemaAB;bord;lektioner"));
+		var output = await ApplyAsync(Write("a.csv", "skemahanne;daghanne;skemaab;hanneskema;skemaAB;bord;lektioner"));
 
 		await Assert.That(await File.ReadAllTextAsync(Path.Combine(output, "fil-01.csv")))
-			.Matches(@"^skema Lærer-\d{3};skema [a-z]{2};Lærer-\d{3} skema;skema [A-Z]{2};bord;lektioner$");
+			.Matches(@"^skema Lærer-\d{3};dag Lærer-\d{3};skema [a-z]{2};Lærer-\d{3} skema;skema [A-Z]{2};bord;lektioner$");
 	}
 
 	[Test]
@@ -160,6 +160,20 @@ public sealed class PseudonymizeTests : IDisposable
 		var initials = KeyJson("skole-et").GetProperty("initials").EnumerateObject().ToDictionary(x => x.Name, x => x.Value.GetString()!);
 		await Assert.That(initials.Values.Intersect(initials.Keys)).IsEmpty();
 		await Assert.That(initials.Values.Distinct().Count()).IsEqualTo(6);
+	}
+
+	[Test]
+	[Arguments("lokale")]
+	[Arguments("skole")]
+	[Arguments("adresse")]
+	public async Task RandomInitials_AreDrawnAgain_WhenSomethingElseInTheKeyIsCalledThat(string kind)
+	{
+		await InitAsync("lærer;Hanne Berg;HBK");
+		var drawn = KeyJson(School).GetProperty("initials").GetProperty("HBK").GetString()!;
+
+		await RunAsync(["names", School, "--from", "-"], $"{kind};{drawn}");
+
+		await Assert.That(KeyJson(School).GetProperty("initials").GetProperty("HBK").GetString()).IsNotEqualTo(drawn);
 	}
 
 	[Test]
@@ -309,6 +323,20 @@ public sealed class PseudonymizeTests : IDisposable
 	}
 
 	[Test]
+	[Arguments("April")]
+	[Arguments("Dag")]
+	[Arguments("Juni")]
+	public async Task Apply_StopsAtANameThatIsAlsoAScheduleWord(string name)
+	{
+		await InitAsync(People);
+
+		var blocked = await RunAsync(["apply", School, Write("skema.csv", $"Mandag;Dansk;{name}"), "--out", Path.Combine(_folder, "ud")]);
+
+		await Assert.That(blocked.ExitCode).IsEqualTo(1);
+		await Assert.That(blocked.Error).Contains("1 words");
+	}
+
+	[Test]
 	public async Task Scan_CanGiveAMisreadNameToSomebodyWhoIsAlreadyThere()
 	{
 		await InitAsync("lærer;Hanne Berg");
@@ -343,6 +371,8 @@ public sealed class PseudonymizeTests : IDisposable
 	[Arguments("7bEmma2", "name or initials")]
 	[Arguments("skemaHanne", "name or initials")]
 	[Arguments("skemahanne", "name or initials")]
+	[Arguments("daghanne", "name or initials")]
+	[Arguments("hannejuni", "name or initials")]
 	[Arguments("H.M.K.", "name or initials")]
 	[Arguments("H M K", "name or initials")]
 	[Arguments("A B H M K C", "name or initials: HMK")]
@@ -387,6 +417,22 @@ public sealed class PseudonymizeTests : IDisposable
 	}
 
 	/// <summary>The places the schedule import never looks, so its own reading can't tell.</summary>
+	[Test]
+	[Arguments(1252, "name or initials: Søren")]
+	[Arguments(1201, "known encoding")]
+	public async Task Verify_ReadsAFileSavedInAnotherEncoding(int codePage, string problem)
+	{
+		await InitAsync("lærer;Søren Berg");
+		var output = await ApplyAsync(Write("skema.csv", "Mandag;Dansk"));
+		var encoding = CodePagesEncodingProvider.Instance.GetEncoding(codePage) ?? Encoding.GetEncoding(codePage);
+		await File.WriteAllBytesAsync(Path.Combine(output, "fil-01.csv"), encoding.GetBytes("Mandag;Søren"));
+
+		var result = await RunAsync(["verify", School, output]);
+
+		await Assert.That(result.ExitCode).IsEqualTo(1);
+		await Assert.That(result.Error).Contains(problem);
+	}
+
 	[Test]
 	public async Task Verify_ReadsAllOfAWorkbook()
 	{

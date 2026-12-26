@@ -66,7 +66,8 @@ internal static class SchoolWriter
 		await using (var signupScope = services.CreateAsyncScope())
 		{
 			var result = await signupScope.ServiceProvider.GetRequiredService<SchoolSignupService>().CreateAsync(
-				new CreateTenantRequest(spec.Name, adminEmail, "Hanne", adminLast, Logins.Password, AcceptDataProcessingAgreement: true),
+				new CreateTenantRequest(spec.Name, adminEmail, "Hanne", adminLast, Logins.Password,
+					LegalName: spec.Name, Cvr: "00000000", AcceptDataProcessingAgreement: true),
 				CancellationToken.None);
 			schoolId = result.Created?.Id ?? throw new InvalidOperationException($"Signup of {spec.Name} failed: {result.Failure}");
 		}

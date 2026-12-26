@@ -27,7 +27,7 @@ ASP.NET Core maps environment variables to the config key hierarchy using `__` (
 | `ObjectStorage__SecretKey`             | `ObjectStorage:SecretKey`             | OVHCloud Object Storage secret key.                                                                                        |
 | `ObjectStorage__PresignedUploadSigningKey` | `ObjectStorage:PresignedUploadSigningKey` | Random secret used to HMAC-sign upload confirm tokens. **Minimum 32 characters.** Generate with: `openssl rand -base64 32` |
 | `Stripe__SecretKey`                    | `Stripe:SecretKey`                    | Stripe live secret key (`sk_live_…`).                                                                                      |
-| `Stripe__WebhookSecret`                | `Stripe:WebhookSecret`                | Stripe webhook signing secret (`whsec_…`). Set after creating the webhook endpoint in the Stripe dashboard.                |
+| `Stripe__WebhookSecret`                | `Stripe:WebhookSecret`                | Stripe webhook signing secret (`whsec_…`). Set after creating the webhook endpoint in the Stripe dashboard. The endpoint must send every event listed in [STRIPE_LOCAL.md](STRIPE_LOCAL.md#webhook-events-the-app-handles). |
 
 ---
 

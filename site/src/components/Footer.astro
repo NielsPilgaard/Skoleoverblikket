@@ -4,7 +4,7 @@ import Logo from './Logo.astro'
 ---
 
 <footer class="py-8 px-6 bg-brand-900 text-brand-300 text-sm">
-  <div class="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-6">
+  <div class="max-w-6xl mx-auto flex flex-col lg:flex-row items-center justify-between gap-6">
     <div class="flex items-center gap-2">
       <Logo variant="dark" size={22} />
       <span class="font-display text-white font-semibold">Skoleoverblikket</span>
@@ -40,6 +40,13 @@ import Logo from './Logo.astro'
         Databehandleraftale
       </a>
       <a
+        href="/handelsbetingelser"
+        data-testid="footer-link-handelsbetingelser"
+        class="hover:text-white transition-colors"
+      >
+        Handelsbetingelser
+      </a>
+      <a
         href="/kontakt"
         data-testid="footer-link-kontakt"
         class="hover:text-white transition-colors"
@@ -48,7 +55,7 @@ import Logo from './Logo.astro'
       </a>
     </nav>
 
-    <div class="flex flex-col sm:flex-row items-center gap-4">
+    <div class="flex flex-col sm:flex-row items-center gap-4 shrink-0 whitespace-nowrap">
       <span>© {new Date().getFullYear()} Skoleoverblikket · Data opbevares i EU</span>
       <a href={appLink('/login')} class="hover:text-white transition-colors">
         Log ind

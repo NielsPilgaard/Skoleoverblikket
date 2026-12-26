@@ -71,7 +71,7 @@ public sealed class StatsController(
 		var courseCount = await db.Courses.CountAsync(cancellationToken);
 		var roomCount = await db.Rooms.CountAsync(cancellationToken);
 
-		var today = DateOnly.FromDateTime(DateTime.UtcNow);
+		var today = SchoolDayCalendar.Today();
 		var schemasTotal = await db.Schemas.CountAsync(cancellationToken);
 		var schemasComplete = await db.Schemas.CountAsync(s => s.StartDate.HasValue && s.EndDate.HasValue, cancellationToken);
 

@@ -4,7 +4,7 @@ using Skoleoverblikket.Api.Tenancy;
 namespace Skoleoverblikket.Api.Services;
 
 /// <summary>
-/// Pass every 6 hours that warns and then deletes schools whose subscription was canceled more
+/// Pass every 6 hours that warns and then deletes schools whose subscription or trial ended more
 /// than <see cref="SchoolDeletionService.RetentionPeriod"/> ago, and forgets deleted schools once they
 /// are out of every backup. Each school runs in its own DI scope pinned to that school, like
 /// <see cref="AbsenceRetentionJob"/>.
@@ -31,7 +31,13 @@ public sealed class SchoolRetentionJob(
 		{
 			try
 			{
-				await RunAsync(scopeFactory, logger, DateTimeOffset.UtcNow, stoppingToken);
+				var now = DateTimeOffset.UtcNow;
+				await using (var scope = scopeFactory.CreateAsyncScope())
+				{
+					await scope.ServiceProvider.GetRequiredService<SubscriptionService>().StartEndedTrialClocksAsync(now, stoppingToken);
+				}
+
+				await RunAsync(scopeFactory, logger, now, stoppingToken);
 			}
 			catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
 			{

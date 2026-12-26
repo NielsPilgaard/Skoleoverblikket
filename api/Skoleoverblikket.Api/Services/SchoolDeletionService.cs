@@ -14,7 +14,8 @@ namespace Skoleoverblikket.Api.Services;
 
 /// <summary>
 /// Enforces the privacy policy's promise: a school's data is kept for
-/// <see cref="RetentionPeriod"/> after its subscription is canceled, then permanently deleted.
+/// <see cref="RetentionPeriod"/> after its subscription ends, then permanently deleted. Ended means
+/// canceled, given up on as unpaid, or a trial that never became a subscription.
 /// Admins are emailed <see cref="WarningNotice"/> before, and deletion never happens until that
 /// email has gone out at least <see cref="WarningNotice"/> ago.
 ///
@@ -73,7 +74,8 @@ public sealed class SchoolDeletionService(
 		// after a superadmin granted it.
 		if (sub?.CanceledAt is not { } canceledAt
 			|| canceledAt > now - (RetentionPeriod - WarningNotice)
-			|| SubscriptionService.HasFreeAccess(sub, now))
+			|| SubscriptionService.HasFreeAccess(sub, now)
+			|| HasPaidBeforeCheckout(sub))
 		{
 			return Outcome.NotDue;
 		}
@@ -101,7 +103,8 @@ public sealed class SchoolDeletionService(
 			now,
 			locked => locked is { CanceledAt: { } c, DeletionWarningSentAt: { } w }
 				&& IsDeletionDue(c, w, now)
-				&& !SubscriptionService.HasFreeAccess(locked, now),
+				&& !SubscriptionService.HasFreeAccess(locked, now)
+				&& !HasPaidBeforeCheckout(locked),
 			cancellationToken);
 	}
 
@@ -186,8 +189,8 @@ public sealed class SchoolDeletionService(
 	}
 
 	/// <summary>
-	/// Only a school Stripe will not bill again may be deleted: canceled, or a trial without a Stripe
-	/// subscription. Free access is a superadmin's promise to the school, so it must be revoked first.
+	/// Only a school Stripe will not bill again may be deleted: canceled, or a trial that never paid and has
+	/// no Stripe subscription. Free access is a superadmin's promise to the school, so it must be revoked first.
 	/// A school without a subscription row never reached Stripe.
 	/// </summary>
 	private static DeleteNowResult? SubscriptionRefusal(Subscription? sub, DateTimeOffset now) => sub switch
@@ -195,6 +198,7 @@ public sealed class SchoolDeletionService(
 		null => null,
 		{ } s when SubscriptionService.HasFreeAccess(s, now) => DeleteNowResult.FreeAccessActive,
 		{ Status: SubscriptionStatus.Canceled } => null,
+		{ } s when HasPaidBeforeCheckout(s) => DeleteNowResult.StripeSubscriptionLive,
 		{ Status: SubscriptionStatus.Trialing, StripeSubscriptionId: null } => null,
 		_ => DeleteNowResult.StripeSubscriptionLive,
 	};
@@ -204,6 +208,13 @@ public sealed class SchoolDeletionService(
 		await db.Staff.IgnoreQueryFilters().AnyAsync(s => s.TenantId == schoolId && s.KeycloakSubject == subject, cancellationToken)
 		|| await db.Parents.IgnoreQueryFilters().AnyAsync(p => p.TenantId == schoolId && p.KeycloakSubject == subject, cancellationToken)
 		|| await db.BoardMembers.IgnoreQueryFilters().AnyAsync(b => b.TenantId == schoolId && b.KeycloakSubject == subject, cancellationToken);
+
+	/// <summary>
+	/// The first payment can arrive before the checkout event that links the subscription and stops the clock.
+	/// Until then the school still looks like an ended trial, but it is a customer.
+	/// </summary>
+	private static bool HasPaidBeforeCheckout(Subscription sub) =>
+		sub is { Status: SubscriptionStatus.Trialing, FirstPaidAt: not null };
 
 	private static bool IsDeletionDue(DateTimeOffset canceledAt, DateTimeOffset warnedAt, DateTimeOffset now) =>
 		canceledAt <= now - RetentionPeriod && warnedAt <= now - WarningNotice;
@@ -339,9 +350,14 @@ public sealed class SchoolDeletionService(
 		foreach (var entityType in model.GetEntityTypes().Where(t => !IsTenantScoped(t)))
 		{
 			// SchoolDeletionRecord outlives the school on purpose; PruneDeletionRecordsAsync removes it.
+			// Partners belong to no school. Their referrals and commissions are bookkeeping that must
+			// outlive it: the school's name and amounts, no personal data.
 			var handledExplicitly = entityType.ClrType == typeof(Subscription)
 				|| entityType.ClrType == typeof(SubscriptionModuleItem)
-				|| entityType.ClrType == typeof(SchoolDeletionRecord);
+				|| entityType.ClrType == typeof(SchoolDeletionRecord)
+				|| entityType.ClrType == typeof(Partner)
+				|| entityType.ClrType == typeof(PartnerReferral)
+				|| entityType.ClrType == typeof(PartnerCommission);
 			var cascades = entityType.GetForeignKeys().Any(fk =>
 				fk.IsRequired && fk.DeleteBehavior == DeleteBehavior.Cascade && IsTenantScoped(fk.PrincipalEntityType));
 			if (!handledExplicitly && !cascades)
@@ -426,23 +442,23 @@ public sealed class SchoolDeletionService(
 
 		var html = EmailTemplate.Wrap(Subject, $"""
 			<h1>{name}s data slettes {date}</h1>
-			<p>Skolens abonnement på Skoleoverblikket er opsagt. Som beskrevet i vores privatlivspolitik
+			<p>Skolens abonnement eller prøveperiode på Skoleoverblikket er slut. Som beskrevet i vores privatlivspolitik
 			sletter vi derfor alle skolens data permanent {date}: skemaer, klasser, medarbejdere, elever,
 			forældre, beskeder, fravær og uploadede filer. Sletningen kan ikke fortrydes.</p>
 			<p>Log ind og hent det, I vil gemme, inden da.</p>
 			<div class="btn-wrapper"><a class="btn" href="{exportUrl}">Log ind og eksporter data</a></div>
-			<p>Vil I fortsætte med Skoleoverblikket, kan I forny abonnementet under Abonnement, så slettes intet.</p>
+			<p>Vil I fortsætte med Skoleoverblikket, så køb eller forny abonnementet under Abonnement, så slettes intet.</p>
 			<p class="notice">Spørgsmål? Skriv til <a href="mailto:kontakt@skoleoverblikket.dk">kontakt@skoleoverblikket.dk</a>.</p>
 			""");
 
 		var text = $"""
 			{schoolName}s data slettes {date}
 
-			Skolens abonnement på Skoleoverblikket er opsagt. Som beskrevet i vores privatlivspolitik sletter vi derfor alle skolens data permanent {date}. Sletningen kan ikke fortrydes.
+			Skolens abonnement eller prøveperiode på Skoleoverblikket er slut. Som beskrevet i vores privatlivspolitik sletter vi derfor alle skolens data permanent {date}. Sletningen kan ikke fortrydes.
 
 			Log ind og hent det, I vil gemme, inden da: {exportUrl}
 
-			Vil I fortsætte, kan I forny abonnementet under Abonnement, så slettes intet.
+			Vil I fortsætte, så køb eller forny abonnementet under Abonnement, så slettes intet.
 
 			Spørgsmål? Skriv til kontakt@skoleoverblikket.dk.
 			""";

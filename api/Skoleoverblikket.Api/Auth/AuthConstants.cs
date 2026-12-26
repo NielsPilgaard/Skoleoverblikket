@@ -7,6 +7,9 @@ public static class Roles
 	public const string Parent = "parent";
 	public const string SuperAdmin = "superadmin";
 	public const string Board = "board";
+
+	/// <summary>A sales partner. Not a school role: only a login without a school can have it.</summary>
+	public const string Partner = "partner";
 }
 
 public static class Policies

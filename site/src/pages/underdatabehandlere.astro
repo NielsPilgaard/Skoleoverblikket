@@ -2,6 +2,7 @@
 import {
   DPA_UPDATED,
   SUB_PROCESSOR_NOTICE_DAYS,
+  SUB_PROCESSOR_OBJECTION_DAYS,
   SUB_PROCESSORS,
 } from '../../../web/src/content/dataProcessing'
 import MailLink from '../components/legal/MailLink.astro'
@@ -16,7 +17,7 @@ import LegalPage from '../layouts/LegalPage.astro'
 >
   <p>
     Skoleoverblikket bruger disse leverandører (underdatabehandlere) til at behandle skolens
-    personoplysninger. De er bundet af tilsvarende databeskyttelsesforpligtelser som os, jf.{' '}
+    personoplysninger. De er bundet af de samme databeskyttelsesforpligtelser som os, jf.{' '}
     <a href="/databehandleraftale" class="text-brand-700 hover:underline">
       databehandleraftalen
     </a>
@@ -36,6 +37,8 @@ import LegalPage from '../layouts/LegalPage.astro'
           <dd>{p.data}</dd>
           <dt class="text-gray-500">Placering</dt>
           <dd>{p.location}</dd>
+          <dt class="text-gray-500">Overførsel</dt>
+          <dd>{p.transfer}</dd>
         </dl>
       </li>
     ))}
@@ -45,7 +48,7 @@ import LegalPage from '../layouts/LegalPage.astro'
     <p>
       Før vi tager en ny underdatabehandler i brug eller udskifter en eksisterende, får skolens
       administratorer besked på e-mail mindst {SUB_PROCESSOR_NOTICE_DAYS} dage før. Skolen kan
-      gøre indsigelse ved at skrive til <MailLink />.
+      gøre indsigelse inden for {SUB_PROCESSOR_OBJECTION_DAYS} dage ved at skrive til <MailLink />.
     </p>
   </Section>
 </LegalPage>

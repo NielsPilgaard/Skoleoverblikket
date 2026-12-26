@@ -157,7 +157,8 @@ else {
     try {
         $created = Invoke-RestMethod -Method Post -Uri "$app/api/v1/tenants" -ContentType "application/json; charset=utf-8" -Body (ConvertTo-Json -Compress @{
                 name = $SchoolName; adminEmail = $user; adminFirstName = "Smoke"; adminLastName = "Test"
-                adminPassword = $password; acceptDataProcessingAgreement = $true
+                adminPassword = $password; legalName = $SchoolName; cvr = "00000000"
+                acceptDataProcessingAgreement = $true
             })
     }
     catch {
@@ -169,9 +170,6 @@ else {
     }
     $token = $created.accessToken
     $tenantId = $created.id
-    # The backoffice lists only schools with a subscription, and signup starts none. Starting it now lets a
-    # later run that has lost the login still find this school, instead of signing up a second one.
-    Invoke-Api $token GET "billing/subscription" | Out-Null
 }
 
 # ── Free access ─────────────────────────────────────────────────────────────────

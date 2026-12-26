@@ -15,6 +15,7 @@ using Skoleoverblikket.ServiceDefaults;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.AddServiceDefaults();
+builder.AddTelemetryScrubbing();
 
 // No RequestQuery: query strings carry invitation/export tokens and free-text
 // searches (names), and these logs are shipped to Grafana Cloud.

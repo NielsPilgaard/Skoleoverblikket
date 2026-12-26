@@ -20,7 +20,8 @@ public sealed record SchoolRoles(
 	string? Acting,
 	bool IsAdmin,
 	bool IsSuperAdmin,
-	ActingAsError? Error);
+	ActingAsError? Error,
+	bool IsPartner = false);
 
 public enum ActingAsError
 {
@@ -37,7 +38,8 @@ public enum ActingAsError
 /// the token, so a stale Keycloak role grants nothing. Only <c>superadmin</c> is read from Keycloak's
 /// <c>realm_access</c>. A person can hold several school roles; the request acts as exactly one, chosen
 /// by the <c>X-Acting-As</c> header or the default order staff, parent, board. <c>admin</c> is only
-/// kept when acting as staff. See docs/AUTHORIZATION.md, "Roles".
+/// kept when acting as staff. A login without a school can be a <c>partner</c> instead, from the active
+/// Partner row that matches its <c>sub</c>. See docs/AUTHORIZATION.md, "Roles".
 /// </summary>
 public sealed class SchoolRolesClaimsTransformer(
 	AppDbContext db,
@@ -88,6 +90,11 @@ public sealed class SchoolRolesClaimsTransformer(
 			claims.Add(new Claim(identity.RoleClaimType, Roles.SuperAdmin));
 		}
 
+		if (roles.IsPartner)
+		{
+			claims.Add(new Claim(identity.RoleClaimType, Roles.Partner));
+		}
+
 		if (roles.Acting is not null)
 		{
 			claims.Add(new Claim(identity.RoleClaimType, roles.Acting));
@@ -104,9 +111,17 @@ public sealed class SchoolRolesClaimsTransformer(
 	private async Task<SchoolRoles> ResolveAsync(ClaimsPrincipal principal, string? subject, Guid? tenantId, string? actingAsHeader)
 	{
 		var isSuperAdmin = ReadRealmRoles(principal).Contains(Roles.SuperAdmin);
-		if (string.IsNullOrEmpty(subject) || tenantId is not { } schoolId)
+		if (string.IsNullOrEmpty(subject))
 		{
 			return new SchoolRoles(subject, tenantId, [], null, false, isSuperAdmin, null);
+		}
+
+		if (tenantId is not { } schoolId)
+		{
+			// A tenant_id claim that isn't a school id still means a school login, so it is no partner.
+			var isPartner = principal.FindFirst("tenant_id") is null
+				&& await db.Partners.AnyAsync(p => p.KeycloakSubject == subject && p.IsActive);
+			return new SchoolRoles(subject, tenantId, [], null, false, isSuperAdmin, null, isPartner);
 		}
 
 		// HttpTenantContext reads HttpContext.User, which isn't set while authentication runs, so the

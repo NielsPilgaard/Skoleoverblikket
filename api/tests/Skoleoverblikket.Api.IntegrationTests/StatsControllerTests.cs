@@ -526,7 +526,7 @@ public sealed class StatsControllerTests(ApiFactory factory)
 		var timeSlot = await TestDataBuilder.CreateTimeSlotAsync(
 			_factory.Services, tenantId, new TimeOnly(8, 0), new TimeOnly(8, 45));
 
-		var today = DateOnly.FromDateTime(DateTime.UtcNow).DayOfWeek;
+		var today = AbsenceTestKit.DanishToday().DayOfWeek;
 		var notToday = today == DayOfWeek.Monday ? DayOfWeek.Tuesday : DayOfWeek.Monday;
 
 		// Caller's lesson today — should appear.
@@ -565,7 +565,7 @@ public sealed class StatsControllerTests(ApiFactory factory)
 		var timeSlot = await TestDataBuilder.CreateTimeSlotAsync(
 			_factory.Services, tenantId, new TimeOnly(9, 0), new TimeOnly(9, 45));
 
-		var today = DateOnly.FromDateTime(DateTime.UtcNow).DayOfWeek;
+		var today = AbsenceTestKit.DanishToday().DayOfWeek;
 		var slot = await TestDataBuilder.CreateSchemaSlotAsync(
 			_factory.Services, tenantId, schema.Id, timeSlot.Id, course.Id, teacher.Id, today);
 

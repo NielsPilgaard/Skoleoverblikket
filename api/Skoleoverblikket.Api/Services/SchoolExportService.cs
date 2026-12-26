@@ -29,7 +29,12 @@ public sealed class SchoolExportService(
 {
 	/// <summary>Billing state kept per subscription, not per school, and holding only Stripe ids.</summary>
 	// Billing, and the backup console's ledger of deleted schools (a school that can export isn't in it).
-	private static readonly HashSet<Type> NotExported = [typeof(Subscription), typeof(SubscriptionModuleItem), typeof(SchoolDeletionRecord)];
+	// Partners: our agreement with the partner, including commission terms, not the school's data.
+	private static readonly HashSet<Type> NotExported =
+	[
+		typeof(Subscription), typeof(SubscriptionModuleItem), typeof(SchoolDeletionRecord),
+		typeof(Partner), typeof(PartnerReferral), typeof(PartnerCommission),
+	];
 
 	/// <summary>
 	/// Invitation tokens are live credentials: anyone holding one can accept the invitation.

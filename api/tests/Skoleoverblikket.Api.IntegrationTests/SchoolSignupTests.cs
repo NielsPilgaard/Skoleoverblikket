@@ -20,6 +20,8 @@ public sealed class SchoolSignupTests(ApiFactory factory)
 			AdminFirstName: "Hanne",
 			AdminLastName: "Kontor",
 			AdminPassword: "hemmeligt-123",
+			LegalName: "Den Selvejende Institution Rolle Friskole",
+			Cvr: "12345678",
 			AcceptDataProcessingAgreement: true));
 		var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>();
 
@@ -37,10 +39,31 @@ public sealed class SchoolSignupTests(ApiFactory factory)
 			AdminFirstName: "Hanne",
 			AdminLastName: "Kontor",
 			AdminPassword: email,
+			LegalName: "Den Selvejende Institution Rolle Friskole",
+			Cvr: "12345678",
 			AcceptDataProcessingAgreement: true));
 		var problem = await response.Content.ReadFromJsonAsync<ValidationProblemDetails>();
 
 		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
 		await Assert.That(problem!.Errors["AdminPassword"]).Contains(PasswordRules.IsEmailMessage);
+	}
+
+	[Test]
+	public async Task WithoutLegalNameAndCvr_IsAFieldError_BeforeKeycloakIsCalled()
+	{
+		var response = await factory.CreateClient().PostAsJsonAsync("/api/v1/tenants", new CreateTenantRequest(
+			Name: "Uden CVR Friskole",
+			AdminEmail: $"uden-cvr-{Guid.NewGuid():N}@skole.dk",
+			AdminFirstName: "Hanne",
+			AdminLastName: "Kontor",
+			AdminPassword: "hemmeligt-123",
+			LegalName: "",
+			Cvr: "1234",
+			AcceptDataProcessingAgreement: true));
+		var problem = await response.Content.ReadFromJsonAsync<ValidationProblemDetails>();
+
+		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
+		await Assert.That(problem!.Errors["LegalName"]).Contains(LegalPartyRules.NameMessage);
+		await Assert.That(problem.Errors["Cvr"]).Contains(LegalPartyRules.CvrMessage);
 	}
 }

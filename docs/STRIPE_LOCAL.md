@@ -52,8 +52,9 @@ The API itself (`Stripe:SecretKey` in `appsettings.Development.json`) and the `s
 | `checkout.session.completed` | Creates/links subscription record, sets status to `Active`, persists the checked-out `Interval` |
 | `customer.subscription.updated` | Syncs status from Stripe (e.g. trial → active, active → past_due); syncs `Interval` if the Price's recurring interval changed — driven by `POST /api/v1/billing/interval` (`SwitchIntervalAsync`), not Stripe Portal, which has plan/interval switching disabled (see `SubscriptionService.CreateBillingPortalSessionAsync`) |
 | `customer.subscription.deleted` | Sets status to `Canceled` |
-| `invoice.payment_succeeded` | Sets status to `Active`, updates `CurrentPeriodEnd` |
+| `invoice.payment_succeeded` | Sets status to `Active`. Above 0 kr.: sets `FirstPaidAt` once and adds the partner's commission, if the school has a partner |
 | `invoice.payment_failed` | Sets status to `PastDue` |
+| `charge.refunded` | Takes back the partner's commission on the refunded share |
 
 ---
 
