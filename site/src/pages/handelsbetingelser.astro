@@ -1,0 +1,122 @@
+---
+import {
+  ASSISTANCE_HOURLY_RATE,
+  COMPANY,
+  DPA_UPDATED,
+  DPA_VERSION,
+  RETENTION_DAYS_AFTER_CANCELLATION,
+} from '../../../web/src/content/dataProcessing'
+import Li from '../components/legal/Li.astro'
+import List from '../components/legal/List.astro'
+import MailLink from '../components/legal/MailLink.astro'
+import Section from '../components/legal/Section.astro'
+import LegalPage from '../layouts/LegalPage.astro'
+
+/**
+ * Terms of service, accepted together with the databehandleraftale and under the same version number.
+ * Changing the text follows the same steps: see databehandleraftale.astro.
+ */
+---
+
+<LegalPage
+  title="Handelsbetingelser"
+  description="Vilkår for skolens abonnement på Skoleoverblikket: prøveperiode, pris, betaling, opsigelse, ansvar og værneting."
+  updated={`Version ${DPA_VERSION} · ${DPA_UPDATED}`}
+>
+  <Section title="1. Aftalen">
+    <p>
+      Betingelserne gælder mellem skolen og {COMPANY.name}, CVR {COMPANY.cvr}, {COMPANY.address}, som driver Skoleoverblikket. En administrator accepterer dem på skolens vegne, når skolen oprettes, eller senere i Skoleoverblikket, og bekræfter dermed at have bemyndigelse til det.
+    </p>
+    <p>
+      Betingelserne accepteres sammen med{' '}<a href="/databehandleraftale" class="text-brand-700 hover:underline">databehandleraftalen</a>, som går forud, når det gælder behandlingen af personoplysninger. Skoleoverblikket er til skoler og andre institutioner, ikke til forbrugere.
+    </p>
+  </Section>
+
+  <Section title="2. Prøveperiode, pris og betaling">
+    <p>
+      Skolen kan prøve Skoleoverblikket gratis i 30 dage uden kreditkort. Køber skolen ikke abonnement, kan den ikke længere ændre noget i Skoleoverblikket, når prøveperioden er slut, men stadig læse og hente sine data, se afsnit 3.
+    </p>
+    <p>
+      Abonnementet betales forud pr. måned eller pr. år med kort via Stripe til den pris, der står på{' '}<a href="/#priser" class="text-brand-700 hover:underline">vores hjemmeside</a>, når skolen køber. Tilvalgte moduler betales sammen med abonnementet. Abonnementet fornyes automatisk for samme periode, indtil det opsiges.
+    </p>
+    <p>
+      Vi kan ændre priserne med mindst 60 dages varsel på e-mail. En ny pris gælder tidligst fra næste fornyelse. Lykkes en betaling ikke, prøver vi igen og giver besked. Lykkes det fortsat ikke, kan vi lukke for ændringer i Skoleoverblikket og afslutte abonnementet.
+    </p>
+  </Section>
+
+  <Section title="3. Opsigelse og ophør">
+    <p>
+      Der er ingen bindingsperiode. Skolen kan når som helst opsige under Abonnement i Skoleoverblikket, og opsigelsen gælder fra udgangen af den periode, der er betalt for. Betalte perioder refunderes ikke, medmindre det står i disse betingelser eller i databehandleraftalen.
+    </p>
+    <p>
+      Vi kan opsige aftalen med 90 dages varsel. I så fald får skolen forudbetalt abonnement for den resterende periode tilbage. Begge parter kan ophæve aftalen, hvis den anden part misligholder den væsentligt og ikke har bragt forholdet i orden senest 14 dage efter en skriftlig påmindelse.
+    </p>
+    <p>
+      Efter ophør kan skolen hente sine data i {RETENTION_DAYS_AFTER_CANCELLATION} dage, og derefter slettes de permanent. Det gælder også, når en prøveperiode slutter uden køb. Reglerne står i databehandleraftalens afsnit 10.
+    </p>
+  </Section>
+
+  <Section title="4. Skolens ansvar">
+    <List>
+      <Li>
+        Skolen har ansvaret for det indhold, skolen og dens brugere lægger i Skoleoverblikket, og for, at det er lovligt.
+      </Li>
+      <Li>
+        Skolen bestemmer, hvem der er administrator, og hvilke rettigheder brugerne får, og fjerner adgangen for dem, der ikke længere skal have den.
+      </Li>
+      <Li>
+        Skolen kontrollerer selv skemaer, timetal, rapporter og AI-forslag, før de bruges. Skolen har fortsat ansvaret for at opfylde lovkrav, fx om timetal, elevfravær og tilsyn.
+      </Li>
+      <Li>
+        Skolen og dens brugere passer på deres login og må ikke forsøge at omgå sikkerheden eller forstyrre driften.
+      </Li>
+    </List>
+  </Section>
+
+  <Section title="5. Tjenesten">
+    <p>
+      Vi stræber efter, at Skoleoverblikket altid er tilgængeligt, men garanterer ikke en bestemt oppetid. Planlagt vedligeholdelse lægger vi så vidt muligt uden for skoletiden. Vi udvikler løbende tjenesten og kan ændre funktioner. Fjerner vi en væsentlig funktion, som skolen betaler for, giver vi besked mindst 30 dage før, og skolen kan opsige og få forudbetalt abonnement for den resterende periode tilbage.
+    </p>
+    <p>
+      Skolen ejer sine egne data. Vi har rettighederne til selve Skoleoverblikket, og skolen får ret til at bruge det i abonnementsperioden.
+    </p>
+    <p>
+      Support på e-mail og hjælp til at flytte skema og stamdata til Skoleoverblikket er gratis. Andet arbejde aftales på forhånd og koster {ASSISTANCE_HOURLY_RATE} i timen.
+    </p>
+  </Section>
+
+  <Section title="6. Ansvar">
+    <p>
+      Parterne er ansvarlige efter dansk rets almindelige regler med disse begrænsninger:
+    </p>
+    <List>
+      <Li>
+        Ingen af parterne er ansvarlige for indirekte tab, fx driftstab, tabt fortjeneste, spildt arbejdstid eller udgifter til at genskabe data.
+      </Li>
+      <Li>
+        Vores samlede ansvar over for skolen kan i en periode på 12 måneder ikke overstige det beløb, skolen har betalt for Skoleoverblikket i de 12 måneder før den hændelse, der begrunder kravet. Det gælder også krav efter databehandleraftalen.
+      </Li>
+    </List>
+    <p>
+      Begrænsningerne gælder ikke ved forsæt eller grov uagtsomhed. De begrænser heller ikke registrerede personers ret til erstatning efter GDPR artikel 82 eller fordelingen af et sådant ansvar mellem parterne efter artikel 82, stk. 5, og ikke ansvar, der efter loven ikke kan begrænses.
+    </p>
+    <p>
+      Ingen af parterne er ansvarlige for forhold uden for deres kontrol, som de ikke burde have forudset eller kunne have undgået, fx omfattende strøm- eller netværksnedbrud, naturkatastrofer eller myndighedspåbud.
+    </p>
+  </Section>
+
+  <Section title="7. Ændringer">
+    <p>
+      Ændrer vi betingelserne, får de et nyt versionsnummer, og skolens administratorer bliver bedt om at acceptere dem i Skoleoverblikket. Indtil da gælder den version, skolen har accepteret. Reglerne om ændringer i databehandleraftalens afsnit 12 gælder også her.
+    </p>
+  </Section>
+
+  <Section title="8. Lovvalg, værneting og kontakt">
+    <p>
+      Aftalen er underlagt dansk ret. Uenigheder, vi ikke kan løse sammen, afgøres ved de danske domstole med Retten i Randers som værneting i første instans.
+    </p>
+    <p>
+      Spørgsmål: <MailLink />.
+    </p>
+  </Section>
+</LegalPage>

@@ -134,4 +134,5 @@ With `CLAUDE_CODE_REMOTE=true` there is no Docker, so the steps above don't appl
 | [docs/PERFORMANCE.md](docs/PERFORMANCE.md) | Prod load-test numbers, the knee, schools per VPS |
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Production environment variables |
 | [docs/RESTORE.md](docs/RESTORE.md) | Incident runbook: backup console, restore wizard, A/B volume flip, WAL gaps, VPS gone |
+| [docs/BREACH.md](docs/BREACH.md) | Personal data breach: steps, 48-hour notice to schools, email template |
 | [docs/STRIPE_LOCAL.md](docs/STRIPE_LOCAL.md) | Testing Stripe flows locally with the Stripe CLI |

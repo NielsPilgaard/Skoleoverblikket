@@ -1,10 +1,11 @@
 import { useState, useEffect, useRef } from 'react'
 import { Helmet } from 'react-helmet-async'
-import { SITE_URL } from '../constants/site'
 import keycloak, { seedPostSignupToken } from '../auth/keycloak'
 import { BILLING_INTERVAL_STORAGE_KEY, parseBillingInterval } from '../lib/billingInterval'
 import { problemDetail } from '../lib/problem'
 import { postApiV1Tenants } from '../api/generated/sdk.gen'
+import AgreementLinks from '../components/AgreementLinks'
+import LegalPartyFields, { isCvr } from '../components/LegalPartyFields'
 
 const SELF_SERVE_ENABLED = true
 
@@ -14,6 +15,8 @@ interface ValidationErrors {
   adminFirstName?: string
   adminLastName?: string
   adminPassword?: string
+  legalName?: string
+  cvr?: string
   acceptDataProcessingAgreement?: string
   general?: string
 }
@@ -25,6 +28,8 @@ export default function SignupPage() {
   const [adminEmail, setAdminEmail] = useState('')
   const [adminPassword, setAdminPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
+  const [legalName, setLegalName] = useState('')
+  const [cvr, setCvr] = useState('')
   const [acceptDpa, setAcceptDpa] = useState(false)
   const [pending, setPending] = useState(false)
   const [errors, setErrors] = useState<ValidationErrors>({})
@@ -50,6 +55,8 @@ export default function SignupPage() {
           adminFirstName,
           adminLastName,
           adminPassword,
+          legalName,
+          cvr,
           acceptDataProcessingAgreement: acceptDpa,
         },
       })
@@ -319,6 +326,16 @@ export default function SignupPage() {
             )}
           </div>
 
+          <LegalPartyFields
+            schoolName={name}
+            legalName={legalName}
+            onLegalNameChange={setLegalName}
+            legalNameError={errors.legalName}
+            cvr={cvr}
+            onCvrChange={setCvr}
+            cvrError={errors.cvr}
+          />
+
           <div>
             <label className="flex items-start gap-2.5 text-sm text-gray-700 cursor-pointer">
               <input
@@ -329,17 +346,7 @@ export default function SignupPage() {
                 className="mt-0.5 h-4 w-4 rounded-sm border-gray-300 text-brand-600 focus:ring-brand-500"
               />
               <span>
-                Jeg accepterer{' '}
-                <a
-                  href={`${SITE_URL}/databehandleraftale`}
-                  data-testid="signup-dpa-link"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-brand-600 hover:underline"
-                >
-                  databehandleraftalen
-                </a>{' '}
-                på vegne af skolen.
+                Jeg accepterer <AgreementLinks /> på vegne af skolen.
               </span>
             </label>
             {errors.acceptDataProcessingAgreement && (
@@ -359,6 +366,8 @@ export default function SignupPage() {
               !adminFirstName.trim() ||
               !adminLastName.trim() ||
               !adminPassword ||
+              !legalName.trim() ||
+              !isCvr(cvr) ||
               !acceptDpa ||
               pending
             }

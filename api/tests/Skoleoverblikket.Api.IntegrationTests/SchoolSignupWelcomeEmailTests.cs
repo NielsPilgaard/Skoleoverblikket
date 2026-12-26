@@ -1,11 +1,14 @@
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Skoleoverblikket.Api.Auth;
+using Skoleoverblikket.Api.Data;
 using Skoleoverblikket.Api.IntegrationTests.Infrastructure;
+using Skoleoverblikket.Api.Models;
 using Skoleoverblikket.Api.Services;
 
 namespace Skoleoverblikket.Api.IntegrationTests;
@@ -38,6 +41,8 @@ public sealed class SchoolSignupWelcomeEmailTests(ApiFactory factory)
 		AdminFirstName: "Hanne",
 		AdminLastName: "Kontor",
 		AdminPassword: "hemmeligt-123",
+		LegalName: "Den Selvejende Institution Rolle Friskole",
+		Cvr: "12345678",
 		AcceptDataProcessingAgreement: true);
 
 	/// <summary>Welcome emails only: other tests may email every school (sub-processor notice).</summary>
@@ -47,6 +52,24 @@ public sealed class SchoolSignupWelcomeEmailTests(ApiFactory factory)
 	private Task RunJobAsync(TimeSpan afterSignup) =>
 		WelcomeEmailJob.RunAsync(factory.Services.GetRequiredService<IServiceScopeFactory>(), NullLogger.Instance,
 			DateTimeOffset.UtcNow + afterSignup, CancellationToken.None);
+
+	[Test]
+	public async Task Signup_StartsTheTrial_AndRecordsWhoTheAgreementIsWith()
+	{
+		await using var signupFactory = SignupFactory();
+		var response = await signupFactory.CreateClient().PostAsJsonAsync("/api/v1/tenants", Signup($"trial-{Guid.NewGuid():N}@skole.dk"));
+		var school = (await response.Content.ReadFromJsonAsync<TenantCreatedDto>())!;
+
+		using var scope = factory.Services.CreateScope();
+		var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+		// No tenant in this scope, so the filters are skipped and the school is named.
+		var sub = await db.Subscriptions.AsNoTracking().SingleAsync(s => s.SchoolId == school.Id);
+		await Assert.That(sub.Status).IsEqualTo(SubscriptionStatus.Trialing);
+		await Assert.That(sub.TrialEnd).IsGreaterThan(DateTimeOffset.UtcNow.AddDays(29));
+		var acceptance = await db.DataProcessingAgreementAcceptances.IgnoreQueryFilters().AsNoTracking().SingleAsync(a => a.TenantId == school.Id);
+		await Assert.That(acceptance.LegalName).IsEqualTo("Den Selvejende Institution Rolle Friskole");
+		await Assert.That(acceptance.Cvr).IsEqualTo("12345678");
+	}
 
 	[Test]
 	public async Task Signup_SendsOnePersonalWelcomeEmailToAdminADayLater()

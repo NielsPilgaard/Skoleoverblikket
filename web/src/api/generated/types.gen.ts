@@ -54,6 +54,8 @@ export type AbsentStudentRequest = {
 
 export type AcceptDataProcessingAgreementRequest = {
     version: string;
+    legalName: string;
+    cvr: string;
 };
 
 export type AccountServiceAccountCredentialDto = {
@@ -462,6 +464,12 @@ export type ClassesControllerYearRollRequest = {
     create?: Array<ClassesControllerYearRollCreateEntry>;
 };
 
+export type CompanyDto = {
+    name: string;
+    cvr: string;
+    address?: string | null;
+};
+
 export type ConflictInfo = {
     type: ConflictType;
     slotAId: string;
@@ -589,6 +597,8 @@ export type CreateTenantRequest = {
     adminFirstName: string;
     adminLastName: string;
     adminPassword: string;
+    legalName: string;
+    cvr: string;
     acceptDataProcessingAgreement: boolean;
 };
 
@@ -598,6 +608,8 @@ export type DataProcessingAgreementStatusDto = {
     acceptedVersion?: string | null;
     acceptedAt?: string | null;
     acceptedByName?: string | null;
+    legalName?: string | null;
+    cvr?: string | null;
 };
 
 export type DayOfWeek = 'Sunday' | 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday';
@@ -3049,6 +3061,24 @@ export type DeleteApiV1ClassesByClassIdPermissionsByStaffIdResponses = {
      */
     200: unknown;
 };
+
+export type GetApiV1CompanyLookupData = {
+    body?: never;
+    path?: never;
+    query: {
+        query: string;
+    };
+    url: '/api/v1/company-lookup';
+};
+
+export type GetApiV1CompanyLookupResponses = {
+    /**
+     * OK
+     */
+    200: CompanyDto;
+};
+
+export type GetApiV1CompanyLookupResponse = GetApiV1CompanyLookupResponses[keyof GetApiV1CompanyLookupResponses];
 
 export type GetApiV1ComplianceCoverageCoverageData = {
     body?: never;

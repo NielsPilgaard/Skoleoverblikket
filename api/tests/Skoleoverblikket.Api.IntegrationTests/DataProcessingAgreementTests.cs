@@ -48,8 +48,9 @@ public sealed class DataProcessingAgreementTests(ApiFactory factory)
 	private static async Task<DataProcessingAgreementStatusDto> StatusAsync(HttpClient client) =>
 		(await client.GetFromJsonAsync<DataProcessingAgreementStatusDto>("/api/v1/data-processing-agreement", JsonOpts))!;
 
-	private static Task<HttpResponseMessage> AcceptAsync(HttpClient client, string version) =>
-		client.PostAsJsonAsync("/api/v1/data-processing-agreement/acceptance", new AcceptDataProcessingAgreementRequest(version), JsonOpts);
+	private static Task<HttpResponseMessage> AcceptAsync(
+		HttpClient client, string version, string legalName = "Lærkely Friskole S/I", string cvr = "12345678") =>
+		client.PostAsJsonAsync("/api/v1/data-processing-agreement/acceptance", new AcceptDataProcessingAgreementRequest(version, legalName, cvr), JsonOpts);
 
 	[Test]
 	public async Task NewSchool_HasNotAccepted()
@@ -83,6 +84,38 @@ public sealed class DataProcessingAgreementTests(ApiFactory factory)
 		await Assert.That(status.AcceptedAt).IsNotNull();
 
 		await Assert.That((await StatusAsync(otherAdmin)).AcceptedCurrentVersion).IsFalse();
+	}
+
+	[Test]
+	[Arguments("12 34 56 78")]
+	[Arguments("1 2345678")]
+	public async Task Acceptance_RecordsTheLegalParty(string cvr)
+	{
+		var (_, admin) = await SeedSchoolAsync();
+
+		var response = await AcceptAsync(admin, DataProcessingAgreementService.CurrentVersion, " Syddjurs Kommune ", cvr);
+
+		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.NoContent);
+		var status = await StatusAsync(admin);
+		await Assert.That(status.LegalName).IsEqualTo("Syddjurs Kommune");
+		await Assert.That(status.Cvr).IsEqualTo("12345678");
+	}
+
+	[Test]
+	[Arguments("", "12345678")]
+	[Arguments("   ", "12345678")]
+	[Arguments("Lærkely Friskole S/I", "")]
+	[Arguments("Lærkely Friskole S/I", "1234567")]
+	[Arguments("Lærkely Friskole S/I", "123456789")]
+	[Arguments("Lærkely Friskole S/I", "DK123456")]
+	public async Task AcceptanceWithoutAValidLegalParty_Returns400(string legalName, string cvr)
+	{
+		var (_, admin) = await SeedSchoolAsync();
+
+		var response = await AcceptAsync(admin, DataProcessingAgreementService.CurrentVersion, legalName, cvr);
+
+		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
+		await Assert.That((await StatusAsync(admin)).AcceptedCurrentVersion).IsFalse();
 	}
 
 	[Test]

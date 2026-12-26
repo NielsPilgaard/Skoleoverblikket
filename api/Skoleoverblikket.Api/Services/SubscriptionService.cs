@@ -81,7 +81,14 @@ public sealed class SubscriptionService(
 			return FreeAccessResult.SchoolNotFound;
 		}
 
-		var sub = await GetOrCreateAsync(schoolId, cancellationToken);
+		await GetOrCreateAsync(schoolId, cancellationToken);
+		await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+		var sub = await LockSubscriptionForUpdateAsync(schoolId, cancellationToken);
+		if (sub is null)
+		{
+			return FreeAccessResult.SchoolNotFound; // Deleted since the check above.
+		}
+
 		if (sub.Status == SubscriptionStatus.Active
 			|| (sub.StripeSubscriptionId is not null && sub.Status != SubscriptionStatus.Canceled))
 		{
@@ -91,9 +98,9 @@ public sealed class SubscriptionService(
 		sub.FreeAccessGrantedAt = now;
 		sub.FreeAccessLastDay = lastDay;
 
-		// A canceled school's data retention clock (SchoolDeletionService) restarts when the free
-		// access ends.
-		if (sub.Status == SubscriptionStatus.Canceled)
+		// The data retention clock (SchoolDeletionService) of a canceled school or an ended trial
+		// restarts when the free access ends.
+		if (sub.Status == SubscriptionStatus.Canceled || sub.CanceledAt is not null)
 		{
 			sub.CanceledAt = lastDay is { } day ? FreeAccessEnd(day) : null;
 			sub.DeletionWarningSentAt = null;
@@ -101,20 +108,22 @@ public sealed class SubscriptionService(
 
 		sub.UpdatedAt = now;
 		await db.SaveChangesAsync(cancellationToken);
+		await transaction.CommitAsync(cancellationToken);
 		return FreeAccessResult.Granted;
 	}
 
 	/// <summary>Ends the school's free access now. False when the school has no subscription.</summary>
 	public async Task<bool> RevokeFreeAccessAsync(Guid schoolId, CancellationToken cancellationToken = default)
 	{
-		var sub = await db.Subscriptions.FirstOrDefaultAsync(s => s.SchoolId == schoolId, cancellationToken);
+		await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+		var sub = await LockSubscriptionForUpdateAsync(schoolId, cancellationToken);
 		if (sub is null)
 		{
 			return false;
 		}
 
 		var now = DateTimeOffset.UtcNow;
-		if (sub.Status == SubscriptionStatus.Canceled && HasFreeAccess(sub, now))
+		if ((sub.Status == SubscriptionStatus.Canceled || sub.CanceledAt is not null) && HasFreeAccess(sub, now))
 		{
 			sub.CanceledAt = now;
 			sub.DeletionWarningSentAt = null;
@@ -124,8 +133,37 @@ public sealed class SubscriptionService(
 		sub.FreeAccessLastDay = null;
 		sub.UpdatedAt = now;
 		await db.SaveChangesAsync(cancellationToken);
+		await transaction.CommitAsync(cancellationToken);
 		return true;
 	}
+
+	/// <summary>
+	/// Starts the data retention clock (<see cref="SchoolDeletionService"/>) for schools whose trial
+	/// ended without a subscription. The clock starts when this first sees the ended trial, never at
+	/// the old trial end, so a school always gets the full retention period. Spans every school:
+	/// <see cref="LocalSubscription"/> is not tenant-scoped.
+	/// </summary>
+	public async Task<int> StartEndedTrialClocksAsync(DateTimeOffset now, CancellationToken cancellationToken)
+	{
+		var utcNow = now.ToUniversalTime();
+		var today = SchoolDayCalendar.DanishDate(now);
+		return await db.Subscriptions
+			.Where(s => s.CanceledAt == null
+				&& s.Status == SubscriptionStatus.Trialing
+				&& s.StripeSubscriptionId == null
+				&& s.TrialEnd <= utcNow
+				&& (s.FreeAccessGrantedAt == null || s.FreeAccessLastDay < today))
+			.ExecuteUpdateAsync(set => set.SetProperty(s => s.CanceledAt, utcNow), cancellationToken);
+	}
+
+	/// <summary>A new school's 30-day trial. Signup saves it with the school; the caller adds it.</summary>
+	public static LocalSubscription NewTrial(Guid schoolId) => new()
+	{
+		Id = Guid.NewGuid(),
+		SchoolId = schoolId,
+		Status = SubscriptionStatus.Trialing,
+		TrialEnd = DateTimeOffset.UtcNow.AddDays(TrialDays),
+	};
 
 	/// <summary>
 	/// Returns the subscription for the given school, creating a Trialing record if none exists.
@@ -141,13 +179,7 @@ public sealed class SubscriptionService(
 		var school = await db.Schools.IgnoreQueryFilters().FirstOrDefaultAsync(s => s.Id == schoolId, cancellationToken)
 					 ?? throw new InvalidOperationException($"School {schoolId} not found");
 
-		sub = new LocalSubscription
-		{
-			Id = Guid.NewGuid(),
-			SchoolId = schoolId,
-			Status = SubscriptionStatus.Trialing,
-			TrialEnd = DateTimeOffset.UtcNow.AddDays(TrialDays),
-		};
+		sub = NewTrial(schoolId);
 
 		db.Subscriptions.Add(sub);
 
@@ -353,12 +385,26 @@ public sealed class SubscriptionService(
 	// Postgres row lock (SELECT ... FOR UPDATE) on the single Subscription row, held for the
 	// duration of the caller's transaction. Serializes SwitchIntervalAsync against AddModuleAsync
 	// so a concurrent module add can't read a stale sub.Interval mid-switch and price the new
-	// Stripe item on the interval that's about to change out from under it.
-	private async Task<LocalSubscription?> LockSubscriptionForUpdateAsync(Guid schoolId, CancellationToken cancellationToken)
+	// Stripe item on the interval that's about to change out from under it. Webhooks and free access
+	// take the same lock: a decision made on an old copy of the row could start the deletion clock of
+	// a school that just paid, or stop it for one that just canceled.
+	private Task<LocalSubscription?> LockSubscriptionForUpdateAsync(Guid schoolId, CancellationToken cancellationToken) =>
+		LockAsync($"SELECT * FROM \"Subscriptions\" WHERE \"SchoolId\" = {schoolId} FOR UPDATE", cancellationToken);
+
+	// Null when the school has replaced this Stripe subscription, also while this waited for the lock.
+	private Task<LocalSubscription?> LockByStripeSubscriptionAsync(string stripeSubscriptionId, CancellationToken cancellationToken) =>
+		LockAsync($"SELECT * FROM \"Subscriptions\" WHERE \"StripeSubscriptionId\" = {stripeSubscriptionId} FOR UPDATE", cancellationToken);
+
+	private async Task<LocalSubscription?> LockAsync(FormattableString query, CancellationToken cancellationToken)
 	{
-		return await db.Subscriptions
-			.FromSqlInterpolated($"SELECT * FROM \"Subscriptions\" WHERE \"SchoolId\" = {schoolId} FOR UPDATE")
-			.FirstOrDefaultAsync(cancellationToken);
+		var sub = await db.Subscriptions.FromSqlInterpolated(query).FirstOrDefaultAsync(cancellationToken);
+		if (sub is not null)
+		{
+			// EF keeps the values of a row it read before the lock.
+			await db.Entry(sub).ReloadAsync(cancellationToken);
+		}
+
+		return sub;
 	}
 
 	/// <summary>
@@ -630,7 +676,13 @@ public sealed class SubscriptionService(
 			return;
 		}
 
-		var sub = await db.Subscriptions.FirstOrDefaultAsync(s => s.SchoolId == schoolId, cancellationToken);
+		// Asked before the lock, so a slow answer from Stripe doesn't hold the row.
+		var stripeSub = session.SubscriptionId is null
+			? null
+			: await stripeSubscriptionService.GetAsync(session.SubscriptionId, cancellationToken: cancellationToken);
+
+		await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+		var sub = await LockSubscriptionForUpdateAsync(schoolId, cancellationToken);
 		if (sub is null)
 		{
 			logger.LogWarning("SubscriptionService.HandleCheckoutCompletedAsync: Subscription not found for SchoolId {SchoolId}, SessionId {SessionId}", schoolId, session.Id);
@@ -641,14 +693,14 @@ public sealed class SubscriptionService(
 		sub.StripeSubscriptionId = session.SubscriptionId;
 		SetStatus(sub, SubscriptionStatus.Active);
 
-		if (session.SubscriptionId is not null)
+		if (stripeSub is not null)
 		{
-			var stripeSub = await stripeSubscriptionService.GetAsync(session.SubscriptionId, cancellationToken: cancellationToken);
 			ApplyIntervalFromBasePlan(sub, stripeSub);
 		}
 
 		sub.UpdatedAt = DateTimeOffset.UtcNow;
 		await db.SaveChangesAsync(cancellationToken);
+		await transaction.CommitAsync(cancellationToken);
 	}
 
 	private string ResolveModulePriceId(SubscriptionModule module, BillingInterval interval)
@@ -689,8 +741,8 @@ public sealed class SubscriptionService(
 
 	private async Task HandleSubscriptionChangedAsync(StripeSubscription stripeSub, CancellationToken cancellationToken)
 	{
-		var sub = await db.Subscriptions.FirstOrDefaultAsync(
-			s => s.StripeSubscriptionId == stripeSub.Id, cancellationToken);
+		await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+		var sub = await LockByStripeSubscriptionAsync(stripeSub.Id, cancellationToken);
 		if (sub is null)
 		{
 			logger.LogWarning("SubscriptionService.HandleSubscriptionChangedAsync: Subscription not found for StripeSubscriptionId {StripeSubscriptionId}", stripeSub.Id);
@@ -725,6 +777,7 @@ public sealed class SubscriptionService(
 			: null;
 		sub.UpdatedAt = DateTimeOffset.UtcNow;
 		await db.SaveChangesAsync(cancellationToken);
+		await transaction.CommitAsync(cancellationToken);
 	}
 
 	private async Task HandleInvoicePaymentSucceededAsync(Invoice invoice, CancellationToken cancellationToken)
@@ -734,17 +787,24 @@ public sealed class SubscriptionService(
 			return;
 		}
 
-		var sub = await db.Subscriptions.FirstOrDefaultAsync(
-			s => s.StripeSubscriptionId == invoice.SubscriptionId, cancellationToken);
+		await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+		var sub = await LockByStripeSubscriptionAsync(invoice.SubscriptionId, cancellationToken);
 		if (sub is null)
 		{
 			logger.LogWarning("SubscriptionService.HandleInvoicePaymentSucceededAsync: Subscription not found for StripeSubscriptionId {StripeSubscriptionId}, InvoiceId {InvoiceId}", invoice.SubscriptionId, invoice.Id);
 			return;
 		}
 
+		// Stripe never reopens a canceled subscription, so this invoice is late or an old one.
+		if (sub.Status == SubscriptionStatus.Canceled)
+		{
+			return;
+		}
+
 		SetStatus(sub, SubscriptionStatus.Active);
 		sub.UpdatedAt = DateTimeOffset.UtcNow;
 		await db.SaveChangesAsync(cancellationToken);
+		await transaction.CommitAsync(cancellationToken);
 	}
 
 	private async Task HandleInvoicePaymentFailedAsync(Invoice invoice, CancellationToken cancellationToken)
@@ -754,26 +814,34 @@ public sealed class SubscriptionService(
 			return;
 		}
 
-		var sub = await db.Subscriptions.FirstOrDefaultAsync(
-			s => s.StripeSubscriptionId == invoice.SubscriptionId, cancellationToken);
+		await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+		var sub = await LockByStripeSubscriptionAsync(invoice.SubscriptionId, cancellationToken);
 		if (sub is null)
 		{
 			logger.LogWarning("SubscriptionService.HandleInvoicePaymentFailedAsync: Subscription not found for StripeSubscriptionId {StripeSubscriptionId}, InvoiceId {InvoiceId}", invoice.SubscriptionId, invoice.Id);
 			return;
 		}
 
+		// As above: a canceled subscription stays canceled.
+		if (sub.Status == SubscriptionStatus.Canceled)
+		{
+			return;
+		}
+
 		SetStatus(sub, SubscriptionStatus.PastDue);
 		sub.UpdatedAt = DateTimeOffset.UtcNow;
 		await db.SaveChangesAsync(cancellationToken);
+		await transaction.CommitAsync(cancellationToken);
 	}
 
 	// CanceledAt starts the data retention clock (SchoolDeletionService). Only a return to a paying
 	// or trial state stops it: a late past_due/unpaid event for the old Stripe subscription must not
-	// make a canceled school keep its data forever. Canceling during dated free access starts the
+	// make a canceled school keep its data forever. Unpaid means Stripe has given up collecting, so it
+	// starts the clock too; past_due is still being retried and does not. Canceling during dated free access starts the
 	// clock when that access ends, as when free access is given to a canceled school.
-	private static void SetStatus(LocalSubscription sub, SubscriptionStatus status)
+	private void SetStatus(LocalSubscription sub, SubscriptionStatus status)
 	{
-		if (status == SubscriptionStatus.Canceled)
+		if (status is SubscriptionStatus.Canceled or SubscriptionStatus.Unpaid)
 		{
 			var now = DateTimeOffset.UtcNow;
 			sub.CanceledAt ??= HasFreeAccess(sub, now) && sub.FreeAccessLastDay is { } lastDay

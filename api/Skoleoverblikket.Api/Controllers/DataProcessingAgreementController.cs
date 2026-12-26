@@ -16,10 +16,10 @@ public sealed class DataProcessingAgreementController(DataProcessingAgreementSer
 	public async Task<ActionResult<DataProcessingAgreementStatusDto>> GetStatus(CancellationToken cancellationToken) =>
 		Ok(await agreements.GetStatusAsync(cancellationToken));
 
-	/// <summary>Accepts the databehandleraftale on behalf of the school.</summary>
+	/// <summary>Accepts the databehandleraftale and handelsbetingelser on behalf of the school.</summary>
 	[HttpPost("acceptance")]
 	public async Task<IActionResult> Accept(AcceptDataProcessingAgreementRequest request, CancellationToken cancellationToken) =>
-		await agreements.AcceptAsync(User.GetKeycloakSubject() ?? string.Empty, request.Version, cancellationToken) switch
+		await agreements.AcceptAsync(User.GetKeycloakSubject() ?? string.Empty, request, cancellationToken) switch
 		{
 			AcceptOutcome.Accepted => NoContent(),
 			AcceptOutcome.WrongVersion => Problem(

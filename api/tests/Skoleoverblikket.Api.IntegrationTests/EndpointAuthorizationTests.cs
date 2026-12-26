@@ -35,6 +35,9 @@ public sealed class EndpointAuthorizationTests(ApiFactory factory)
 		"POST /api/v1/demo-request",
 		"POST /api/v1/tenants",
 
+		// Used on the signup form. Returns only public CVR register data, rate limited per IP.
+		"GET /api/v1/company-lookup",
+
 		// Verified with the Stripe signature.
 		"POST /api/v1/stripe/webhook",
 	];

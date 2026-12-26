@@ -16,6 +16,8 @@ test('signup creates a school and redirects to setup wizard', async ({ page }) =
   await page.getByTestId('signup-last-name').fill('Jensen')
   await page.getByTestId('signup-email').fill(email)
   await page.getByTestId('signup-password').fill('TestPass123!')
+  await page.getByTestId('legal-name').fill('E2E Testskole S/I')
+  await page.getByTestId('legal-cvr').fill('12345678')
   await page.getByTestId('signup-accept-dpa').check()
 
   await page.getByTestId('signup-submit').click()
@@ -38,6 +40,8 @@ test('signup shows error when submitting duplicate email', async ({ page }) => {
   await page.getByTestId('signup-last-name').fill('Admin')
   await page.getByTestId('signup-email').fill(existingEmail)
   await page.getByTestId('signup-password').fill('TestPass123!')
+  await page.getByTestId('legal-name').fill('E2E Testskole S/I')
+  await page.getByTestId('legal-cvr').fill('12345678')
   await page.getByTestId('signup-accept-dpa').check()
 
   await page.getByTestId('signup-submit').click()
@@ -57,12 +61,45 @@ test('signup requires accepting the databehandleraftale', async ({ page }) => {
   await page.getByTestId('signup-last-name').fill('Jensen')
   await page.getByTestId('signup-email').fill(uniqueEmail())
   await page.getByTestId('signup-password').fill('TestPass123!')
+  await page.getByTestId('legal-name').fill('E2E Testskole S/I')
+  await page.getByTestId('legal-cvr').fill('12345678')
 
   const submit = page.getByTestId('signup-submit')
   await expect(submit).toBeDisabled()
 
   await page.getByTestId('signup-accept-dpa').check()
   await expect(submit).toBeEnabled()
+})
+
+// The CVR lookup is faked: the real register allows 50 lookups a day.
+test('signup finds the legal name and CVR number, and they can still be typed by hand', async ({ page }) => {
+  await page.goto('/signup')
+  await page.getByTestId('signup-name').fill('Opslag Friskole')
+
+  await page.route('**/api/v1/company-lookup?**', (route) => route.fulfill({ status: 503, json: {} }))
+  await page.getByTestId('legal-lookup').click()
+  await expect(page.getByTestId('legal-lookup-message')).toContainText('selv')
+  await page.getByTestId('legal-name').fill('Skrevet Selv S/I')
+  await expect(page.getByTestId('legal-name')).toHaveValue('Skrevet Selv S/I')
+  await page.getByTestId('legal-name').fill('')
+
+  await page.unroute('**/api/v1/company-lookup?**')
+  await page.route('**/api/v1/company-lookup?query=Opslag**', (route) =>
+    route.fulfill({
+      json: { name: 'Opslag Friskole S/I', cvr: '87654321', address: 'Skolevej 1, 5856 Ryslinge' },
+    })
+  )
+  await page.getByTestId('legal-lookup').click()
+  await expect(page.getByTestId('legal-lookup-result')).toContainText('Skolevej 1')
+  await page.getByTestId('legal-lookup-use').click()
+  await expect(page.getByTestId('legal-name')).toHaveValue('Opslag Friskole S/I')
+  await expect(page.getByTestId('legal-cvr')).toHaveValue('87654321')
+
+  // Correcting the name searches for the name, not for the number that was just filled in.
+  await page.getByTestId('legal-name').fill('Opslag Realskole')
+  const search = page.waitForRequest('**/api/v1/company-lookup?**')
+  await page.getByTestId('legal-lookup').click()
+  expect(new URL((await search).url()).searchParams.get('query')).toBe('Opslag Realskole')
 })
 
 test('signup links to the databehandleraftale on the marketing site', async ({ page }) => {

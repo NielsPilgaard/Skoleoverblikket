@@ -17,10 +17,6 @@ status: 'Active'
 
 **Size**: S ≈ under a day, M ≈ 1–3 days, L ≈ a week or more. **Owner**: *Agent* = an agent can do it end to end. *Niels + agent* = needs Niels for accounts, servers or decisions, an agent does the code. *Niels only* = no code to write.
 
-## Do now (no code)
-
-- **DPA decisions D1–D6** in [89](89-dpa-v1-2.md): liability cap, hourly rate, refund on objection, venue, observability pipeline, Keycloak event retention. No lawyer available; three agent reviews stand in (2026-12-10).
-
 ## Up next
 
 | # | Task | Size | Owner | Depends on | Why this spot |
@@ -33,7 +29,7 @@ status: 'Active'
 | 6 | [100 Hele skolens skema fra skemaprogrammer](100-whole-school-schedule-import.md) | L | Niels + agent | Phase 1: none. Phase 2: 94's model, a Tabulex sample | **Switching focus.** Untis first, then any format a school sends. Keeps schools that also use a timetabling tool. |
 | 7 | [57 Migration CLI](57-migration-cli.md) | M | Niels + agent | 56 | **Switching focus.** Makes our free migration help fast enough to repeat for every school. |
 | 8 | [103 Skolepenge og SFO-betaling til regnskabsprogrammet](103-skolepenge-export.md) | M–L | Agent (phase 0, 1), Niels + agent (phase 2) | Phase 0: none | First outgoing connection ([ADR](../docs/adr/build-or-integrate.md)). Removes Hanne's monthly double entry into the accounting system, and a school keeps its bookkeeping when it switches. Phase 0 checks what e-conomic, Uniconta and Dinero can import before we promise it. |
-| 9 | [89 Databehandleraftale v1.3 and short terms of service](89-dpa-v1-2.md) | M | Niels + agent | D1–D6 (Do now) | Agent reviews found the sub-processor list and some purposes don't match what runs today, plus gaps a school DPO or kommune will flag, and no liability cap or terms of service. Must land before relying on the DPA in sales. |
+| 9 | [89 Databehandleraftale v1.3 and short terms of service](89-dpa-v1-2.md) | M | Niels + agent | Migration label | **Built 2026-12-25** (branch `feat/89-dpa-v1-3`): version 1.3 with annexes, handelsbetingelser, legal name and CVR with the acceptance, a cleaned-up sub-processor list, scrubbed logs and traces, and deletion of trials nobody bought. Left (Niels): the steps before deploy in the task, then merge. Must land before relying on the DPA in sales. |
 | 10 | [53 Restore drill and off-site backup](53-restore-drill.md) | M | Niels + agent | — (54, 60 done) | Drill itself moved to 60. Off-site copy runs (Scaleway repo2 + encrypted files copy) and is in DPA 1.2; left: the open Phase 2 checkboxes and the quarterly full-rebuild drill. Losing a school's data would end the company. |
 | 11 | [82 Prod Keycloak and the smoke school as config](82-rebuildable-prod-config.md) | M | Niels + agent | — (54 done) | **Built 2026-12-16** (branch `feat/82-rebuildable-prod-config`): sync-keycloak-auth.ps1 also sets SMTP, the admin client secret and the superadmin; seed-smoke-school.ps1 creates the smoke school through the API. Proven on the local fake prod. Left (Niels): merge, then one dry run and `-Apply` of each against prod. |
 | 12 | [90 Assistant: type what you want to do](90-in-app-assistant.md) | L | Niels + agent | Layout picked 2026-12-14. Phase 3: 25 merged | **Phase 1 built 2026-12-18** (branch `claude/kind-pascal-hsyw2r`): search box at the top of the laptop sidebar, page synonyms. **Phase 2 built 2026-12-22** (branch `feat/90-help-articles`): 30 help articles found from the search box. Niels reads the articles. Next: Phase 3, commands. Hanne types "meld Frank syg" and the right form opens, filled in. She presses the button herself, unless she turns on full auto, which has undo and a log. It also answers "hvem har 1.a nu?" and "hvordan tilføjer jeg en lærer?". Phase 1 alone gives laptops the search only phones have today. Reuses 25's LLM client and Kupro's voice-command pattern. |
