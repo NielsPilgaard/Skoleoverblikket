@@ -22,6 +22,12 @@ internal static partial class Words
 
 	public static readonly HashSet<string> Known = ReadKnownWords();
 
+	/// <summary>
+	/// Also first names or surnames, so not in <see cref="Known"/>: `scan` has to ask about them. Still schedule words
+	/// when somebody's name is written together with them: "daghanne".
+	/// </summary>
+	private static readonly HashSet<string> ScheduleWords = [.. Known, "april", "maj", "juni", "august", "dag"];
+
 	/// <summary>One way of writing each letter, and none that can't be seen.</summary>
 	public static string Tidy(string text) =>
 		string.Join(' ', PiiRedactor.SplitWords(Clean(text)));
@@ -87,7 +93,7 @@ internal static partial class Words
 		for (var i = 2; i <= word.Length - 2; i++)
 		{
 			var (start, end) = (word[..i], word[i..]);
-			if ((Known.Contains(start) && real.Contains(end)) || (real.Contains(start) && Known.Contains(end)))
+			if ((ScheduleWords.Contains(start) && real.Contains(end)) || (real.Contains(start) && ScheduleWords.Contains(end)))
 			{
 				return i;
 			}

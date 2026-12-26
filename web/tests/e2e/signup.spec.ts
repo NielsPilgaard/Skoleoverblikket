@@ -94,6 +94,12 @@ test('signup finds the legal name and CVR number, and they can still be typed by
   await page.getByTestId('legal-lookup-use').click()
   await expect(page.getByTestId('legal-name')).toHaveValue('Opslag Friskole S/I')
   await expect(page.getByTestId('legal-cvr')).toHaveValue('87654321')
+
+  // Correcting the name searches for the name, not for the number that was just filled in.
+  await page.getByTestId('legal-name').fill('Opslag Realskole')
+  const search = page.waitForRequest('**/api/v1/company-lookup?**')
+  await page.getByTestId('legal-lookup').click()
+  expect(new URL((await search).url()).searchParams.get('query')).toBe('Opslag Realskole')
 })
 
 test('signup links to the databehandleraftale on the marketing site', async ({ page }) => {

@@ -4,8 +4,8 @@
  *
  * DPA_VERSION must match DataProcessingAgreementService.CurrentVersion in the API. Bump both when
  * the agreement text changes; every school is then asked to accept again. The version also covers the
- * handelsbetingelser, which are accepted together with it. Publish the replaced version under its own
- * address first, like site/src/pages/databehandleraftale-1-2.astro.
+ * handelsbetingelser, which are accepted together with it. Publish the replaced version of both under
+ * their own addresses first, like site/src/pages/databehandleraftale-1-2.astro.
  *
  * Changing SUB_PROCESSORS: send the 30-day notice from the backoffice first, then update the list
  * on the date given in the notice.
