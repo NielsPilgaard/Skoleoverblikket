@@ -142,6 +142,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isParent,
         isBoard,
         isSuperAdmin,
+        isPartner: me?.isPartner ?? false,
         schoolRoles,
         actingAs,
         switchRole: (role) => {

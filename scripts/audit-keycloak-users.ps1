@@ -163,10 +163,13 @@ CREATE TEMP VIEW school_rows AS
     UNION ALL
     SELECT "KeycloakSubject", "TenantId", 'parent' FROM "Parents" WHERE "KeycloakSubject" IS NOT NULL
     UNION ALL
-    SELECT "KeycloakSubject", "TenantId", 'board' FROM "BoardMembers" WHERE "KeycloakSubject" IS NOT NULL;
+    SELECT "KeycloakSubject", "TenantId", 'board' FROM "BoardMembers" WHERE "KeycloakSubject" IS NOT NULL
+    UNION ALL
+    -- Sales partners belong to no school.
+    SELECT "KeycloakSubject", NULL::uuid, 'partner' FROM "Partners" WHERE "KeycloakSubject" IS NOT NULL;
 
 \echo
-\echo '1. Logins with no Staff, Parent or BoardMember row (expect only yourself as superadmin)'
+\echo '1. Logins with no Staff, Parent, BoardMember or Partner row (expect only yourself as superadmin)'
 SELECT k.email, k.created, k.enabled, k.realm_roles, s."Name" AS tenant_school, k.id
 FROM kc_users k
 LEFT JOIN "Schools" s ON s."Id"::text = lower(k.tenant_id)

@@ -1,4 +1,5 @@
 import { test, expect, type APIRequestContext, type Browser, type Page } from '@playwright/test'
+import { fillSchool } from './parents'
 import { totpCode } from './totp'
 
 test.use({ storageState: { cookies: [], origins: [] } })
@@ -11,13 +12,11 @@ const KEYCLOAK_BASE = process.env.KEYCLOAK_URL ?? 'http://localhost:8080'
 async function signUp(page: Page): Promise<string> {
   const email = `e2e-konto-${Date.now()}@testskole.dk`
   await page.goto('/signup')
-  await page.getByTestId('signup-name').fill('Konto Testskole')
+  await fillSchool(page, 'Konto Testskole')
   await page.getByTestId('signup-first-name').fill('Anne')
   await page.getByTestId('signup-last-name').fill('Jensen')
   await page.getByTestId('signup-email').fill(email)
   await page.getByTestId('signup-password').fill(FIRST_PASSWORD)
-  await page.getByTestId('legal-name').fill('E2E Testskole S/I')
-  await page.getByTestId('legal-cvr').fill('12345678')
   await page.getByTestId('signup-accept-dpa').check()
   await page.getByTestId('signup-submit').click()
   await expect(page).toHaveURL(/\/setup/, { timeout: 15_000 })

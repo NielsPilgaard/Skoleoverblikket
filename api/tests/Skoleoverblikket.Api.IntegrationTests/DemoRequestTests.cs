@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.AspNetCore.Mvc;
 using Skoleoverblikket.Api.IntegrationTests.Infrastructure;
 
 namespace Skoleoverblikket.Api.IntegrationTests;
@@ -31,6 +32,24 @@ public sealed class DemoRequestTests(ApiFactory factory)
 		var mail = factory.Emails.To(Inbox).Single(m => m.PlainTextBody!.Contains(school));
 		await Assert.That(mail.Subject).IsEqualTo($"Flyttehjælp: {school} (fra Skoleintra)");
 		await Assert.That(mail.PlainTextBody).Contains("Nuværende system: Skoleintra");
+	}
+
+	[Test]
+	public async Task Too_many_requests_get_a_message_to_show()
+	{
+		using var client = factory.CreateClient();
+		client.DefaultRequestHeaders.Add("X-Forwarded-For", "203.0.113.7"); // Its own limit, not the other tests'.
+		for (var i = 0; i < 5; i++)
+		{
+			var allowed = await client.PostAsJsonAsync("/api/v1/demo-request", new { });
+			await Assert.That(allowed.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
+		}
+
+		var response = await client.PostAsJsonAsync("/api/v1/demo-request", new { });
+
+		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.TooManyRequests);
+		await Assert.That(response.Content.Headers.ContentType?.MediaType).IsEqualTo("application/problem+json");
+		await Assert.That((await response.Content.ReadFromJsonAsync<ProblemDetails>())!.Detail).Contains("prøv igen");
 	}
 
 	[Test]

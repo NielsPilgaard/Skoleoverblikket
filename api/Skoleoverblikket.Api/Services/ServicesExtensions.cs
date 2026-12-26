@@ -17,6 +17,7 @@ public static class ServicesExtensions
 		services.AddScoped<ParentInvitationService>();
 		services.AddScoped<BoardMemberInvitationService>();
 		services.AddScoped<ExcelReportBuilder>();
+		services.AddScoped<PartnerService>();
 		services.AddScoped<SubscriptionService>();
 		services.AddScoped<FileUploadService>();
 		services.AddScoped<ClassMembershipService>();
@@ -43,14 +44,17 @@ public static class ServicesExtensions
 		services.AddScoped<SchoolExportService>();
 		services.AddScoped<DataProcessingAgreementService>();
 		services.AddScoped<SchoolSignupService>();
+#pragma warning disable EXTEXP0001 // Experimental, but the only way to remove a default handler from one client.
 		services.AddHttpClient<CompanyLookupService>(client =>
 		{
-			client.BaseAddress = new Uri("https://cvrapi.dk/");
+			client.BaseAddress = new Uri("https://apicvr.dk/");
 			// Signup waits for this, and the fields can be typed by hand.
 			client.Timeout = TimeSpan.FromSeconds(5);
-			// cvrapi.dk turns away callers that don't say who they are.
 			client.DefaultRequestHeaders.UserAgent.ParseAdd("Skoleoverblikket (CVR-opslag)");
-		});
+		})
+		// No retries: they would ignore a "slow down" from the register, and the next letter typed searches again.
+		.RemoveAllResilienceHandlers();
+#pragma warning restore EXTEXP0001
 		services.AddScoped<ExternalLinkService>();
 		services.AddScoped<OnboardingService>();
 		services.AddScoped<SchoolSettingsService>();
