@@ -1,0 +1,41 @@
+---
+title: 'Import goes through the services that own the data'
+purpose: 'Make the self-serve import follow the same rules as the rest of the app, and make its matching reusable for new formats.'
+description: >-
+  ImportsController (801 lines) creates staff, rooms, klasser, students, parents
+  and board members itself, so rules in the owning services are skipped. Move
+  matching and warnings into one import service that writes through the owning
+  services, ready for the migration CLI and whole-school import.
+status: 'Ready'
+---
+
+# Import goes through the services that own the data
+
+## TL;DR
+
+- Found in the 2026-12-26 architecture review. Import is a school's first real use of the product, and switching is a priority ([switching-from-existing-systems](../docs/adr/switching-from-existing-systems.md)).
+- Do it before [57](57-migration-cli.md), which calls these endpoints, so the CLI builds on the final rules.
+- Size M. Owner: Agent. No change to the import screens.
+
+## Context
+
+[ImportsController.cs](../api/Skoleoverblikket.Api/Controllers/ImportsController.cs) has only `AppDbContext` and the tenant. It misses what the rest of the app does:
+
+- The onboarding checklist isn't refreshed after importing staff, rooms or klasser, so it can show finished steps as open until its cache expires.
+- Phone numbers and postal codes aren't checked or normalised as they are when edited (`ContactValidation`).
+- Its admin rule for staff is a separate copy of the one in `StaffService`.
+
+## Steps
+
+- [ ] One import service owns matching (email, then name when it's unambiguous), create or update, and warnings per row. The controller only binds and maps.
+- [ ] Writing goes through the owning services: `StaffService`, `RoomService`, `BoardMemberInvitationService` or a board member service, and a class service (create it, and move `ClassesController` writes there).
+- [ ] The owning services get methods that take many rows and save once. Don't save per row, and keep an import all-or-nothing.
+- [ ] Students and parents: do them with [79](79-architecture-deepening-round-1.md) phase 5, which creates their owning services. Whichever ships first builds them.
+- [ ] Invalid phone numbers and postal codes give a row warning and are left empty. They never stop the import.
+- [ ] Refresh the onboarding checklist once per import.
+- [ ] Matching rules are pure functions, so [100](100-whole-school-schedule-import.md) can reuse them for teachers, rooms and klasser.
+- [ ] Integration tests: importing the same file twice changes nothing, two staff with the same name gives a warning, a bad phone number gives a warning, and onboarding shows the step as done.
+
+## Done when
+
+The import code creates no entities itself, and `/verify` and `/test` pass.
