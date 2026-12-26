@@ -48,4 +48,10 @@ A skema without dates currently **doesn't run** in conflict detection (as the ot
 
 ## Done when
 
-`grep -rnE "Schema\.(StartDate|EndDate)" api/Skoleoverblikket.Api --include=*.cs` finds date comparisons in one file only, and `/verify` and `/test` pass.
+Only the shared query compares a skema's dates with another date, and `/verify` and `/test` pass. Check by reading the hits from this search, which also finds aliases (`s.StartDate`) and dates copied to other names (`SchemaStart`):
+
+```bash
+grep -rnE "\b(StartDate|EndDate|SchemaStart|SchemaEnd)\b[^=]*( [<>]=? | (==|is) null)" api/Skoleoverblikket.Api --include=*.cs
+```
+
+Hits on calendar entries and absences are fine, and so is the check in `SchemasController` that a skema starts before it ends.

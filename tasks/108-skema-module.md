@@ -38,6 +38,7 @@ The rule nobody owns: **a lektion (`SchemaSlot`) may only use a time slot that i
 - [ ] Both copy endpoints use one method.
 - [ ] Placing a lektion checks that the time slot is one the skema uses and isn't a break. Today any time slot id is accepted.
 - [ ] **Saving a lektionsstruktur keeps its lektioner.** Replacing the time slots of a skema or klasse removes the old rows, and the cascade takes the lektioner with them. `ClassTimeSlotsPage` doesn't warn about it. Update unchanged time slots in place, and ask before saving when lektioner would be lost, saying how many.
+- [ ] **Switching lektionsstruktur moves the lektioner along.** When a skema or klasse gets its first own time slots, its lektioner still point at the inherited ones and vanish from the grid. When it is reset to the standard (saved with an empty list), the cascade deletes them. In both cases, point the lektioner at the matching time slot (same start and end time) in the structure the skema uses after the save, with the same warning for those without a match. A change at klasse level covers every skema that inherits from it. Integration tests for both directions, at skema and klasse level.
 - [ ] Backup and restore of the school's time slots move along. Restore returns a fixed Danish message instead of the exception text.
 - [ ] Neither controller injects `AppDbContext`. `TestDataBuilder` creates these entities through the service.
 - [ ] Update [docs/FEATURES.md](../docs/FEATURES.md).

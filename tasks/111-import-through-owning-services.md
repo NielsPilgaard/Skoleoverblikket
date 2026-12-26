@@ -27,14 +27,14 @@ status: 'Ready'
 
 ## Steps
 
-- [ ] One import service owns matching (email, then name when it's unambiguous), create or update, and warnings per row. The controller only binds and maps.
+- [ ] One import service owns matching, create or update, and warnings per row. A staff row with an email matches on email only, and a new email creates a new person, even when the name exists. Name is used only for rows without an email, and only when it's unambiguous. That is how `ImportStaff` works today. The controller only binds and maps.
 - [ ] Writing goes through the owning services: `StaffService`, `RoomService`, `BoardMemberInvitationService` or a board member service, and a class service (create it, and move `ClassesController` writes there).
 - [ ] The owning services get methods that take many rows and save once. Don't save per row, and keep an import all-or-nothing.
 - [ ] Students and parents: do them with [79](79-architecture-deepening-round-1.md) phase 5, which creates their owning services. Whichever ships first builds them.
 - [ ] Invalid phone numbers and postal codes give a row warning and are left empty. They never stop the import.
 - [ ] Refresh the onboarding checklist once per import.
 - [ ] Matching rules are pure functions, so [100](100-whole-school-schedule-import.md) can reuse them for teachers, rooms and klasser.
-- [ ] Integration tests: importing the same file twice changes nothing, two staff with the same name gives a warning, a bad phone number gives a warning, and onboarding shows the step as done.
+- [ ] Integration tests: importing the same file twice changes nothing, a row without an email whose name matches two staff gives a warning, a row with a known name but a new email creates a new person and leaves the existing one unchanged, a bad phone number gives a warning, and onboarding shows the step as done.
 
 ## Done when
 
