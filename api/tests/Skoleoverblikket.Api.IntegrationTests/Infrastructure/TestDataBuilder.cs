@@ -180,7 +180,7 @@ public static class TestDataBuilder
 		return file;
 	}
 
-	public static async Task<(Class klass, Schema schema)> CreateClassWithSchemaAsync(
+	public static async Task<(Class klass, SchemaDto schema)> CreateClassWithSchemaAsync(
 		IServiceProvider services, Guid tenantId,
 		string className = "2.b", string schemaName = "Skema 2024")
 	{
@@ -196,19 +196,21 @@ public static class TestDataBuilder
 		db.Classes.Add(klass);
 		await db.SaveChangesAsync();
 
-		var schema = new Schema
-		{
-			Id = Guid.NewGuid(),
-			TenantId = tenantId,
-			ClassId = klass.Id,
-			Name = schemaName,
-			StartDate = DateOnly.FromDateTime(DateTime.UtcNow).AddMonths(-1),
-			EndDate = DateOnly.FromDateTime(DateTime.UtcNow).AddMonths(11),
-		};
-		db.Schemas.Add(schema);
-		await db.SaveChangesAsync();
+		var today = DateOnly.FromDateTime(DateTime.UtcNow);
+		var schema = await CreateSchemaAsync(services, tenantId, klass.Id, schemaName, today.AddMonths(-1), today.AddMonths(11));
 
 		return (klass, schema);
+	}
+
+	public static async Task<SchemaDto> CreateSchemaAsync(
+		IServiceProvider services, Guid tenantId, Guid classId, string name, DateOnly startDate, DateOnly endDate)
+	{
+		await using var scope = services.CreateAsyncScope();
+		scope.ServiceProvider.GetRequiredService<HttpTenantContext>().UseBackgroundTenant(tenantId);
+		var schemas = scope.ServiceProvider.GetRequiredService<SchemaService>();
+		var schema = (await schemas.CreateAsync(classId, new CreateSchemaRequest(name), CancellationToken.None))!;
+		return (await schemas.SetDateRangeAsync(
+			classId, schema.Id, new SetDateRangeRequest(startDate, endDate), CancellationToken.None)).Schema!;
 	}
 
 	public static async Task<SchemaSlot> CreateSchemaSlotAsync(

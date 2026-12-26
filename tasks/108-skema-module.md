@@ -7,7 +7,7 @@ description: >-
   returns 500. Fix those first, then move Schema, SchemaSlot, TimeSlot and
   TimeSlotTemplate into one service, with a single move/swap operation for the
   schema builder.
-status: 'Ready'
+status: 'Phase 0 built, Phase 1 and 2 ready'
 ---
 
 # One service owns skemaer, lektioner and lektionsstruktur
@@ -26,16 +26,26 @@ The rule nobody owns: **a lektion (`SchemaSlot`) may only use a time slot that i
 
 ## Phase 0: Fix the bugs (S)
 
-- [ ] **Copy loses lektioner.** `Copy` and `CopyToClass` create new time slots but keep the source's `TimeSlotId` on the copied lektioner. They don't show in the copy's grid, and saving the original's lektionsstruktur deletes them. Map old time slot ids to new ones.
-- [ ] **Copy to another klasse.** When the source uses its klasse's time slots, the target klasse doesn't have them. Give the copy its own time slots in that case.
-- [ ] **Delete returns 500.** Deleting a skema that has its own time slots fails on the `TimeSlots.SchemaId` foreign key. Delete its lektioner and time slots with it, in one transaction.
-- [ ] **Repair existing data.** Find lektioner whose time slot belongs to another skema or klasse. Point them at the matching time slot (same start and end time) in the skema's own structure. Report those without a match instead of deleting them. If this becomes a migration, it needs the `migration-reviewed` label from Niels.
-- [ ] Integration tests: copy within a klasse, copy to another klasse, edit the original after copying, delete a skema with its own time slots.
+- [x] **Copy loses lektioner.** `Copy` and `CopyToClass` create new time slots but keep the source's `TimeSlotId` on the copied lektioner. They don't show in the copy's grid, and saving the original's lektionsstruktur deletes them. Map old time slot ids to new ones.
+- [x] **Copy to another klasse.** When the source uses its klasse's time slots, the target klasse doesn't have them. Give the copy its own time slots in that case.
+- [x] **Delete returns 500.** Deleting a skema that has its own time slots fails on the `TimeSlots.SchemaId` foreign key. Delete its lektioner and time slots with it, in one transaction.
+- [x] **Repair existing data.** Find lektioner whose time slot belongs to another skema or klasse. Point them at the matching time slot (same start and end time) in the skema's own structure. Report those without a match instead of deleting them. If this becomes a migration, it needs the `migration-reviewed` label from Niels.
+- [x] Integration tests: copy within a klasse, copy to another klasse, edit the original after copying, delete a skema with its own time slots.
+
+### Built (2026-12-26, branch `feat/108-skema-module`)
+
+- `SchemaService` owns `Schema` and copies and deletes its lektioner and time slots. `TimeSlotService.GetUsedAsync` answers which time slots a skema uses.
+- A copy shares the time slots when the target klasse already uses the same ones, and otherwise gets its own. That also covers a source on the school's time slots copied to a klasse with its own.
+- A lektion that isn't in the source's own grid is left out of the copy.
+- Deletion is fixed on the foreign keys (`TimeSlots.SchemaId` and `ClassId` now cascade). Deleting a klasse with its own time slots failed for the same reason, so it is fixed too.
+- The migration `Repair_Copied_Schema_TimeSlots` repairs existing data. A lektion with no matching time slot, or whose cell already has a lektion, stays as it is, and its id is printed as a warning when the migration runs.
+
+Left (Niels): the `migration-reviewed` label, then look for that warning in the migration output after the deploy. A lektion listed there disappears if the skema it was copied from is deleted or gets a new lektionsstruktur, so fix those first.
 
 ## Phase 1: One owner (M)
 
 - [ ] One service is the only writer of `Schema`, `SchemaSlot`, `TimeSlot`, `TimeSlotTemplate` and `TimeSlotTemplateBreak`. Extend or absorb `TimeSlotService`. If it passes ~500 lines, split lektionsstruktur from skemaer.
-- [ ] Both copy endpoints use one method.
+- [x] Both copy endpoints use one method.
 - [ ] Placing a lektion checks that the time slot is one the skema uses and isn't a break. Today any time slot id is accepted.
 - [ ] **Saving a lektionsstruktur keeps its lektioner.** Replacing the time slots of a skema or klasse removes the old rows, and the cascade takes the lektioner with them. `ClassTimeSlotsPage` doesn't warn about it. Update unchanged time slots in place, and ask before saving when lektioner would be lost, saying how many.
 - [ ] **Switching lektionsstruktur moves the lektioner along.** When a skema or klasse gets its first own time slots, its lektioner still point at the inherited ones and vanish from the grid. When it is reset to the standard (saved with an empty list), the cascade deletes them. In both cases, point the lektioner at the matching time slot (same start and end time) in the structure the skema uses after the save, with the same warning for those without a match. A change at klasse level covers every skema that inherits from it. Integration tests for both directions, at skema and klasse level.

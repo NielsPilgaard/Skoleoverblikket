@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Skoleoverblikket.Api.Data;
+using Skoleoverblikket.Api.Models;
 using static Skoleoverblikket.Api.Controllers.TimeSlotsController;
 
 namespace Skoleoverblikket.Api.Services;
@@ -15,6 +16,18 @@ public sealed class TimeSlotService(AppDbContext db)
 			return null;
 		}
 
+		var used = await GetUsedAsync(classId, schemaId, cancellationToken);
+		return used
+			.Select(s => new TimeSlotDto(s.Id, s.ClassId, s.SortOrder, s.StartTime, s.EndTime, s.Label, s.IsBreak))
+			.ToList();
+	}
+
+	/// <summary>
+	/// The time slots a schema's lessons may use, in day order, breaks included.
+	/// A schema that isn't saved yet has none of its own, so it gets what it would inherit.
+	/// </summary>
+	public async Task<List<TimeSlot>> GetUsedAsync(Guid classId, Guid schemaId, CancellationToken cancellationToken)
+	{
 		var candidates = await db.TimeSlots
 			.AsNoTracking()
 			.Where(s => s.SchemaId == schemaId || (s.SchemaId == null && (s.ClassId == classId || s.ClassId == null)))
@@ -24,7 +37,6 @@ public sealed class TimeSlotService(AppDbContext db)
 		return candidates
 			.GroupBy(s => s.SchemaId is not null ? 0 : s.ClassId is not null ? 1 : 2)
 			.MinBy(level => level.Key)?
-			.Select(s => new TimeSlotDto(s.Id, s.ClassId, s.SortOrder, s.StartTime, s.EndTime, s.Label, s.IsBreak))
 			.ToList() ?? [];
 	}
 }

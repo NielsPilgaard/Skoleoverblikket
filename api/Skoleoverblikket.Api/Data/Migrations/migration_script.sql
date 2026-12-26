@@ -2940,3 +2940,94 @@ BEGIN
 END $EF$;
 COMMIT;
 
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261226223147_Repair_Copied_Schema_TimeSlots') THEN
+    ALTER TABLE "TimeSlots" DROP CONSTRAINT "FK_TimeSlots_Classes_ClassId";
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261226223147_Repair_Copied_Schema_TimeSlots') THEN
+    ALTER TABLE "TimeSlots" DROP CONSTRAINT "FK_TimeSlots_Schemas_SchemaId";
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261226223147_Repair_Copied_Schema_TimeSlots') THEN
+    ALTER TABLE "TimeSlots" ADD CONSTRAINT "FK_TimeSlots_Classes_ClassId" FOREIGN KEY ("ClassId") REFERENCES "Classes" ("Id") ON DELETE CASCADE;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261226223147_Repair_Copied_Schema_TimeSlots') THEN
+    ALTER TABLE "TimeSlots" ADD CONSTRAINT "FK_TimeSlots_Schemas_SchemaId" FOREIGN KEY ("SchemaId") REFERENCES "Schemas" ("Id") ON DELETE CASCADE;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261226223147_Repair_Copied_Schema_TimeSlots') THEN
+    WITH misplaced AS (
+        SELECT l."Id", l."SchemaId", l."Weekday", s."TenantId", s."ClassId", t."StartTime", t."EndTime",
+               CASE WHEN EXISTS (SELECT 1 FROM "TimeSlots" o WHERE o."SchemaId" = s."Id") THEN 'schema'
+                    WHEN EXISTS (SELECT 1 FROM "TimeSlots" o WHERE o."SchemaId" IS NULL AND o."ClassId" = s."ClassId") THEN 'class'
+                    ELSE 'school' END AS "Level"
+        FROM "SchemaSlots" l
+        JOIN "Schemas" s ON s."Id" = l."SchemaId"
+        JOIN "TimeSlots" t ON t."Id" = l."TimeSlotId"
+        WHERE t."SchemaId" <> s."Id" OR (t."SchemaId" IS NULL AND t."ClassId" <> s."ClassId")
+    ),
+    matched AS (
+        SELECT DISTINCT ON (m."SchemaId", m."Weekday", n."Id") m."Id" AS "LessonId", n."Id" AS "TimeSlotId"
+        FROM misplaced m
+        JOIN "TimeSlots" n
+            ON n."TenantId" = m."TenantId" AND n."StartTime" = m."StartTime" AND n."EndTime" = m."EndTime" AND NOT n."IsBreak"
+            AND CASE m."Level"
+                    WHEN 'schema' THEN n."SchemaId" = m."SchemaId"
+                    WHEN 'class' THEN n."SchemaId" IS NULL AND n."ClassId" = m."ClassId"
+                    ELSE n."SchemaId" IS NULL AND n."ClassId" IS NULL
+                END
+        WHERE NOT EXISTS (
+            SELECT 1 FROM "SchemaSlots" taken
+            WHERE taken."SchemaId" = m."SchemaId" AND taken."TimeSlotId" = n."Id" AND taken."Weekday" = m."Weekday")
+        ORDER BY m."SchemaId", m."Weekday", n."Id", m."Id"
+    )
+    UPDATE "SchemaSlots" l
+    SET "TimeSlotId" = matched."TimeSlotId"
+    FROM matched
+    WHERE l."Id" = matched."LessonId";
+
+    DO $report$
+    DECLARE
+        unmatched text;
+    BEGIN
+        SELECT string_agg(l."Id"::text, ', ')
+        INTO unmatched
+        FROM "SchemaSlots" l
+        JOIN "Schemas" s ON s."Id" = l."SchemaId"
+        JOIN "TimeSlots" t ON t."Id" = l."TimeSlotId"
+        WHERE t."SchemaId" <> s."Id" OR (t."SchemaId" IS NULL AND t."ClassId" <> s."ClassId");
+
+        IF unmatched IS NOT NULL THEN
+            RAISE WARNING 'SchemaSlots on another schema''s or class''s time slot, with no free match: %', unmatched;
+        END IF;
+    END
+    $report$;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261226223147_Repair_Copied_Schema_TimeSlots') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261226223147_Repair_Copied_Schema_TimeSlots', '10.0.16');
+    END IF;
+END $EF$;
+COMMIT;
+

@@ -6565,7 +6565,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/SchemasController_SchemaDto"
+                    "$ref": "#/components/schemas/SchemaDto"
                   }
                 }
               },
@@ -6573,7 +6573,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/SchemasController_SchemaDto"
+                    "$ref": "#/components/schemas/SchemaDto"
                   }
                 }
               },
@@ -6581,7 +6581,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/SchemasController_SchemaDto"
+                    "$ref": "#/components/schemas/SchemaDto"
                   }
                 }
               }
@@ -6613,17 +6613,17 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SchemasController_CreateSchemaRequest"
+                "$ref": "#/components/schemas/CreateSchemaRequest"
               }
             },
             "text/json": {
               "schema": {
-                "$ref": "#/components/schemas/SchemasController_CreateSchemaRequest"
+                "$ref": "#/components/schemas/CreateSchemaRequest"
               }
             },
             "application/*+json": {
               "schema": {
-                "$ref": "#/components/schemas/SchemasController_CreateSchemaRequest"
+                "$ref": "#/components/schemas/CreateSchemaRequest"
               }
             }
           }
@@ -6634,17 +6634,17 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/SchemasController_SchemaDto"
+                  "$ref": "#/components/schemas/SchemaDto"
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SchemasController_SchemaDto"
+                  "$ref": "#/components/schemas/SchemaDto"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SchemasController_SchemaDto"
+                  "$ref": "#/components/schemas/SchemaDto"
                 }
               }
             }
@@ -6775,17 +6775,17 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SchemasController_SetDateRangeRequest"
+                "$ref": "#/components/schemas/SetDateRangeRequest"
               }
             },
             "text/json": {
               "schema": {
-                "$ref": "#/components/schemas/SchemasController_SetDateRangeRequest"
+                "$ref": "#/components/schemas/SetDateRangeRequest"
               }
             },
             "application/*+json": {
               "schema": {
-                "$ref": "#/components/schemas/SchemasController_SetDateRangeRequest"
+                "$ref": "#/components/schemas/SetDateRangeRequest"
               }
             }
           }
@@ -6796,17 +6796,17 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/SchemasController_SchemaDto"
+                  "$ref": "#/components/schemas/SchemaDto"
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SchemasController_SchemaDto"
+                  "$ref": "#/components/schemas/SchemaDto"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SchemasController_SchemaDto"
+                  "$ref": "#/components/schemas/SchemaDto"
                 }
               }
             }
@@ -6848,17 +6848,17 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SchemasController_CopySchemaRequest"
+                "$ref": "#/components/schemas/CopySchemaRequest"
               }
             },
             "text/json": {
               "schema": {
-                "$ref": "#/components/schemas/SchemasController_CopySchemaRequest"
+                "$ref": "#/components/schemas/CopySchemaRequest"
               }
             },
             "application/*+json": {
               "schema": {
-                "$ref": "#/components/schemas/SchemasController_CopySchemaRequest"
+                "$ref": "#/components/schemas/CopySchemaRequest"
               }
             }
           }
@@ -6869,17 +6869,17 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/SchemasController_SchemaDto"
+                  "$ref": "#/components/schemas/SchemaDto"
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SchemasController_SchemaDto"
+                  "$ref": "#/components/schemas/SchemaDto"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SchemasController_SchemaDto"
+                  "$ref": "#/components/schemas/SchemaDto"
                 }
               }
             }
@@ -6930,17 +6930,17 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SchemasController_CopySchemaRequest"
+                "$ref": "#/components/schemas/CopySchemaRequest"
               }
             },
             "text/json": {
               "schema": {
-                "$ref": "#/components/schemas/SchemasController_CopySchemaRequest"
+                "$ref": "#/components/schemas/CopySchemaRequest"
               }
             },
             "application/*+json": {
               "schema": {
-                "$ref": "#/components/schemas/SchemasController_CopySchemaRequest"
+                "$ref": "#/components/schemas/CopySchemaRequest"
               }
             }
           }
@@ -6951,17 +6951,17 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/SchemasController_SchemaDto"
+                  "$ref": "#/components/schemas/SchemaDto"
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SchemasController_SchemaDto"
+                  "$ref": "#/components/schemas/SchemaDto"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SchemasController_SchemaDto"
+                  "$ref": "#/components/schemas/SchemaDto"
                 }
               }
             }
@@ -7003,17 +7003,17 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SchemasController_RenameSchemaRequest"
+                "$ref": "#/components/schemas/RenameSchemaRequest"
               }
             },
             "text/json": {
               "schema": {
-                "$ref": "#/components/schemas/SchemasController_RenameSchemaRequest"
+                "$ref": "#/components/schemas/RenameSchemaRequest"
               }
             },
             "application/*+json": {
               "schema": {
-                "$ref": "#/components/schemas/SchemasController_RenameSchemaRequest"
+                "$ref": "#/components/schemas/RenameSchemaRequest"
               }
             }
           }
@@ -7024,17 +7024,17 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/SchemasController_SchemaDto"
+                  "$ref": "#/components/schemas/SchemaDto"
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SchemasController_SchemaDto"
+                  "$ref": "#/components/schemas/SchemaDto"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SchemasController_SchemaDto"
+                  "$ref": "#/components/schemas/SchemaDto"
                 }
               }
             }
@@ -14197,6 +14197,18 @@
         },
         "additionalProperties": false
       },
+      "CopySchemaRequest": {
+        "required": [
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "CoursesController_CourseDto": {
         "required": [
           "id",
@@ -14377,6 +14389,23 @@
           "commissionMonths": {
             "type": "integer",
             "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateSchemaRequest": {
+        "required": [
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "copyTimeSlotsFromSchemaId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -16698,6 +16727,18 @@
         ],
         "type": "string"
       },
+      "RenameSchemaRequest": {
+        "required": [
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "ReorderExternalLinksRequest": {
         "type": "object",
         "properties": {
@@ -16913,91 +16954,7 @@
         },
         "additionalProperties": false
       },
-      "SchemaImportSuggestionResponse": {
-        "type": "object",
-        "properties": {
-          "slots": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ImportedSlotSuggestion"
-            }
-          }
-        },
-        "additionalProperties": false
-      },
-      "SchemasController_CopySchemaRequest": {
-        "required": [
-          "name"
-        ],
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string"
-          }
-        },
-        "additionalProperties": false
-      },
-      "SchemasController_CreateSchemaRequest": {
-        "required": [
-          "name"
-        ],
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "copyTimeSlotsFromSchemaId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "SchemasController_RenameSchemaRequest": {
-        "required": [
-          "name"
-        ],
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string"
-          }
-        },
-        "additionalProperties": false
-      },
-      "SchemasController_SchemaDetailDto": {
-        "required": [
-          "canEdit",
-          "canImport"
-        ],
-        "type": "object",
-        "properties": {
-          "schema": {
-            "$ref": "#/components/schemas/SchemasController_SchemaDto"
-          },
-          "slots": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SchemasController_SlotDto"
-            }
-          },
-          "conflicts": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ConflictInfo"
-            }
-          },
-          "canEdit": {
-            "type": "boolean"
-          },
-          "canImport": {
-            "type": "boolean"
-          }
-        },
-        "additionalProperties": false
-      },
-      "SchemasController_SchemaDto": {
+      "SchemaDto": {
         "required": [
           "classId",
           "id",
@@ -17029,18 +16986,45 @@
         },
         "additionalProperties": false
       },
-      "SchemasController_SetDateRangeRequest": {
+      "SchemaImportSuggestionResponse": {
         "type": "object",
         "properties": {
-          "startDate": {
-            "type": "string",
-            "format": "date",
-            "nullable": true
+          "slots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportedSlotSuggestion"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "SchemasController_SchemaDetailDto": {
+        "required": [
+          "canEdit",
+          "canImport"
+        ],
+        "type": "object",
+        "properties": {
+          "schema": {
+            "$ref": "#/components/schemas/SchemaDto"
           },
-          "endDate": {
-            "type": "string",
-            "format": "date",
-            "nullable": true
+          "slots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SchemasController_SlotDto"
+            }
+          },
+          "conflicts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConflictInfo"
+            }
+          },
+          "canEdit": {
+            "type": "boolean"
+          },
+          "canImport": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -17334,6 +17318,22 @@
           "Staff"
         ],
         "type": "string"
+      },
+      "SetDateRangeRequest": {
+        "type": "object",
+        "properties": {
+          "startDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "endDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
       },
       "SetInvitationPasswordRequest": {
         "required": [

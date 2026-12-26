@@ -2693,11 +2693,13 @@ namespace Skoleoverblikket.Api.Data.Migrations
                 {
                     b.HasOne("Skoleoverblikket.Api.Models.Class", "Class")
                         .WithMany()
-                        .HasForeignKey("ClassId");
+                        .HasForeignKey("ClassId")
+                        .OnDelete(DeleteBehavior.Cascade);
 
                     b.HasOne("Skoleoverblikket.Api.Models.Schema", "Schema")
                         .WithMany("TimeSlots")
-                        .HasForeignKey("SchemaId");
+                        .HasForeignKey("SchemaId")
+                        .OnDelete(DeleteBehavior.Cascade);
 
                     b.Navigation("Class");
 

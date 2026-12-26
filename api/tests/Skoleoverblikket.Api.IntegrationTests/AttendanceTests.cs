@@ -308,11 +308,11 @@ public sealed class AttendanceTests(ApiFactory factory)
 		var classId = await _kit.CreateClassAsync(_admin, "5.d", 5);
 		await _kit.CreateStudentAsync(classId);
 		var schemaResponse = await _admin.PostAsJsonAsync($"/api/v1/classes/{classId}/schemas",
-			new SchemasController.CreateSchemaRequest("Skema 5.d"), JsonOpts);
+			new CreateSchemaRequest("Skema 5.d"), JsonOpts);
 		schemaResponse.EnsureSuccessStatusCode();
-		var schema = (await schemaResponse.Content.ReadFromJsonAsync<SchemasController.SchemaDto>(JsonOpts))!;
+		var schema = (await schemaResponse.Content.ReadFromJsonAsync<SchemaDto>(JsonOpts))!;
 		(await _admin.PutAsJsonAsync($"/api/v1/classes/{classId}/schemas/{schema.Id}/daterange",
-			new SchemasController.SetDateRangeRequest(day.AddMonths(-1), day.AddMonths(11)), JsonOpts))
+			new SetDateRangeRequest(day.AddMonths(-1), day.AddMonths(11)), JsonOpts))
 			.EnsureSuccessStatusCode();
 		var (_, owner) = await _kit.TeacherAsync("cover-owner", "Ejer Lærer");
 		await _kit.RestrictClassToAsync(classId, owner.Id);

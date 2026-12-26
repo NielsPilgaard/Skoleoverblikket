@@ -1,4 +1,6 @@
 using System.ComponentModel.DataAnnotations;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Skoleoverblikket.Api.Data;
 
 namespace Skoleoverblikket.Api.Models;
@@ -7,7 +9,7 @@ namespace Skoleoverblikket.Api.Models;
 /// Lektion — a concrete time period in a class's weekly schema.
 /// Inherited from the school's TimeSlotTemplate but can be overridden per class.
 /// </summary>
-public sealed class TimeSlot : ITenantScoped
+public sealed class TimeSlot : ITenantScoped, IEntityTypeConfiguration<TimeSlot>
 {
 	public Guid Id { get; set; }
 	public Guid TenantId { get; set; }
@@ -35,4 +37,11 @@ public sealed class TimeSlot : ITenantScoped
 
 	/// <summary>True when this row represents a break (non-assignable).</summary>
 	public bool IsBreak { get; set; }
+
+	// The keys are optional, so without this a class or schema with its own time slots can't be deleted.
+	public void Configure(EntityTypeBuilder<TimeSlot> builder)
+	{
+		builder.HasOne(s => s.Class).WithMany().HasForeignKey(s => s.ClassId).OnDelete(DeleteBehavior.Cascade);
+		builder.HasOne(s => s.Schema).WithMany(s => s.TimeSlots).HasForeignKey(s => s.SchemaId).OnDelete(DeleteBehavior.Cascade);
+	}
 }

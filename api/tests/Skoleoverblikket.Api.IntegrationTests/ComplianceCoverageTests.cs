@@ -44,7 +44,7 @@ public sealed class ComplianceCoverageTests(ApiFactory factory)
 
 	// ── Private helpers ──────────────────────────────────────────────────────────
 
-	private async Task<(Class klass, Schema schema)> CreateGradedClassWithActiveSchemaAsync(int gradeLevel, string name)
+	private async Task<(Class klass, SchemaDto schema)> CreateGradedClassWithActiveSchemaAsync(int gradeLevel, string name)
 	{
 		using var scope = _factory.Services.CreateScope();
 		var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -58,17 +58,11 @@ public sealed class ComplianceCoverageTests(ApiFactory factory)
 		};
 		db.Classes.Add(klass);
 
-		var schema = new Schema
-		{
-			Id = Guid.NewGuid(),
-			TenantId = _tenantId,
-			ClassId = klass.Id,
-			Name = $"Skema {name}",
-			StartDate = DateOnly.FromDateTime(DateTime.UtcNow).AddMonths(-1),
-			EndDate = DateOnly.FromDateTime(DateTime.UtcNow).AddMonths(11),
-		};
-		db.Schemas.Add(schema);
 		await db.SaveChangesAsync();
+
+		var today = DateOnly.FromDateTime(DateTime.UtcNow);
+		var schema = await TestDataBuilder.CreateSchemaAsync(
+			_factory.Services, _tenantId, klass.Id, $"Skema {name}", today.AddMonths(-1), today.AddMonths(11));
 
 		return (klass, schema);
 	}
