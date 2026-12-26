@@ -69,7 +69,7 @@ Done when: `grep -rn "Lukkedag" api/Skoleoverblikket.Api --include=*.cs` outside
 
 ## Phase 3: Files with one upload path (M)
 
-[FileSystemBrowser.tsx](../web/src/components/files/FileSystemBrowser.tsx) (1054 lines) switches between staff and board files with about 13 `variant === 'board'` branches. [FilePicker.tsx](../web/src/components/files/FilePicker.tsx) (518 lines) is a second browser with its own upload. In the API, [FilesController.cs](../api/Skoleoverblikket.Api/Controllers/FilesController.cs) and [BoardFilesController.cs](../api/Skoleoverblikket.Api/Controllers/BoardFilesController.cs) each repeat presign, quota and create (around lines 148–191 and 117–148). `FileUploadService` is a set of static helpers. These are the upload rules from the AGENTS.md Security section.
+[FileSystemBrowser.tsx](../web/src/components/files/FileSystemBrowser.tsx) (1054 lines) switches between staff and board files with about 13 `variant === 'board'` branches. [FilePicker.tsx](../web/src/components/files/FilePicker.tsx) (518 lines) is a second browser with its own upload. In the API, [FilesController.cs](../api/Skoleoverblikket.Api/Controllers/FilesController.cs) and [BoardFilesController.cs](../api/Skoleoverblikket.Api/Controllers/BoardFilesController.cs) each repeat presign, quota and create (around lines 148–191 and 117–148). `FileUploadService` is a set of static helpers. These are the upload rules from the AGENTS.md Security section. Klassechat has a third copy: include it with [112](112-one-upload-path-with-chat.md).
 
 API:
 
@@ -109,6 +109,8 @@ Web:
 
 `ParentsController` (`parent.Students.Add/Remove`, around lines 128 and 148), `ParentInvitationService` (around line 76) and [ImportsController.cs](../api/Skoleoverblikket.Api/Controllers/ImportsController.cs) (around line 257) all write the parent–student link. `Student` is created by StudentsController and ImportsController (around line 132).
 
+Import of staff, rooms, klasser and board members is [111](111-import-through-owning-services.md).
+
 - [ ] A parent service owns link and unlink. ParentsController, ParentInvitationService and ImportsController call it.
 - [ ] A student service owns creating `Student`. StudentsController and ImportsController call it.
 - [ ] ParentsController and StudentsController stop writing `AppDbContext` for these entities.
@@ -128,4 +130,4 @@ Web:
 ## Not in this task
 
 - The shared list UI in `web/src/components/ui/list` is in good shape. Small fix if someone is there anyway: `useListControls` memoizes on `filters`/`sorts` arrays that pages pass inline, so the memo is rebuilt every render.
-- `MessagesController` (749 lines) and `ClassChatController` (683 lines) write their entities without a service. Extract when their logic next changes, per AGENTS.md "Legacy controllers".
+- `MessagesController` (749 lines) and `ClassChatController` (683 lines) write their entities without a service. Moved to [110](110-conversation-services.md).
