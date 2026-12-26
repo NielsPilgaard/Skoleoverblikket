@@ -80,7 +80,10 @@ public sealed class TelemetryScrubberTests
 		await app.StartAsync();
 
 		using var client = new HttpClient();
-		var response = await client.GetAsync($"{app.Urls.Single()}/fejl/{Email}");
+		using var request = new HttpRequestMessage(HttpMethod.Get, $"{app.Urls.Single()}/fejl/{Email}");
+		request.Headers.Add("traceparent", "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01");
+		request.Headers.Add("tracestate", $"demo={Email}");
+		var response = await client.SendAsync(request);
 		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.InternalServerError);
 
 		// Stopping waits for the request to end. Its span ends a moment after the client has the response.
@@ -116,6 +119,7 @@ public sealed class TelemetryScrubberTests
 		await Assert.That(logs).Contains("inner [fjernet]");
 		await Assert.That(traces).Contains("unhandled [fjernet]");
 		await Assert.That(traces).Contains("kept span");
+		await Assert.That(traces).Contains("demo=[fjernet]");
 
 		// A span whose recorded event holds personal data can't be cleaned, so it isn't sent.
 		await Assert.That(traces).DoesNotContain("dropped span");

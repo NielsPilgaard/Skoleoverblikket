@@ -63,7 +63,7 @@ export default function DataProcessingAgreementBanner() {
 
       <Modal isOpen={open} onClose={() => setOpen(false)} title="Acceptér på vegne af skolen">
         <form
-          className="px-6 py-5 space-y-4 text-gray-700"
+          className="px-6 py-5 space-y-4 max-h-[75dvh] overflow-y-auto text-gray-700"
           onSubmit={(e) => {
             e.preventDefault()
             accept.mutate({ body: { version: DPA_VERSION, legalName, cvr } })

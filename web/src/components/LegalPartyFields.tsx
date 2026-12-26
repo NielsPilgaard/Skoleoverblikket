@@ -32,11 +32,14 @@ export default function LegalPartyFields({
   const [searching, setSearching] = useState(false)
   const [found, setFound] = useState<CompanyDto>()
   const [message, setMessage] = useState<string>()
+  const [nameEditedLast, setNameEditedLast] = useState(false)
 
   async function findCompany() {
     setFound(undefined)
     setMessage(undefined)
-    const query = isCvr(cvr) ? cvr : legalName.trim() || schoolName.trim()
+    // A corrected name wins over the number that belonged to the old one.
+    const byName = nameEditedLast && legalName.trim()
+    const query = isCvr(cvr) && !byName ? cvr : legalName.trim() || schoolName.trim()
     if (query.length < 2) {
       setMessage('Skriv skolens navn eller CVR-nummer først.')
       return
@@ -64,6 +67,7 @@ export default function LegalPartyFields({
   function applyFound(company: CompanyDto) {
     onLegalNameChange(company.name)
     onCvrChange(company.cvr)
+    setNameEditedLast(false)
     setFound(undefined)
   }
 
@@ -80,7 +84,10 @@ export default function LegalPartyFields({
           <input
             id={`${id}-name`}
             value={legalName}
-            onChange={(e) => onLegalNameChange(e.target.value)}
+            onChange={(e) => {
+              onLegalNameChange(e.target.value)
+              setNameEditedLast(true)
+            }}
             placeholder="Vores Friskole S/I"
             required
             maxLength={200}
@@ -98,7 +105,10 @@ export default function LegalPartyFields({
           <input
             id={`${id}-cvr`}
             value={cvr}
-            onChange={(e) => onCvrChange(e.target.value)}
+            onChange={(e) => {
+              onCvrChange(e.target.value)
+              setNameEditedLast(false)
+            }}
             placeholder="12345678"
             required
             inputMode="numeric"

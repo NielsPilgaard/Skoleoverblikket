@@ -284,6 +284,103 @@ public sealed class SchoolRetentionTests(ApiFactory factory)
 		await Assert.That((await SubscriptionAsync(free)).CanceledAt).IsNull();
 	}
 
+	/// <summary>
+	/// Runs <paramref name="request"/> while another request, which changes the row with <paramref name="change"/>,
+	/// holds the subscription. The change is saved once the first one waits for it.
+	/// </summary>
+	private async Task WhileRowChangesAsync(
+		Guid schoolId, Func<IQueryable<Subscription>, Task<int>> change, Func<SubscriptionService, Task> request)
+	{
+		await using var other = factory.Services.CreateAsyncScope();
+		var db = other.ServiceProvider.GetRequiredService<AppDbContext>();
+		await using var transaction = await db.Database.BeginTransactionAsync();
+		await change(db.Subscriptions.Where(s => s.SchoolId == schoolId));
+
+		await using var scope = factory.Services.CreateAsyncScope();
+		var running = request(scope.ServiceProvider.GetRequiredService<SubscriptionService>());
+		var deadline = DateTime.UtcNow.AddSeconds(15);
+		while (await db.Database
+			.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM pg_stat_activity WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid))")
+			.SingleAsync() == 0)
+		{
+			await Assert.That(running.IsCompleted || DateTime.UtcNow > deadline).IsFalse().Because("the request should wait for the row");
+			await Task.Delay(20);
+		}
+
+		await transaction.CommitAsync();
+		await running;
+	}
+
+	[Test]
+	public async Task PaidInvoice_KeepsTheClock_WhenTheSchoolIsCanceledMeanwhile()
+	{
+		var (schoolId, _) = await SeedSchoolAsync();
+
+		await WhileRowChangesAsync(
+			schoolId,
+			row => row.ExecuteUpdateAsync(set => set
+				.SetProperty(s => s.Status, SubscriptionStatus.Canceled)
+				.SetProperty(s => s.CanceledAt, DateTimeOffset.UtcNow)),
+			subscriptions => subscriptions.HandleWebhookAsync(new Stripe.Event
+			{
+				Type = "invoice.payment_succeeded",
+				Data = new Stripe.EventData { Object = new Stripe.Invoice { SubscriptionId = $"sub_{schoolId:N}" } },
+			}));
+
+		await Assert.That((await SubscriptionAsync(schoolId)).Status).IsEqualTo(SubscriptionStatus.Canceled);
+		await Assert.That((await SubscriptionAsync(schoolId)).CanceledAt).IsNotNull();
+	}
+
+	[Test]
+	[Arguments("invoice.payment_succeeded")]
+	[Arguments("invoice.payment_failed")]
+	public async Task LateInvoice_LeavesACanceledSchoolCanceled(string eventType)
+	{
+		var (schoolId, _) = await SeedSchoolAsync();
+		await CancelAsync(schoolId);
+
+		await PostWebhookAsync(eventType, $$"""{ "id": "in_{{schoolId:N}}", "object": "invoice", "subscription": "sub_{{schoolId:N}}" }""", schoolId);
+
+		await Assert.That((await SubscriptionAsync(schoolId)).Status).IsEqualTo(SubscriptionStatus.Canceled);
+		await Assert.That((await SubscriptionAsync(schoolId)).CanceledAt).IsNotNull();
+	}
+
+	[Test]
+	public async Task UnpaidOldSubscription_StartsNoClock_WhenTheSchoolReplacesItMeanwhile()
+	{
+		var (schoolId, _) = await SeedSchoolAsync();
+
+		await WhileRowChangesAsync(
+			schoolId,
+			row => row.ExecuteUpdateAsync(set => set.SetProperty(s => s.StripeSubscriptionId, $"sub_new_{schoolId:N}")),
+			subscriptions => subscriptions.HandleWebhookAsync(new Stripe.Event
+			{
+				Type = "customer.subscription.updated",
+				Data = new Stripe.EventData { Object = new Stripe.Subscription { Id = $"sub_{schoolId:N}", Status = "unpaid" } },
+			}));
+
+		await Assert.That((await SubscriptionAsync(schoolId)).Status).IsEqualTo(SubscriptionStatus.Active);
+		await Assert.That((await SubscriptionAsync(schoolId)).CanceledAt).IsNull();
+	}
+
+	[Test]
+	public async Task FreeAccess_IsRefusedAndStartsNoClock_WhenTheSchoolPaysMeanwhile()
+	{
+		var schoolId = await SeedTrialSchoolAsync(daysAgo: 1);
+		await StartEndedTrialClocksAsync(schoolId);
+		var result = FreeAccessResult.Granted;
+
+		await WhileRowChangesAsync(
+			schoolId,
+			row => row.ExecuteUpdateAsync(set => set
+				.SetProperty(s => s.Status, SubscriptionStatus.Active)
+				.SetProperty(s => s.CanceledAt, (DateTimeOffset?)null)),
+			async subscriptions => result = await subscriptions.GrantFreeAccessAsync(schoolId, SchoolDayCalendar.Today().AddDays(10)));
+
+		await Assert.That(result).IsEqualTo(FreeAccessResult.PaidSubscriptionActive);
+		await Assert.That((await SubscriptionAsync(schoolId)).CanceledAt).IsNull();
+	}
+
 	[Test]
 	public async Task EndedTrial_IsWarnedAndDeleted_LikeACanceledSchool()
 	{

@@ -132,10 +132,10 @@ public sealed class PseudonymizeTests : IDisposable
 	{
 		await InitAsync("lærer;Hanne Berg;AB\nlærer;Bo Krag;ER");
 
-		var output = await ApplyAsync(Write("a.csv", "skemahanne;skemaab;hanneskema;skemaAB;bord;lektioner"));
+		var output = await ApplyAsync(Write("a.csv", "skemahanne;daghanne;skemaab;hanneskema;skemaAB;bord;lektioner"));
 
 		await Assert.That(await File.ReadAllTextAsync(Path.Combine(output, "fil-01.csv")))
-			.Matches(@"^skema Lærer-\d{3};skema [a-z]{2};Lærer-\d{3} skema;skema [A-Z]{2};bord;lektioner$");
+			.Matches(@"^skema Lærer-\d{3};dag Lærer-\d{3};skema [a-z]{2};Lærer-\d{3} skema;skema [A-Z]{2};bord;lektioner$");
 	}
 
 	[Test]
@@ -371,6 +371,8 @@ public sealed class PseudonymizeTests : IDisposable
 	[Arguments("7bEmma2", "name or initials")]
 	[Arguments("skemaHanne", "name or initials")]
 	[Arguments("skemahanne", "name or initials")]
+	[Arguments("daghanne", "name or initials")]
+	[Arguments("hannejuni", "name or initials")]
 	[Arguments("H.M.K.", "name or initials")]
 	[Arguments("H M K", "name or initials")]
 	[Arguments("A B H M K C", "name or initials: HMK")]

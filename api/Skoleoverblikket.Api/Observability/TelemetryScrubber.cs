@@ -93,6 +93,7 @@ internal sealed class SpanScrubber : BaseProcessor<Activity>
 	public override void OnEnd(Activity data)
 	{
 		data.DisplayName = ElmahIoScrubber.ScrubText(data.DisplayName)!;
+		data.TraceStateString = ElmahIoScrubber.ScrubText(data.TraceStateString); // Copied from the caller's request header.
 		foreach (var (key, value) in data.Tags.ToList())
 		{
 			var scrubbed = ElmahIoScrubber.ScrubText(value);
