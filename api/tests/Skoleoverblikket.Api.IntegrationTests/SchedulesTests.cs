@@ -2,7 +2,9 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Skoleoverblikket.Api.Controllers;
 using Skoleoverblikket.Api.Data;
 using Skoleoverblikket.Api.IntegrationTests.Infrastructure;
@@ -181,5 +183,45 @@ public sealed class SchedulesTests(ApiFactory factory)
 
 		// Assert
 		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.NotFound);
+	}
+
+	[Test]
+	public async Task GetStaffSchedule_SchemaStartingToday_IsActiveFromDanishMidnight()
+	{
+		// 23:30 UTC on 3 January is 00:30 on 4 January in Denmark: a schema starting 4 January is running,
+		// even though the UTC date is still 3 January.
+		var start = new DateOnly(2027, 1, 4);
+		var afterDanishMidnight = new DateTimeOffset(2027, 1, 3, 23, 30, 0, TimeSpan.Zero);
+		var (_, schema) = await TestDataBuilder.CreateClassWithSchemaAsync(_factory.Services, _tenantId, "3.c");
+		using (var scope = _factory.Services.CreateScope())
+		{
+			var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+			// No tenant in this test scope, so bypass the filter; the id pins the row to this school.
+			await db.Schemas.IgnoreQueryFilters()
+				.Where(s => s.Id == schema.Id)
+				.ExecuteUpdateAsync(u => u
+					.SetProperty(s => s.StartDate, start)
+					.SetProperty(s => s.EndDate, start.AddMonths(6)));
+		}
+
+		var timeSlot = await TestDataBuilder.CreateTimeSlotAsync(
+			_factory.Services, _tenantId, new TimeOnly(8, 0), new TimeOnly(8, 45), sortOrder: 1);
+		var course = await TestDataBuilder.CreateCourseAsync(_factory.Services, _tenantId, "Dansk");
+		var staff = await TestDataBuilder.CreateStaffAsync(_factory.Services, _tenantId, "Mette Midnat");
+		await TestDataBuilder.CreateSchemaSlotAsync(
+			_factory.Services, _tenantId, schema.Id, timeSlot.Id, course.Id, staff.Id);
+
+		await using var app = _factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+		{
+			services.RemoveAll<TimeProvider>();
+			services.AddSingleton<TimeProvider>(new FixedTimeProvider(afterDanishMidnight));
+		}));
+		using var client = app.CreateClient();
+		client.DefaultRequestHeaders.Add("X-Test-TenantId", _tenantId.ToString());
+
+		var slots = await client.GetFromJsonAsync<List<SchedulesController.ScheduleSlotDto>>(
+			$"/api/v1/staff/{staff.Id}/schedule", JsonOpts);
+
+		await Assert.That(slots!.Select(s => s.SchemaId)).Contains(schema.Id);
 	}
 }

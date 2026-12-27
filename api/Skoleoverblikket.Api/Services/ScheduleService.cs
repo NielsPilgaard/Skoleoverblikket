@@ -12,7 +12,7 @@ namespace Skoleoverblikket.Api.Services;
 /// The response record stays nested in <see cref="SchedulesController"/> so its OpenAPI schema name, and with it
 /// the generated web client, is unchanged.
 /// </summary>
-public sealed class ScheduleService(AppDbContext db)
+public sealed class ScheduleService(AppDbContext db, TimeProvider time)
 {
 	/// <summary>Null when the klasse does not exist.</summary>
 	public async Task<List<ScheduleSlotDto>?> GetClassScheduleAsync(Guid classId, CancellationToken cancellationToken) =>
@@ -32,11 +32,14 @@ public sealed class ScheduleService(AppDbContext db)
 			? await ActiveSlotsAsync(s => s.RoomId == roomId, cancellationToken)
 			: null;
 
-	/// <summary>Slots matching <paramref name="filter"/> in schemas running today, ordered by weekday and time.</summary>
+	/// <summary>
+	/// Slots matching <paramref name="filter"/> in schemas running today (Danish date, so a schema starts at
+	/// Danish midnight, not an hour or two later at UTC midnight), ordered by weekday and time.
+	/// </summary>
 	private Task<List<ScheduleSlotDto>> ActiveSlotsAsync(
 		Expression<Func<SchemaSlot, bool>> filter, CancellationToken cancellationToken)
 	{
-		var today = DateOnly.FromDateTime(DateTime.UtcNow);
+		var today = SchoolDayCalendar.DanishDate(time.GetUtcNow());
 		return db.SchemaSlots
 			.AsNoTracking()
 			.Where(s => s.Schema.StartDate <= today && s.Schema.EndDate >= today)
