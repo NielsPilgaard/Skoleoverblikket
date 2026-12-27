@@ -136,6 +136,19 @@ jobs:
             --max-turns 80
             --allowedTools "Read,Edit,Write,Glob,Grep,Bash(git:*),Bash(gh pr list:*),Bash(gh pr create:*),Bash(gh pr view:*),Bash(dotnet build:*),Bash(dotnet format:*),Bash(dotnet test:*),Bash(npm --prefix web run lint:*),Bash(npm --prefix web run build:*),Bash(tail:*),Bash(head:*),Bash(ls:*),Bash(find:*),Bash(wc:*),Bash(jq:*)"
 
+      - name: Request review from repo owner
+        if: always() && steps.check.outputs.skip == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: nightly/${{ steps.check.outputs.date }}
+        run: |
+          pr=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
+          if [ -z "$pr" ]; then
+            echo "No PR opened tonight."
+            exit 0
+          fi
+          gh api --silent "repos/$GITHUB_REPOSITORY/pulls/$pr/requested_reviewers" -f "reviewers[]=$GITHUB_REPOSITORY_OWNER"
+
       # Full output is hidden (public repo = public logs). Print only the commands
       # Claude ran, anything the allowlist blocked, and its final message.
       - name: Summarize Claude run
