@@ -405,7 +405,7 @@ export default function ClassTimeSlotsPage() {
               <div className="space-y-2">
                 {breaks.map((b, i) => (
                   <div key={i} className="flex items-end gap-2">
-                    <div className="flex-1 grid grid-cols-2 gap-2">
+                    <div className="flex items-end gap-4">
                       <div>
                         <label className="block text-xs text-gray-500 mb-0.5">Starttidspunkt</label>
                         <TimeInput
@@ -434,7 +434,7 @@ export default function ClassTimeSlotsPage() {
                               )
                             )
                           }
-                          className="w-full px-2 py-1.5 border border-gray-300 rounded-lg text-sm focus:outline-hidden focus:ring-2 focus:ring-brand-500 focus:border-transparent"
+                          className="w-16 px-2 py-1.5 border border-gray-300 rounded-lg text-sm focus:outline-hidden focus:ring-2 focus:ring-brand-500 focus:border-transparent"
                         />
                       </div>
                     </div>

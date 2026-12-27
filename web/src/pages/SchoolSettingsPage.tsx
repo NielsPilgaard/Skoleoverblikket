@@ -433,7 +433,7 @@ function SkoledagCard() {
             <div className="space-y-2">
               {breaks.map((b, i) => (
                 <div key={i} className="flex items-end gap-2">
-                  <div className="flex-1 grid grid-cols-2 gap-2">
+                  <div className="flex items-end gap-4">
                     <div>
                       <label className="block text-xs text-gray-500 mb-0.5">Starttidspunkt</label>
                       <TimeInput
@@ -452,7 +452,7 @@ function SkoledagCard() {
                         aria-label={`Pause ${i + 1}, varighed (min)`}
                         onFocus={(e) => e.target.select()}
                         onChange={(e) => updateBreak(i, 'durationMinutes', Number(e.target.value))}
-                        className="w-full px-2 py-1.5 border border-gray-300 rounded-lg text-sm focus:outline-hidden focus:ring-2 focus:ring-brand-500 focus:border-transparent"
+                        className="w-16 px-2 py-1.5 border border-gray-300 rounded-lg text-sm focus:outline-hidden focus:ring-2 focus:ring-brand-500 focus:border-transparent"
                       />
                     </div>
                   </div>
