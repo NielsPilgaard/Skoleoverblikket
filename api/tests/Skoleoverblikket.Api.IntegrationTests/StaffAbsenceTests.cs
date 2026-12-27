@@ -22,8 +22,8 @@ public sealed class StaffAbsenceTests(ApiFactory factory)
 	private AbsenceTestKit _kit = null!;
 	private HttpClient _admin = null!;
 	private DateOnly _monday;
-	private TimeSlot _first = null!;
-	private TimeSlot _second = null!;
+	private TimeSlotDto _first = null!;
+	private TimeSlotDto _second = null!;
 	private CoursesController.CourseDto _course = null!;
 
 	[Before(Test)]
@@ -40,10 +40,10 @@ public sealed class StaffAbsenceTests(ApiFactory factory)
 	}
 
 	/// <summary>A klasse whose Monday lektioner at the given time slots are taught by <paramref name="teacher"/>.</summary>
-	private async Task<(Guid ClassId, List<SchemaSlot> Slots)> TeachesOnMondayAsync(Staff teacher, string className, params TimeSlot[] timeSlots)
+	private async Task<(Guid ClassId, List<SchemaSlotDto> Slots)> TeachesOnMondayAsync(Staff teacher, string className, params TimeSlotDto[] timeSlots)
 	{
 		var (klass, schema) = await TestDataBuilder.CreateClassWithSchemaAsync(factory.Services, _kit.TenantId, className);
-		var slots = new List<SchemaSlot>();
+		var slots = new List<SchemaSlotDto>();
 		foreach (var ts in timeSlots)
 		{
 			slots.Add(await TestDataBuilder.CreateSchemaSlotAsync(

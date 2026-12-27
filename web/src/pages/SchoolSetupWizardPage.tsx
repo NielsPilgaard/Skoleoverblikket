@@ -5,6 +5,7 @@ import { Helmet } from 'react-helmet-async'
 import { api, ApiError } from '../api/client'
 import type { StaffRole } from '../api/client'
 import MigrationHelpNotice from '../components/MigrationHelpNotice'
+import { DeleteLessonsDialog } from '../components/DeleteLessonsDialog'
 import { TimeInput } from '../components/TimeInput'
 import { LessonDurationSlider } from '../components/LessonDurationSlider'
 import { usePageTitle } from '../hooks/usePageTitle'
@@ -58,6 +59,7 @@ function StepTimeSlots({ onNext, onSkip }: { onNext: () => void; onSkip: () => v
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [savedBefore, setSavedBefore] = useState(false)
+  const [losesLessons, setLosesLessons] = useState<string | null>(null)
 
   useEffect(() => {
     api
@@ -106,11 +108,11 @@ function StepTimeSlots({ onNext, onSkip }: { onNext: () => void; onSkip: () => v
     setBreaks((prev) => prev.filter((_, idx) => idx !== i))
   }
 
-  async function save() {
+  async function save(deleteLessons: boolean) {
     setSaving(true)
     setError('')
     try {
-      await api.put('/time-slot-template', {
+      await api.put(`/time-slot-template?deleteLessons=${deleteLessons}`, {
         lessonDurationMinutes: lessonDuration,
         dayStartTime: `${dayStart}:00`,
         dayEndTime: `${dayEnd}:00`,
@@ -125,6 +127,10 @@ function StepTimeSlots({ onNext, onSkip }: { onNext: () => void; onSkip: () => v
       if (e instanceof ApiError) {
         try {
           const problem = JSON.parse(e.message) as { detail?: string }
+          if (e.status === 409 && problem.detail) {
+            setLosesLessons(problem.detail)
+            return
+          }
           setError(problem.detail ?? 'Kunne ikke gemme skoledag. Prøv igen.')
         } catch {
           setError('Kunne ikke gemme skoledag. Prøv igen.')
@@ -234,7 +240,7 @@ function StepTimeSlots({ onNext, onSkip }: { onNext: () => void; onSkip: () => v
       {error && <p className="text-sm text-red-600">{error}</p>}
       <div className="flex items-center gap-3 pt-2">
         <button
-          onClick={save}
+          onClick={() => save(false)}
           disabled={saving}
           className="px-5 py-2 bg-brand-600 text-white text-sm font-medium rounded-lg hover:bg-brand-700 disabled:opacity-50 transition-colors"
         >
@@ -259,6 +265,14 @@ function StepTimeSlots({ onNext, onSkip }: { onNext: () => void; onSkip: () => v
           </span>
         )}
       </div>
+
+      <DeleteLessonsDialog
+        message={losesLessons}
+        note="Du kan hente lektionerne igen bagefter under Indstillinger med Fortryd seneste ændring."
+        isSaving={saving}
+        onConfirm={() => save(true)}
+        onCancel={() => setLosesLessons(null)}
+      />
     </div>
   )
 }

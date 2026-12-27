@@ -7,7 +7,7 @@ description: >-
   returns 500. Fix those first, then move Schema, SchemaSlot, TimeSlot and
   TimeSlotTemplate into one service, with a single move/swap operation for the
   schema builder.
-status: 'Phase 0 built, Phase 1 and 2 ready'
+status: 'Phase 0 and 1 built, Phase 2 ready'
 ---
 
 # One service owns skemaer, lektioner and lektionsstruktur
@@ -44,14 +44,28 @@ Left (Niels): the `migration-reviewed` label, then look for that warning in the 
 
 ## Phase 1: One owner (M)
 
-- [ ] One service is the only writer of `Schema`, `SchemaSlot`, `TimeSlot`, `TimeSlotTemplate` and `TimeSlotTemplateBreak`. Extend or absorb `TimeSlotService`. If it passes ~500 lines, split lektionsstruktur from skemaer.
+- [x] One service is the only writer of `Schema`, `SchemaSlot`, `TimeSlot`, `TimeSlotTemplate` and `TimeSlotTemplateBreak`. Extend or absorb `TimeSlotService`. If it passes ~500 lines, split lektionsstruktur from skemaer.
 - [x] Both copy endpoints use one method.
-- [ ] Placing a lektion checks that the time slot is one the skema uses and isn't a break. Today any time slot id is accepted.
-- [ ] **Saving a lektionsstruktur keeps its lektioner.** Replacing the time slots of a skema or klasse removes the old rows, and the cascade takes the lektioner with them. `ClassTimeSlotsPage` doesn't warn about it. Update unchanged time slots in place, and ask before saving when lektioner would be lost, saying how many.
-- [ ] **Switching lektionsstruktur moves the lektioner along.** When a skema or klasse gets its first own time slots, its lektioner still point at the inherited ones and vanish from the grid. When it is reset to the standard (saved with an empty list), the cascade deletes them. In both cases, point the lektioner at the matching time slot (same start and end time) in the structure the skema uses after the save, with the same warning for those without a match. A change at klasse level covers every skema that inherits from it. Integration tests for both directions, at skema and klasse level.
-- [ ] Backup and restore of the school's time slots move along. Restore returns a fixed Danish message instead of the exception text.
-- [ ] Neither controller injects `AppDbContext`. `TestDataBuilder` creates these entities through the service.
-- [ ] Update [docs/FEATURES.md](../docs/FEATURES.md).
+- [x] Placing a lektion checks that the time slot is one the skema uses and isn't a break. Today any time slot id is accepted.
+- [x] **Saving a lektionsstruktur keeps its lektioner.** Replacing the time slots of a skema or klasse removes the old rows, and the cascade takes the lektioner with them. `ClassTimeSlotsPage` doesn't warn about it. Update unchanged time slots in place, and ask before saving when lektioner would be lost, saying how many.
+- [x] **Switching lektionsstruktur moves the lektioner along.** When a skema or klasse gets its first own time slots, its lektioner still point at the inherited ones and vanish from the grid. When it is reset to the standard (saved with an empty list), the cascade deletes them. In both cases, point the lektioner at the matching time slot (same start and end time) in the structure the skema uses after the save, with the same warning for those without a match. A change at klasse level covers every skema that inherits from it. Integration tests for both directions, at skema and klasse level.
+- [x] Backup and restore of the school's time slots move along. Restore returns a fixed Danish message instead of the exception text.
+- [x] Neither controller injects `AppDbContext`. `TestDataBuilder` creates these entities through the service.
+- [x] Update [docs/FEATURES.md](../docs/FEATURES.md).
+
+### Built (2026-12-27, branch `feat/108-schema-owner`)
+
+- Two services, since one would pass 500 lines. `SchemaService` owns `Schema` and `SchemaSlot`. `TimeSlotService` owns `TimeSlot`, `TimeSlotTemplate` and its breaks, and may move or delete lektioner when a lektionsstruktur changes.
+- `TimeSlotService.ReplaceAsync` is one rule for skema, klasse and school. The API answers 409 with the number of lektioner that would be lost, and saves only with `?deleteLessons=true`.
+- The setup wizard and Skoledag under Indstillinger follow the same rule. The task only named skema and klasse, but saving Skoledag deleted every lektion on the school's time slots. The fixed warnings on both pages are gone: the dialog only shows when something is lost.
+- **Fortryd seneste ændring** updates rows that still exist instead of deleting and recreating them. Otherwise it would have wiped every klasse's ugeplan, now that a save keeps the lektioner.
+- A lektion that was already outside its skema's grid is left alone when its time slot survives, and isn't counted.
+- `LoadSeed` still writes the tables directly, in bulk, for load tests.
+
+Open, not part of this phase:
+
+- Changing the times themselves (08:00 to 08:10, or 45 to 50 minutes) still loses the lektioner, after asking. Matching on the lektion's number in the day would keep them.
+- **Fortryd seneste ændring** puts every lektion back as it was before the last save of Skoledag, so lektioner added or changed since are lost, without a question.
 
 ## Phase 2: Move and swap in one request (S)
 

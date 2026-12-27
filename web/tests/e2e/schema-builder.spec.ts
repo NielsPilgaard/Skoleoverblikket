@@ -79,3 +79,48 @@ test('admin adds, edits and deletes lektioner, and a double-booked lærer shows 
   await expect(page.getByTestId(`schema-cell-${START}-Tuesday`)).toBeVisible({ timeout: 15_000 })
   await expect(monday).not.toContainText(course)
 })
+
+test('a new lektionsstruktur keeps the lektioner, and asks before it deletes any', async ({ page }) => {
+  await page.goto('/dashboard')
+  const stamp = `${Date.now()}-${Math.floor(Math.random() * 1000)}`
+  const course = `Struktur ${stamp}`
+  const courseId = (await api<{ id: string }>(page, 'POST', '/courses', { name: course })).id
+  const teacherId = await createTeacher(page, `Lærer S ${stamp}`)
+  const klass = await createClassWithSchema(page, `E2E struktur ${stamp}`)
+  await api(page, 'PUT', `/classes/${klass.classId}/schemas/${klass.schemaId}/slots`, {
+    timeSlotId: klass.timeSlotId,
+    weekday: 'Monday',
+    courseId,
+    teacherId,
+  })
+  const monday = page.getByTestId(`schema-cell-${START}-Monday`)
+  const dialog = page.getByTestId('delete-lessons-dialog')
+  const structureUrl = `/klasser/${klass.classId}/schemas/${klass.schemaId}/lektioner`
+
+  // Nothing is lost, so it saves without asking.
+  await page.goto(structureUrl)
+  await page.getByTestId('schema-save-timeslots').click()
+  await expect(page.getByTestId('schema-timeslots-saved')).toBeVisible({ timeout: 15_000 })
+  await expect(dialog).toBeHidden()
+  await page.goto(klass.url)
+  await expect(monday).toContainText(course, { timeout: 15_000 })
+
+  // 40 minutes instead of 45: the lektion has no matching time. Cancel keeps it.
+  await page.goto(structureUrl)
+  await page.getByTestId('schema-lesson-duration').fill('40')
+  await page.getByTestId('schema-save-timeslots').click()
+  await expect(dialog).toContainText('1 lektion', { timeout: 15_000 })
+  await page.getByTestId('delete-lessons-cancel').click()
+  await expect(dialog).toBeHidden()
+  await page.goto(klass.url)
+  await expect(monday).toContainText(course, { timeout: 15_000 })
+
+  await page.goto(structureUrl)
+  await page.getByTestId('schema-lesson-duration').fill('40')
+  await page.getByTestId('schema-save-timeslots').click()
+  await page.getByTestId('delete-lessons-confirm').click()
+  await expect(page.getByTestId('schema-timeslots-saved')).toBeVisible({ timeout: 15_000 })
+  await page.goto(klass.url)
+  await expect(monday).toBeVisible({ timeout: 15_000 })
+  await expect(monday).not.toContainText(course)
+})

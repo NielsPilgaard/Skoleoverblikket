@@ -97,11 +97,15 @@ export const api = {
 export type {
   ConflictInfo,
   SchemaDto,
+  SchemaSlotDto as SlotDto,
+  SlotsAndConflictsDto,
   StaffRole,
   SubscriptionStatus,
   BillingInterval,
   NotificationType,
   SubjectCategory,
+  TimeSlotDto,
+  UpsertTimeSlotRequest,
   CalendarEntryType,
 } from './generated/types.gen'
 
@@ -115,8 +119,6 @@ export type {
   FilesControllerFolderDto as FolderDto,
   RoomsControllerRoomDto as RoomDto,
   SchemasControllerSchemaDetailDto as SchemaDetailDto,
-  SchemasControllerSlotDto as SlotDto,
-  SchemasControllerSlotsAndConflictsDto as SlotsAndConflictsDto,
   SchedulesControllerScheduleSlotDto as ScheduleSlotDto,
   SchoolsControllerOnboardingStatusDto as OnboardingStatusDto,
   SfoControllerSfoShiftDto as SfoShiftDto,
@@ -127,6 +129,5 @@ export type {
   StudentsControllerStudentDto as StudentDto,
   ParentsControllerParentSummaryDto as ParentSummaryDto,
   ParentMeControllerParentMeDto as ParentMeDto,
-  TimeSlotsControllerTimeSlotDto as TimeSlotDto,
   BillingControllerSubscriptionDto as SubscriptionDto,
 } from './generated/types.gen'

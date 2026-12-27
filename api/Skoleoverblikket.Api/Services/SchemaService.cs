@@ -16,10 +16,125 @@ public record CopySchemaRequest([Required][MinLength(1)] string Name);
 
 public record RenameSchemaRequest([Required][MinLength(1)] string Name);
 
-/// <summary>The only writer of <see cref="Schema"/>. A lektion may only use a time slot its skema uses.</summary>
-public sealed class SchemaService(AppDbContext db, ITenantContext tenant, TimeSlotService timeSlots)
+public record SchemaSlotDto(
+	Guid Id,
+	Guid TimeSlotId,
+	DayOfWeek Weekday,
+	Guid CourseId,
+	string CourseName,
+	Guid TeacherId,
+	string TeacherName,
+	Guid? RoomId,
+	string? RoomName,
+	Guid? AideId,
+	string? AideName);
+
+public record SlotsAndConflictsDto(IReadOnlyList<SchemaSlotDto> Slots, IReadOnlyList<ConflictInfo> Conflicts);
+
+public record UpsertSlotRequest(
+	[Required] Guid TimeSlotId,
+	DayOfWeek Weekday,
+	[Required] Guid CourseId,
+	[Required] Guid TeacherId,
+	Guid? RoomId,
+	Guid? AideId);
+
+/// <summary>
+/// The only writer of <see cref="Schema"/> and its lektioner (<see cref="SchemaSlot"/>), apart from
+/// <see cref="TimeSlotService"/> moving lektioner along with a new lektionsstruktur.
+/// A lektion may only use a time slot its skema uses.
+/// </summary>
+public sealed class SchemaService(
+	AppDbContext db, ITenantContext tenant, TimeSlotService timeSlots, ConflictDetectionService conflicts)
 {
 	public enum DateRangeStatus { Ok, NotFound, StartAfterEnd }
+
+	public enum UpsertSlotStatus { Ok, NotFound, InvalidTimeSlot }
+
+	/// <summary>Newest first.</summary>
+	public Task<List<SchemaDto>> GetForClassAsync(Guid classId, CancellationToken cancellationToken) =>
+		db.Schemas
+			.AsNoTracking()
+			.Where(s => s.ClassId == classId)
+			.OrderByDescending(s => s.CreatedAt)
+			.Select(s => new SchemaDto(s.Id, s.ClassId, s.Name, s.StartDate, s.EndDate))
+			.ToListAsync(cancellationToken);
+
+	public Task<SchemaDto?> GetAsync(Guid classId, Guid schemaId, CancellationToken cancellationToken) =>
+		db.Schemas
+			.AsNoTracking()
+			.Where(s => s.Id == schemaId && s.ClassId == classId)
+			.Select(s => new SchemaDto(s.Id, s.ClassId, s.Name, s.StartDate, s.EndDate))
+			.FirstOrDefaultAsync(cancellationToken);
+
+	/// <summary>Null when the class has no such schema.</summary>
+	public async Task<SlotsAndConflictsDto?> GetSlotsAndConflictsAsync(
+		Guid classId, Guid schemaId, CancellationToken cancellationToken) =>
+		await ExistsAsync(classId, schemaId, cancellationToken)
+			? new SlotsAndConflictsDto(
+				await ReadSlotsAsync(schemaId, cancellationToken), await conflicts.DetectAsync(schemaId, cancellationToken))
+			: null;
+
+	/// <summary>Null when the class has no such schema.</summary>
+	public async Task<IReadOnlyList<SchemaSlotDto>?> GetSlotsAsync(Guid classId, Guid schemaId, CancellationToken cancellationToken) =>
+		await ExistsAsync(classId, schemaId, cancellationToken) ? await ReadSlotsAsync(schemaId, cancellationToken) : null;
+
+	/// <summary>Null when the class has no such schema.</summary>
+	public async Task<IReadOnlyList<ConflictInfo>?> GetConflictsAsync(
+		Guid classId, Guid schemaId, CancellationToken cancellationToken) =>
+		await ExistsAsync(classId, schemaId, cancellationToken) ? await conflicts.DetectAsync(schemaId, cancellationToken) : null;
+
+	/// <summary>Puts a lektion in a cell of the grid, or changes the one already there.</summary>
+	public async Task<UpsertSlotStatus> UpsertSlotAsync(
+		Guid classId, Guid schemaId, UpsertSlotRequest req, CancellationToken cancellationToken)
+	{
+		if (!await ExistsAsync(classId, schemaId, cancellationToken))
+		{
+			return UpsertSlotStatus.NotFound;
+		}
+
+		var used = await timeSlots.GetUsedAsync(classId, schemaId, cancellationToken);
+		if (!used.Exists(s => s.Id == req.TimeSlotId && !s.IsBreak))
+		{
+			return UpsertSlotStatus.InvalidTimeSlot;
+		}
+
+		var slot = await FindSlotAsync(schemaId, req.TimeSlotId, req.Weekday, cancellationToken);
+		if (slot is null)
+		{
+			slot = new SchemaSlot
+			{
+				Id = Guid.NewGuid(),
+				TenantId = tenant.TenantId,
+				SchemaId = schemaId,
+				TimeSlotId = req.TimeSlotId,
+				Weekday = req.Weekday,
+			};
+			db.SchemaSlots.Add(slot);
+		}
+
+		slot.CourseId = req.CourseId;
+		slot.TeacherId = req.TeacherId;
+		slot.RoomId = req.RoomId;
+		slot.AideId = req.AideId;
+		await db.SaveChangesAsync(cancellationToken);
+		return UpsertSlotStatus.Ok;
+	}
+
+	/// <summary>False when the class has no such schema or the cell is empty.</summary>
+	public async Task<bool> DeleteSlotAsync(
+		Guid classId, Guid schemaId, Guid timeSlotId, DayOfWeek weekday, CancellationToken cancellationToken)
+	{
+		if (!await ExistsAsync(classId, schemaId, cancellationToken)
+			|| await FindSlotAsync(schemaId, timeSlotId, weekday, cancellationToken) is not { } slot)
+		{
+			return false;
+		}
+
+		db.SchemaSlots.Remove(slot);
+		await db.SaveChangesAsync(cancellationToken);
+		return true;
+	}
 
 	/// <summary>Null when the class doesn't exist.</summary>
 	public async Task<SchemaDto?> CreateAsync(Guid classId, CreateSchemaRequest req, CancellationToken cancellationToken)
@@ -32,7 +147,7 @@ public sealed class SchemaService(AppDbContext db, ITenantContext tenant, TimeSl
 		var schema = Add(classId, req.Name);
 		if (req.CopyTimeSlotsFromSchemaId is { } sourceId)
 		{
-			AddTimeSlotCopies(schema, await db.TimeSlots.AsNoTracking().Where(s => s.SchemaId == sourceId).ToListAsync(cancellationToken));
+			timeSlots.AddCopies(schema, await db.TimeSlots.AsNoTracking().Where(s => s.SchemaId == sourceId).ToListAsync(cancellationToken));
 		}
 
 		await db.SaveChangesAsync(cancellationToken);
@@ -58,10 +173,10 @@ public sealed class SchemaService(AppDbContext db, ITenantContext tenant, TimeSl
 		var copy = Add(targetClassId, req.Name);
 
 		var sourceTimeSlots = await timeSlots.GetUsedAsync(classId, schemaId, cancellationToken);
-		var inherited = await timeSlots.GetUsedAsync(targetClassId, copy.Id, cancellationToken);
+		var inherited = await timeSlots.GetUsedAsync(targetClassId, null, cancellationToken);
 		var newIds = inherited.Select(s => s.Id).ToHashSet().SetEquals(sourceTimeSlots.Select(s => s.Id))
 			? sourceTimeSlots.ToDictionary(s => s.Id, s => s.Id)
-			: AddTimeSlotCopies(copy, sourceTimeSlots);
+			: timeSlots.AddCopies(copy, sourceTimeSlots);
 
 		foreach (var slot in source.Slots)
 		{
@@ -137,6 +252,32 @@ public sealed class SchemaService(AppDbContext db, ITenantContext tenant, TimeSl
 		return true;
 	}
 
+	private Task<bool> ExistsAsync(Guid classId, Guid schemaId, CancellationToken cancellationToken) =>
+		db.Schemas.AnyAsync(s => s.Id == schemaId && s.ClassId == classId, cancellationToken);
+
+	private Task<SchemaSlot?> FindSlotAsync(
+		Guid schemaId, Guid timeSlotId, DayOfWeek weekday, CancellationToken cancellationToken) =>
+		db.SchemaSlots.FirstOrDefaultAsync(
+			s => s.SchemaId == schemaId && s.TimeSlotId == timeSlotId && s.Weekday == weekday, cancellationToken);
+
+	private Task<List<SchemaSlotDto>> ReadSlotsAsync(Guid schemaId, CancellationToken cancellationToken) =>
+		db.SchemaSlots
+			.AsNoTracking()
+			.Where(s => s.SchemaId == schemaId)
+			.Select(s => new SchemaSlotDto(
+				s.Id,
+				s.TimeSlotId,
+				s.Weekday,
+				s.CourseId,
+				s.Course.Name,
+				s.TeacherId,
+				s.Teacher.Name,
+				s.RoomId,
+				s.Room != null ? s.Room.Name : null,
+				s.AideId,
+				s.Aide != null ? s.Aide.Name : null))
+			.ToListAsync(cancellationToken);
+
 	private Task<Schema?> FindAsync(Guid classId, Guid schemaId, CancellationToken cancellationToken) =>
 		db.Schemas.FirstOrDefaultAsync(s => s.Id == schemaId && s.ClassId == classId, cancellationToken);
 
@@ -145,25 +286,6 @@ public sealed class SchemaService(AppDbContext db, ITenantContext tenant, TimeSl
 		var schema = new Schema { Id = Guid.NewGuid(), TenantId = tenant.TenantId, ClassId = classId, Name = name };
 		db.Schemas.Add(schema);
 		return schema;
-	}
-
-	/// <summary>Gives the skema its own copy of the time slots. Returns old id → new id.</summary>
-	private Dictionary<Guid, Guid> AddTimeSlotCopies(Schema schema, IReadOnlyList<TimeSlot> source)
-	{
-		var newIds = source.ToDictionary(s => s.Id, _ => Guid.NewGuid());
-		db.TimeSlots.AddRange(source.Select(s => new TimeSlot
-		{
-			Id = newIds[s.Id],
-			TenantId = tenant.TenantId,
-			ClassId = schema.ClassId,
-			SchemaId = schema.Id,
-			SortOrder = s.SortOrder,
-			StartTime = s.StartTime,
-			EndTime = s.EndTime,
-			Label = s.Label,
-			IsBreak = s.IsBreak,
-		}));
-		return newIds;
 	}
 
 	private static SchemaDto ToDto(Schema s) => new(s.Id, s.ClassId, s.Name, s.StartDate, s.EndDate);

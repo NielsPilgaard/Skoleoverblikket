@@ -4,20 +4,25 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   getApiV1ClassesOptions,
   getApiV1ClassesByClassIdTimeSlotsOptions,
-  getApiV1ClassesByClassIdTimeSlotsQueryKey,
   putApiV1ClassesByClassIdTimeSlotsMutation,
   getApiV1ClassesByClassIdSchemasBySchemaIdTimeSlotsOptions,
-  getApiV1ClassesByClassIdSchemasBySchemaIdTimeSlotsQueryKey,
   putApiV1ClassesByClassIdSchemasBySchemaIdTimeSlotsMutation,
 } from '../api/generated/@tanstack/react-query.gen'
-import type { TimeSlotDto } from '../api/client'
+import type { TimeSlotDto, UpsertTimeSlotRequest } from '../api/client'
 import { usePageTitle } from '../hooks/usePageTitle'
+import { problemDetail } from '../lib/problem'
+import { DeleteLessonsDialog } from '../components/DeleteLessonsDialog'
 import { TimeInput } from '../components/TimeInput'
 import { LessonDurationSlider } from '../components/LessonDurationSlider'
 
 interface BreakEntry {
   startTime: string
   durationMinutes: number
+}
+
+interface ReplaceVariables {
+  slots: UpsertTimeSlotRequest[]
+  deleteLessons: boolean
 }
 
 function toMinutes(t: string): number {
@@ -134,12 +139,6 @@ export default function ClassTimeSlotsPage() {
     select: (all) => all.find((c) => c.id === classId)?.name,
   })
 
-  const timeSlotsKey = schemaId
-    ? getApiV1ClassesByClassIdSchemasBySchemaIdTimeSlotsQueryKey({
-        path: { classId, schemaId },
-      })
-    : getApiV1ClassesByClassIdTimeSlotsQueryKey({ path: { classId } })
-
   const { data: rawClassTimeSlots, isLoading: isLoadingClass } = useQuery({
     ...getApiV1ClassesByClassIdTimeSlotsOptions({ path: { classId } }),
     enabled: !!classId && !schemaId,
@@ -163,17 +162,50 @@ export default function ClassTimeSlotsPage() {
 
   const isCustom = timeSlots.some((s) => s.classId != null)
 
-  const resetMutation = useMutation({
-    mutationFn: () => {
+  // The structure waiting for the user to accept that lessons are deleted.
+  const [losesLessons, setLosesLessons] = useState<{
+    message: string
+    slots: UpsertTimeSlotRequest[]
+  } | null>(null)
+
+  /** An empty list goes back to the inherited structure. */
+  const replaceMutation = useMutation({
+    mutationFn: ({ slots, deleteLessons }: ReplaceVariables) => {
+      const options = { body: slots, query: { deleteLessons } }
       if (schemaId) {
         const { mutationFn } = putApiV1ClassesByClassIdSchemasBySchemaIdTimeSlotsMutation()
-        return mutationFn!({ path: { classId, schemaId }, body: [] }, undefined as never)
+        return mutationFn!({ ...options, path: { classId, schemaId } }, undefined as never)
       }
       const { mutationFn } = putApiV1ClassesByClassIdTimeSlotsMutation()
-      return mutationFn!({ path: { classId }, body: [] }, undefined as never)
+      return mutationFn!({ ...options, path: { classId } }, undefined as never)
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: timeSlotsKey }),
+    onSuccess: (_, { slots }) => {
+      // Lessons can have moved or gone, and most pages show lessons.
+      qc.invalidateQueries()
+      setLosesLessons(null)
+      setSaveError(null)
+      if (slots.length > 0) {
+        setSaveSuccess(true)
+        setTimeout(() => setSaveSuccess(false), 3000)
+      }
+    },
+    onError: (err: unknown, { slots }) => {
+      setSaveSuccess(false)
+      if ((err as { status?: number } | null)?.status === 409) {
+        setSaveError(null)
+        setLosesLessons({ message: problemDetail(err) ?? '', slots })
+        return
+      }
+      setLosesLessons(null)
+      setSaveError('Kunne ikke gemme lektionsstruktur. Prøv igen.')
+    },
   })
+  const isResetting = replaceMutation.isPending && replaceMutation.variables.slots.length === 0
+  const isSaving = replaceMutation.isPending && !isResetting
+
+  function reset() {
+    replaceMutation.mutate({ slots: [], deleteLessons: false })
+  }
 
   // ─── Edit form state (schema-scoped only) ──────────────────────────────────
   const [lessonDuration, setLessonDuration] = useState(45)
@@ -224,20 +256,6 @@ export default function ClassTimeSlotsPage() {
     setSeededFor(schemaId)
   }, [schemaId, timeSlots, isSeeded, isSchemaLoaded, isFetchingSchema])
 
-  const saveMutation = useMutation({
-    ...putApiV1ClassesByClassIdSchemasBySchemaIdTimeSlotsMutation(),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: timeSlotsKey })
-      setSaveError(null)
-      setSaveSuccess(true)
-      setTimeout(() => setSaveSuccess(false), 3000)
-    },
-    onError: () => {
-      setSaveError('Kunne ikke gemme lektionsstruktur. Prøv igen.')
-      setSaveSuccess(false)
-    },
-  })
-
   const lessonSlots = timeSlots.filter((s) => !s.isBreak)
   const breakSlots = timeSlots.filter((s) => s.isBreak)
 
@@ -255,7 +273,7 @@ export default function ClassTimeSlotsPage() {
       label: s.label ?? null,
       isBreak: s.isBreak,
     }))
-    saveMutation.mutate({ path: { classId, schemaId }, body: slots })
+    replaceMutation.mutate({ slots, deleteLessons: false })
   }
 
   return (
@@ -291,11 +309,11 @@ export default function ClassTimeSlotsPage() {
         </div>
         {isCustom && !schemaId && (
           <button
-            onClick={() => resetMutation.mutate()}
-            disabled={resetMutation.isPending}
+            onClick={reset}
+            disabled={replaceMutation.isPending}
             className="px-3 py-1.5 text-xs font-medium text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50 transition-colors"
           >
-            {resetMutation.isPending ? 'Nulstiller...' : 'Nulstil til skolens standard'}
+            {isResetting ? 'Nulstiller...' : 'Nulstil til skolens standard'}
           </button>
         )}
       </div>
@@ -440,52 +458,28 @@ export default function ClassTimeSlotsPage() {
             </div>
 
             {saveError && <p className="text-sm text-red-600">{saveError}</p>}
-            {saveSuccess && <p className="text-sm text-green-600">Lektionsstruktur gemt.</p>}
-
-            <div className="flex items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3">
-              <svg
-                className="mt-0.5 shrink-0 text-amber-500"
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.5"
-              >
-                <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
-                <line x1="12" y1="9" x2="12" y2="13" />
-                <line x1="12" y1="17" x2="12.01" y2="17" />
-              </svg>
-              <p className="text-sm text-amber-800">
-                <span className="font-semibold">Advarsel:</span> Ændringer i lektionsstrukturen
-                sletter alle eksisterende skemaindhold for dette skema. Dette kan ikke fortrydes.
+            {saveSuccess && (
+              <p className="text-sm text-green-600" data-testid="schema-timeslots-saved">
+                Lektionsstruktur gemt.
               </p>
-            </div>
+            )}
 
             <div className="flex items-center gap-3 pt-1">
               <button
-                onClick={() => {
-                  if (
-                    !window.confirm(
-                      'Er du sikker? Ændringer i lektionsstrukturen sletter alle eksisterende skemaindhold for dette skema. Dette kan ikke fortrydes.'
-                    )
-                  )
-                    return
-                  handleSave()
-                }}
-                disabled={saveMutation.isPending}
+                onClick={handleSave}
+                disabled={replaceMutation.isPending}
                 className="px-4 py-2 text-sm bg-brand-600 text-white rounded-lg hover:bg-brand-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                 data-testid="schema-save-timeslots"
               >
-                {saveMutation.isPending ? 'Gemmer...' : 'Gem lektionsstruktur'}
+                {isSaving ? 'Gemmer...' : 'Gem lektionsstruktur'}
               </button>
               {timeSlots && timeSlots.length > 0 && (
                 <button
-                  onClick={() => resetMutation.mutate()}
-                  disabled={resetMutation.isPending}
+                  onClick={reset}
+                  disabled={replaceMutation.isPending}
                   className="px-3 py-2 text-sm text-gray-500 hover:text-gray-700 transition-colors"
                 >
-                  {resetMutation.isPending ? 'Nulstiller...' : 'Nulstil til klassens standard'}
+                  {isResetting ? 'Nulstiller...' : 'Nulstil til klassens standard'}
                 </button>
               )}
             </div>
@@ -605,12 +599,19 @@ export default function ClassTimeSlotsPage() {
               </p>
             )}
 
-            {resetMutation.isError && (
-              <p className="text-sm text-red-600 mt-2">Der opstod en fejl. Prøv igen.</p>
-            )}
+            {saveError && <p className="text-sm text-red-600 mt-2">{saveError}</p>}
           </div>
         )}
       </div>
+
+      <DeleteLessonsDialog
+        message={losesLessons?.message ?? null}
+        isSaving={replaceMutation.isPending}
+        onConfirm={() =>
+          losesLessons && replaceMutation.mutate({ slots: losesLessons.slots, deleteLessons: true })
+        }
+        onCancel={() => setLosesLessons(null)}
+      />
     </div>
   )
 }

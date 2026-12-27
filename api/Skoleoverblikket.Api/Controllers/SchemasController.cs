@@ -1,50 +1,22 @@
-using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using Skoleoverblikket.Api.Data;
-using Skoleoverblikket.Api.Models;
 using Skoleoverblikket.Api.Services;
 using Skoleoverblikket.Api.Auth;
-using Skoleoverblikket.Api.Tenancy;
 
 namespace Skoleoverblikket.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/classes/{classId:guid}/schemas")]
 [Authorize]
-public sealed class SchemasController(AppDbContext db, ITenantContext tenant, SchemaService schemas, ConflictDetectionService conflicts, IAuthorizationService authz)
+public sealed class SchemasController(SchemaService schemas, IAuthorizationService authz)
 	: ControllerBase
 {
-	public record SlotDto(
-		Guid Id,
-		Guid TimeSlotId,
-		DayOfWeek Weekday,
-		Guid CourseId,
-		string CourseName,
-		Guid TeacherId,
-		string TeacherName,
-		Guid? RoomId,
-		string? RoomName,
-		Guid? AideId,
-		string? AideName);
-
 	public record SchemaDetailDto(
 		SchemaDto Schema,
-		IReadOnlyList<SlotDto> Slots,
+		IReadOnlyList<SchemaSlotDto> Slots,
 		IReadOnlyList<ConflictInfo> Conflicts,
 		bool CanEdit,
 		bool CanImport);
-
-	public record SlotsAndConflictsDto(IReadOnlyList<SlotDto> Slots, IReadOnlyList<ConflictInfo> Conflicts);
-
-	public record UpsertSlotRequest(
-		[Required] Guid TimeSlotId,
-		DayOfWeek Weekday,
-		[Required] Guid CourseId,
-		[Required] Guid TeacherId,
-		Guid? RoomId,
-		Guid? AideId);
 
 	[HttpGet]
 	[Authorize(Roles = $"{Roles.Admin},{Roles.Staff},{Roles.Parent},{Roles.Board}")]
@@ -65,14 +37,7 @@ public sealed class SchemasController(AppDbContext db, ITenantContext tenant, Sc
 			return Forbid();
 		}
 
-		var schemas = await db.Schemas
-							  .AsNoTracking()
-							  .Where(s => s.ClassId == classId)
-							  .OrderByDescending(s => s.CreatedAt)
-							  .Select(s => new SchemaDto(s.Id, s.ClassId, s.Name, s.StartDate, s.EndDate))
-							  .ToListAsync(cancellationToken);
-
-		return Ok(schemas);
+		return Ok(await schemas.GetForClassAsync(classId, cancellationToken));
 	}
 
 	[HttpGet("{schemaId:guid}")]
@@ -95,21 +60,19 @@ public sealed class SchemasController(AppDbContext db, ITenantContext tenant, Sc
 			return Forbid();
 		}
 
-		var schema = await db.Schemas.FirstOrDefaultAsync(s => s.Id == schemaId && s.ClassId == classId, cancellationToken);
-		if (schema is null)
+		if (await schemas.GetAsync(classId, schemaId, cancellationToken) is not { } schema
+			|| await schemas.GetSlotsAndConflictsAsync(classId, schemaId, cancellationToken) is not { } content)
 		{
 			return NotFound();
 		}
 
-		var slots = await GetSlotDtos(schemaId, cancellationToken);
-		var conflictList = await conflicts.DetectAsync(schemaId, cancellationToken);
 		// Staff read every class's schema, so the builder needs to know when to show it read-only.
 		var canEdit = (await authz.AuthorizeAsync(User, classId, Policies.EditClass)).Succeeded;
 
 		return Ok(new SchemaDetailDto(
-					  new SchemaDto(schema.Id, schema.ClassId, schema.Name, schema.StartDate, schema.EndDate),
-					  slots,
-					  conflictList,
+					  schema,
+					  content.Slots,
+					  content.Conflicts,
 					  canEdit,
 					  CanImport: User.IsInRole(Roles.Admin) && await import.IsAvailableAsync(cancellationToken)));
 	}
@@ -216,7 +179,7 @@ public sealed class SchemasController(AppDbContext db, ITenantContext tenant, Sc
 
 	[HttpGet("{schemaId:guid}/slots")]
 	[Authorize(Roles = $"{Roles.Admin},{Roles.Staff},{Roles.Parent},{Roles.Board}")]
-	public async Task<ActionResult<List<SlotDto>>> GetSlots(Guid classId, Guid schemaId, CancellationToken cancellationToken)
+	public async Task<ActionResult<List<SchemaSlotDto>>> GetSlots(Guid classId, Guid schemaId, CancellationToken cancellationToken)
 	{
 		if (User.IsInRole(Roles.Board))
 		{
@@ -233,11 +196,7 @@ public sealed class SchemasController(AppDbContext db, ITenantContext tenant, Sc
 			return Forbid();
 		}
 
-		var schemaExists = await db.Schemas.AnyAsync(s => s.Id == schemaId && s.ClassId == classId, cancellationToken);
-
-		return schemaExists
-				   ? Ok(await GetSlotDtos(schemaId, cancellationToken))
-				   : NotFound();
+		return await schemas.GetSlotsAsync(classId, schemaId, cancellationToken) is { } slots ? Ok(slots) : NotFound();
 	}
 
 	[HttpPut("{schemaId:guid}/slots")]
@@ -250,47 +209,15 @@ public sealed class SchemasController(AppDbContext db, ITenantContext tenant, Sc
 			return Forbid();
 		}
 
-		var schema = await db.Schemas.FirstOrDefaultAsync(s => s.Id == schemaId && s.ClassId == classId, cancellationToken);
-		if (schema is null)
+		return await schemas.UpsertSlotAsync(classId, schemaId, req, cancellationToken) switch
 		{
-			return NotFound();
-		}
-
-		var slot = await db.SchemaSlots.FirstOrDefaultAsync(
-					   s => s.SchemaId == schemaId && s.TimeSlotId == req.TimeSlotId && s.Weekday == req.Weekday,
-					   cancellationToken);
-
-		if (slot is null)
-		{
-			slot = new SchemaSlot
-			{
-				Id = Guid.NewGuid(),
-				TenantId = tenant.TenantId,
-				SchemaId = schemaId,
-				TimeSlotId = req.TimeSlotId,
-				Weekday = req.Weekday,
-				CourseId = req.CourseId,
-				TeacherId = req.TeacherId,
-				RoomId = req.RoomId,
-				AideId = req.AideId,
-			};
-
-			db.SchemaSlots.Add(slot);
-		}
-		else
-		{
-			slot.CourseId = req.CourseId;
-			slot.TeacherId = req.TeacherId;
-			slot.RoomId = req.RoomId;
-			slot.AideId = req.AideId;
-		}
-
-		await db.SaveChangesAsync(cancellationToken);
-
-		// Return updated slot list + conflicts
-		var slots = await GetSlotDtos(schemaId, cancellationToken);
-		var conflictList = await conflicts.DetectAsync(schemaId, cancellationToken);
-		return Ok(new SlotsAndConflictsDto(slots, conflictList));
+			SchemaService.UpsertSlotStatus.Ok => Ok(await schemas.GetSlotsAndConflictsAsync(classId, schemaId, cancellationToken)),
+			SchemaService.UpsertSlotStatus.NotFound => NotFound(),
+			_ => Problem(
+				title: "Ugyldigt tidspunkt",
+				detail: "Tidspunktet er ikke en lektion i skemaets lektionsstruktur. Genindlæs siden, og prøv igen.",
+				statusCode: 422),
+		};
 	}
 
 	[HttpDelete("{schemaId:guid}/slots/{timeSlotId:guid}/{weekday:int}")]
@@ -314,27 +241,9 @@ public sealed class SchemasController(AppDbContext db, ITenantContext tenant, Sc
 			return Forbid();
 		}
 
-		var schemaExists = await db.Schemas.AnyAsync(s => s.Id == schemaId && s.ClassId == classId, cancellationToken);
-		if (!schemaExists)
-		{
-			return NotFound();
-		}
-
-		var slot = await db.SchemaSlots.FirstOrDefaultAsync(
-					   s => s.SchemaId == schemaId && s.TimeSlotId == timeSlotId && s.Weekday == (DayOfWeek)weekday,
-					   cancellationToken);
-
-		if (slot is null)
-		{
-			return NotFound();
-		}
-
-		db.SchemaSlots.Remove(slot);
-		await db.SaveChangesAsync(cancellationToken);
-
-		var slots = await GetSlotDtos(schemaId, cancellationToken);
-		var conflictList = await conflicts.DetectAsync(schemaId, cancellationToken);
-		return Ok(new SlotsAndConflictsDto(slots, conflictList));
+		return await schemas.DeleteSlotAsync(classId, schemaId, timeSlotId, (DayOfWeek)weekday, cancellationToken)
+			? Ok(await schemas.GetSlotsAndConflictsAsync(classId, schemaId, cancellationToken))
+			: NotFound();
 	}
 
 	/// <summary>Reads an old schedule (CSV, Excel, PDF) and suggests lessons. Saves nothing.</summary>
@@ -390,32 +299,6 @@ public sealed class SchemasController(AppDbContext db, ITenantContext tenant, Sc
 			return Forbid();
 		}
 
-		var schemaExists = await db.Schemas.AnyAsync(s => s.Id == schemaId && s.ClassId == classId, cancellationToken);
-
-		return schemaExists
-				   ? Ok(await conflicts.DetectAsync(schemaId, cancellationToken))
-				   : NotFound();
+		return await schemas.GetConflictsAsync(classId, schemaId, cancellationToken) is { } conflicts ? Ok(conflicts) : NotFound();
 	}
-
-	private async Task<IReadOnlyList<SlotDto>> GetSlotDtos(Guid schemaId, CancellationToken cancellationToken) =>
-		await db.SchemaSlots
-				.AsNoTrackingWithIdentityResolution()
-				.Where(s => s.SchemaId == schemaId)
-				.Include(s => s.Course)
-				.Include(s => s.Teacher)
-				.Include(s => s.Room)
-				.Include(s => s.Aide)
-				.Select(s => new SlotDto(
-							s.Id,
-							s.TimeSlotId,
-							s.Weekday,
-							s.CourseId,
-							s.Course.Name,
-							s.TeacherId,
-							s.Teacher.Name,
-							s.RoomId,
-							s.Room != null ? s.Room.Name : null,
-							s.AideId,
-							s.Aide != null ? s.Aide.Name : null))
-				.ToListAsync(cancellationToken);
 }
