@@ -133,7 +133,7 @@ public static class TestDataBuilder
 			.Select(s => new UpsertTimeSlotRequest(s.SortOrder, s.StartTime, s.EndTime, s.Label, s.IsBreak))
 			.Append(new UpsertTimeSlotRequest(sortOrder, start, end, Label: null))
 			.ToList();
-		return (await timeSlots.ReplaceAsync(null, null, slots, deleteLessons: false, CancellationToken.None)).Slots[^1];
+		return (await timeSlots.ReplaceAsync(null, null, slots, deleteLessons: 0, CancellationToken.None)).Slots[^1];
 	}
 
 	public static async Task<CalendarEntry> CreateCalendarEntryAsync(

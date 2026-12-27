@@ -10,7 +10,7 @@ import {
 } from '../api/generated/@tanstack/react-query.gen'
 import type { TimeSlotDto, UpsertTimeSlotRequest } from '../api/client'
 import { usePageTitle } from '../hooks/usePageTitle'
-import { problemDetail } from '../lib/problem'
+import { lostLessons } from '../lib/problem'
 import { DeleteLessonsDialog } from '../components/DeleteLessonsDialog'
 import { TimeInput } from '../components/TimeInput'
 import { LessonDurationSlider } from '../components/LessonDurationSlider'
@@ -22,7 +22,8 @@ interface BreakEntry {
 
 interface ReplaceVariables {
   slots: UpsertTimeSlotRequest[]
-  deleteLessons: boolean
+  /** How many lessons the user agreed to delete. */
+  deleteLessons: number
 }
 
 function toMinutes(t: string): number {
@@ -165,6 +166,7 @@ export default function ClassTimeSlotsPage() {
   // The structure waiting for the user to accept that lessons are deleted.
   const [losesLessons, setLosesLessons] = useState<{
     message: string
+    count: number
     slots: UpsertTimeSlotRequest[]
   } | null>(null)
 
@@ -191,9 +193,10 @@ export default function ClassTimeSlotsPage() {
     },
     onError: (err: unknown, { slots }) => {
       setSaveSuccess(false)
-      if ((err as { status?: number } | null)?.status === 409) {
+      const lost = lostLessons(err)
+      if (lost) {
         setSaveError(null)
-        setLosesLessons({ message: problemDetail(err) ?? '', slots })
+        setLosesLessons({ ...lost, slots })
         return
       }
       setLosesLessons(null)
@@ -204,7 +207,7 @@ export default function ClassTimeSlotsPage() {
   const isSaving = replaceMutation.isPending && !isResetting
 
   function reset() {
-    replaceMutation.mutate({ slots: [], deleteLessons: false })
+    replaceMutation.mutate({ slots: [], deleteLessons: 0 })
   }
 
   // ─── Edit form state (schema-scoped only) ──────────────────────────────────
@@ -273,7 +276,7 @@ export default function ClassTimeSlotsPage() {
       label: s.label ?? null,
       isBreak: s.isBreak,
     }))
-    replaceMutation.mutate({ slots, deleteLessons: false })
+    replaceMutation.mutate({ slots, deleteLessons: 0 })
   }
 
   return (
@@ -608,7 +611,8 @@ export default function ClassTimeSlotsPage() {
         message={losesLessons?.message ?? null}
         isSaving={replaceMutation.isPending}
         onConfirm={() =>
-          losesLessons && replaceMutation.mutate({ slots: losesLessons.slots, deleteLessons: true })
+          losesLessons &&
+          replaceMutation.mutate({ slots: losesLessons.slots, deleteLessons: losesLessons.count })
         }
         onCancel={() => setLosesLessons(null)}
       />

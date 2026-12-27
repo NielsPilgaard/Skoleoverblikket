@@ -6186,7 +6186,7 @@ export type PutApiV1TimeSlotTemplateData = {
     body?: UpsertTimeSlotTemplateRequest;
     path?: never;
     query?: {
-        deleteLessons?: boolean;
+        deleteLessons?: number;
     };
     url: '/api/v1/time-slot-template';
 };
@@ -6238,7 +6238,7 @@ export type PutApiV1ClassesByClassIdTimeSlotsData = {
         classId: string;
     };
     query?: {
-        deleteLessons?: boolean;
+        deleteLessons?: number;
     };
     url: '/api/v1/classes/{classId}/time-slots';
 };
@@ -6278,7 +6278,7 @@ export type PutApiV1ClassesByClassIdSchemasBySchemaIdTimeSlotsData = {
         schemaId: string;
     };
     query?: {
-        deleteLessons?: boolean;
+        deleteLessons?: number;
     };
     url: '/api/v1/classes/{classId}/schemas/{schemaId}/time-slots';
 };

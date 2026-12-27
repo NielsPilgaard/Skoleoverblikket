@@ -14,11 +14,11 @@ public sealed class TimeSlotsController(TimeSlotService timeSlots) : ControllerB
 	public async Task<ActionResult<TimeSlotTemplateDto>> GetTemplate(CancellationToken cancellationToken) =>
 		await timeSlots.GetTemplateAsync(cancellationToken) is { } template ? Ok(template) : NotFound();
 
-	/// <summary>409 when lessons would be deleted, unless <paramref name="deleteLessons"/> is set.</summary>
+	/// <summary>409 when more lessons would be deleted than <paramref name="deleteLessons"/>, the number the user agreed to.</summary>
 	[HttpPut("time-slot-template")]
 	[Authorize(Roles = Roles.Admin)]
 	public async Task<ActionResult<TimeSlotTemplateDto>> UpsertTemplate(
-		[FromBody] UpsertTimeSlotTemplateRequest req, CancellationToken cancellationToken, [FromQuery] bool deleteLessons = false)
+		[FromBody] UpsertTimeSlotTemplateRequest req, CancellationToken cancellationToken, [FromQuery] int deleteLessons = 0)
 	{
 		var result = await timeSlots.SaveTemplateAsync(req, deleteLessons, cancellationToken);
 		return result.Status switch
@@ -57,20 +57,20 @@ public sealed class TimeSlotsController(TimeSlotService timeSlots) : ControllerB
 	public async Task<ActionResult<List<TimeSlotDto>>> GetForSchema(Guid classId, Guid schemaId, CancellationToken cancellationToken) =>
 		await timeSlots.GetForSchemaAsync(classId, schemaId, cancellationToken) is { } slots ? Ok(slots) : NotFound();
 
-	/// <summary>409 when lessons would be deleted, unless <paramref name="deleteLessons"/> is set.</summary>
+	/// <summary>409 when more lessons would be deleted than <paramref name="deleteLessons"/>, the number the user agreed to.</summary>
 	[HttpPut("classes/{classId:guid}/schemas/{schemaId:guid}/time-slots")]
 	[Authorize(Roles = Roles.Admin)]
 	public async Task<ActionResult<List<TimeSlotDto>>> ReplaceForSchema(
 		Guid classId, Guid schemaId, [FromBody] IReadOnlyList<UpsertTimeSlotRequest> req, CancellationToken cancellationToken,
-		[FromQuery] bool deleteLessons = false) =>
+		[FromQuery] int deleteLessons = 0) =>
 		ToResult(await timeSlots.ReplaceAsync(classId, schemaId, req, deleteLessons, cancellationToken));
 
-	/// <summary>409 when lessons would be deleted, unless <paramref name="deleteLessons"/> is set.</summary>
+	/// <summary>409 when more lessons would be deleted than <paramref name="deleteLessons"/>, the number the user agreed to.</summary>
 	[HttpPut("classes/{classId:guid}/time-slots")]
 	[Authorize(Roles = Roles.Admin)]
 	public async Task<ActionResult<List<TimeSlotDto>>> ReplaceForClass(
 		Guid classId, [FromBody] IReadOnlyList<UpsertTimeSlotRequest> req, CancellationToken cancellationToken,
-		[FromQuery] bool deleteLessons = false) =>
+		[FromQuery] int deleteLessons = 0) =>
 		ToResult(await timeSlots.ReplaceAsync(classId, null, req, deleteLessons, cancellationToken));
 
 	[HttpGet("time-slots")]
@@ -84,10 +84,15 @@ public sealed class TimeSlotsController(TimeSlotService timeSlots) : ControllerB
 		_ => NotFound(),
 	};
 
-	private ObjectResult LosesLessons(int count) => Problem(
-		title: "Lektioner bliver slettet",
-		detail: count == 1
-			? "1 lektion passer ikke til de nye tider og bliver slettet, også det, der står om den i ugeplanen."
-			: $"{count} lektioner passer ikke til de nye tider og bliver slettet, også det, der står om dem i ugeplanen.",
-		statusCode: 409);
+	private ObjectResult LosesLessons(int count)
+	{
+		var result = Problem(
+			title: "Lektioner bliver slettet",
+			detail: count == 1
+				? "1 lektion passer ikke til de nye tider og bliver slettet, også det, der står om den i ugeplanen."
+				: $"{count} lektioner passer ikke til de nye tider og bliver slettet, også det, der står om dem i ugeplanen.",
+			statusCode: 409);
+		((ProblemDetails)result.Value!).Extensions["lessonCount"] = count;
+		return result;
+	}
 }

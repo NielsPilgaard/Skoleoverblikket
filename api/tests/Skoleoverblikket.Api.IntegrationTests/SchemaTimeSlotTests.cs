@@ -234,7 +234,11 @@ public sealed class SchemaTimeSlotTests(ApiFactory factory)
 		await AssertProblemAsync(await PutTimeSlotsAsync(path, [Nine]), HttpStatusCode.Conflict, "2 lektioner");
 		await AssertLessonsAtAsync(_classId, _schemaId, Eight, Nine, Ten);
 
-		await SetTimeSlotsDeletingLessonsAsync(path, Nine);
+		// The user agreed to lose one, but by now it is two, so ask again.
+		await AssertProblemAsync(await PutTimeSlotsAsync(path, [Nine], "?deleteLessons=1"), HttpStatusCode.Conflict, "2 lektioner");
+		await AssertLessonsAtAsync(_classId, _schemaId, Eight, Nine, Ten);
+
+		(await PutTimeSlotsAsync(path, [Nine], "?deleteLessons=2")).EnsureSuccessStatusCode();
 		await AssertLessonsAtAsync(_classId, _schemaId, Nine);
 	}
 
@@ -343,9 +347,9 @@ public sealed class SchemaTimeSlotTests(ApiFactory factory)
 		using var other = await CreateOtherSchoolClientAsync();
 
 		var schema = await other.PutAsJsonAsync(
-			$"{SchemaPath(_classId, _schemaId)}/time-slots?deleteLessons=true", Array.Empty<UpsertTimeSlotRequest>());
+			$"{SchemaPath(_classId, _schemaId)}/time-slots?deleteLessons=1", Array.Empty<UpsertTimeSlotRequest>());
 		var klass = await other.PutAsJsonAsync(
-			$"{ClassPath(_classId)}/time-slots?deleteLessons=true", Array.Empty<UpsertTimeSlotRequest>());
+			$"{ClassPath(_classId)}/time-slots?deleteLessons=1", Array.Empty<UpsertTimeSlotRequest>());
 
 		await Assert.That(schema.StatusCode).IsEqualTo(HttpStatusCode.NotFound);
 		await Assert.That(klass.StatusCode).IsEqualTo(HttpStatusCode.NotFound);
@@ -368,7 +372,7 @@ public sealed class SchemaTimeSlotTests(ApiFactory factory)
 		await AssertProblemAsync(await SaveSchoolDayAsync(Nine, new TimeOnly(9, 45)), HttpStatusCode.Conflict, "1 lektion ");
 		await AssertLessonsAtAsync(_classId, _schemaId, Nine, new TimeOnly(9, 45));
 
-		(await SaveSchoolDayAsync(Nine, new TimeOnly(9, 45), "?deleteLessons=true")).EnsureSuccessStatusCode();
+		(await SaveSchoolDayAsync(Nine, new TimeOnly(9, 45), "?deleteLessons=1")).EnsureSuccessStatusCode();
 		await AssertLessonsAtAsync(_classId, _schemaId, Nine);
 		await AssertLessonsAtAsync(ownClass.Id, ownSchema.Id, Ten);
 
@@ -415,8 +419,9 @@ public sealed class SchemaTimeSlotTests(ApiFactory factory)
 	private async Task<List<TimeSlotRow>> SetTimeSlotsAsync(string ownerPath, params TimeOnly[] starts) =>
 		await ReadTimeSlotsAsync(await PutTimeSlotsAsync(ownerPath, starts));
 
+	/// <summary>Agrees to delete one lesson.</summary>
 	private async Task<List<TimeSlotRow>> SetTimeSlotsDeletingLessonsAsync(string ownerPath, params TimeOnly[] starts) =>
-		await ReadTimeSlotsAsync(await PutTimeSlotsAsync(ownerPath, starts, "?deleteLessons=true"));
+		await ReadTimeSlotsAsync(await PutTimeSlotsAsync(ownerPath, starts, "?deleteLessons=1"));
 
 	private Task<HttpResponseMessage> PutTimeSlotsAsync(string ownerPath, TimeOnly[] starts, string query = "") =>
 		_client.PutAsJsonAsync($"{ownerPath}/time-slots{query}", starts.Select((start, i) =>

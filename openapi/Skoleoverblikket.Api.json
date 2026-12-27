@@ -10932,8 +10932,9 @@
             "name": "deleteLessons",
             "in": "query",
             "schema": {
-              "type": "boolean",
-              "default": false
+              "type": "integer",
+              "format": "int32",
+              "default": 0
             }
           }
         ],
@@ -11073,8 +11074,9 @@
             "name": "deleteLessons",
             "in": "query",
             "schema": {
-              "type": "boolean",
-              "default": false
+              "type": "integer",
+              "format": "int32",
+              "default": 0
             }
           }
         ],
@@ -11233,8 +11235,9 @@
             "name": "deleteLessons",
             "in": "query",
             "schema": {
-              "type": "boolean",
-              "default": false
+              "type": "integer",
+              "format": "int32",
+              "default": 0
             }
           }
         ],

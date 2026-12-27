@@ -14,6 +14,8 @@ import { DeleteLessonsDialog } from '../components/DeleteLessonsDialog'
 import { TimeInput } from '../components/TimeInput'
 import { LessonDurationSlider } from '../components/LessonDurationSlider'
 import { usePageTitle } from '../hooks/usePageTitle'
+import { lostLessons, problemDetail } from '../lib/problem'
+import type { UpsertTimeSlotTemplateRequest } from '../api/client'
 
 interface TimeSlotTemplateDto {
   id: string
@@ -279,7 +281,11 @@ function SkoledagCard() {
   const [initialized, setInitialized] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [saveSuccess, setSaveSuccess] = useState(false)
-  const [losesLessons, setLosesLessons] = useState<string | null>(null)
+  const [losesLessons, setLosesLessons] = useState<{
+    message: string
+    count: number
+    body: UpsertTimeSlotTemplateRequest
+  } | null>(null)
   const [restoreError, setRestoreError] = useState<string | null>(null)
   const [restoreSuccess, setRestoreSuccess] = useState(false)
 
@@ -310,18 +316,15 @@ function SkoledagCard() {
       setLosesLessons(null)
       setTimeout(() => setSaveSuccess(false), 3000)
     },
-    onError: (err) => {
-      const detail =
-        err && typeof err === 'object' && 'detail' in err
-          ? (err as { detail: string }).detail
-          : 'Kunne ikke gemme skoledag. Prøv igen.'
+    onError: (err, { body }) => {
       setSaveSuccess(false)
-      if ((err as { status?: number } | null)?.status === 409) {
+      const lost = lostLessons(err)
+      if (lost && body) {
         setSaveError(null)
-        setLosesLessons(detail)
+        setLosesLessons({ ...lost, body })
         return
       }
-      setSaveError(detail)
+      setSaveError(problemDetail(err) ?? 'Kunne ikke gemme skoledag. Prøv igen.')
       setLosesLessons(null)
     },
   })
@@ -361,9 +364,8 @@ function SkoledagCard() {
     setBreaks((prev) => prev.filter((_, idx) => idx !== i))
   }
 
-  function handleSave(deleteLessons: boolean) {
+  function handleSave() {
     saveMutation.mutate({
-      query: { deleteLessons },
       body: {
         lessonDurationMinutes: lessonDuration,
         dayStartTime: `${dayStart}:00`,
@@ -482,7 +484,7 @@ function SkoledagCard() {
         <div className="px-6 py-4 space-y-3">
           <div className="flex flex-col items-end gap-2">
             <button
-              onClick={() => handleSave(false)}
+              onClick={handleSave}
               data-testid="school-day-save"
               disabled={saveMutation.isPending}
               className="px-4 py-2 text-sm bg-brand-600 text-white rounded-lg hover:bg-brand-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
@@ -503,10 +505,16 @@ function SkoledagCard() {
       </div>
 
       <DeleteLessonsDialog
-        message={losesLessons}
+        message={losesLessons?.message ?? null}
         note="Du kan hente lektionerne igen bagefter med Fortryd seneste ændring."
         isSaving={saveMutation.isPending}
-        onConfirm={() => handleSave(true)}
+        onConfirm={() =>
+          losesLessons &&
+          saveMutation.mutate({
+            query: { deleteLessons: losesLessons.count },
+            body: losesLessons.body,
+          })
+        }
         onCancel={() => setLosesLessons(null)}
       />
     </>

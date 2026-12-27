@@ -56,7 +56,7 @@ Left (Niels): the `migration-reviewed` label, then look for that warning in the 
 ### Built (2026-12-27, branch `feat/108-schema-owner`)
 
 - Two services, since one would pass 500 lines. `SchemaService` owns `Schema` and `SchemaSlot`. `TimeSlotService` owns `TimeSlot`, `TimeSlotTemplate` and its breaks, and may move or delete lektioner when a lektionsstruktur changes.
-- `TimeSlotService.ReplaceAsync` is one rule for skema, klasse and school. The API answers 409 with the number of lektioner that would be lost, and saves only with `?deleteLessons=true`.
+- `TimeSlotService.ReplaceAsync` is one rule for skema, klasse and school. The API answers 409 with the number of lektioner that would be lost, and saves only when `?deleteLessons=<number>` covers it, so a yes to one deletion can't delete more.
 - The setup wizard and Skoledag under Indstillinger follow the same rule. The task only named skema and klasse, but saving Skoledag deleted every lektion on the school's time slots. The fixed warnings on both pages are gone: the dialog only shows when something is lost.
 - **Fortryd seneste ændring** updates rows that still exist instead of deleting and recreating them. Otherwise it would have wiped every klasse's ugeplan, now that a save keeps the lektioner.
 - A lektion that was already outside its skema's grid is left alone when its time slot survives, and isn't counted.

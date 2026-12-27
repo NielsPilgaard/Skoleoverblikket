@@ -106,6 +106,7 @@ export type {
   SubjectCategory,
   TimeSlotDto,
   UpsertTimeSlotRequest,
+  UpsertTimeSlotTemplateRequest,
   CalendarEntryType,
 } from './generated/types.gen'
 

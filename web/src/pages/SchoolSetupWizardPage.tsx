@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Helmet } from 'react-helmet-async'
 import { api, ApiError } from '../api/client'
-import type { StaffRole } from '../api/client'
+import type { StaffRole, UpsertTimeSlotTemplateRequest } from '../api/client'
 import MigrationHelpNotice from '../components/MigrationHelpNotice'
 import { DeleteLessonsDialog } from '../components/DeleteLessonsDialog'
 import { TimeInput } from '../components/TimeInput'
@@ -12,6 +12,7 @@ import { usePageTitle } from '../hooks/usePageTitle'
 import { useAuth } from '../auth/useAuth'
 import { detectGradeLevel, GRADE_LEVEL_LABELS } from '../utils/gradeLevel'
 import { pluralize } from '../lib/pluralize'
+import { lostLessons, problemDetail } from '../lib/problem'
 import {
   getApiV1SchoolsOnboardingStatusOptions,
   getApiV1SchoolsOnboardingStatusQueryKey,
@@ -59,7 +60,11 @@ function StepTimeSlots({ onNext, onSkip }: { onNext: () => void; onSkip: () => v
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [savedBefore, setSavedBefore] = useState(false)
-  const [losesLessons, setLosesLessons] = useState<string | null>(null)
+  const [losesLessons, setLosesLessons] = useState<{
+    message: string
+    count: number
+    body: UpsertTimeSlotTemplateRequest
+  } | null>(null)
 
   useEffect(() => {
     api
@@ -108,11 +113,31 @@ function StepTimeSlots({ onNext, onSkip }: { onNext: () => void; onSkip: () => v
     setBreaks((prev) => prev.filter((_, idx) => idx !== i))
   }
 
-  async function save(deleteLessons: boolean) {
+  /** `deleteLessons`: how many lessons the user agreed to delete. */
+  async function save(body: UpsertTimeSlotTemplateRequest, deleteLessons: number) {
     setSaving(true)
     setError('')
     try {
-      await api.put(`/time-slot-template?deleteLessons=${deleteLessons}`, {
+      await api.put(`/time-slot-template?deleteLessons=${deleteLessons}`, body)
+      onNext()
+    } catch (e) {
+      let problem: unknown = null
+      try {
+        if (e instanceof ApiError) problem = JSON.parse(e.message)
+      } catch {
+        // Not a ProblemDetails body.
+      }
+      const lost = lostLessons(problem)
+      setLosesLessons(lost && { ...lost, body })
+      if (!lost) setError(problemDetail(problem) ?? 'Kunne ikke gemme skoledag. Prøv igen.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  function saveForm() {
+    save(
+      {
         lessonDurationMinutes: lessonDuration,
         dayStartTime: `${dayStart}:00`,
         dayEndTime: `${dayEnd}:00`,
@@ -121,26 +146,9 @@ function StepTimeSlots({ onNext, onSkip }: { onNext: () => void; onSkip: () => v
           startTime: `${b.startTime}:00`,
           durationMinutes: b.durationMinutes,
         })),
-      })
-      onNext()
-    } catch (e) {
-      if (e instanceof ApiError) {
-        try {
-          const problem = JSON.parse(e.message) as { detail?: string }
-          if (e.status === 409 && problem.detail) {
-            setLosesLessons(problem.detail)
-            return
-          }
-          setError(problem.detail ?? 'Kunne ikke gemme skoledag. Prøv igen.')
-        } catch {
-          setError('Kunne ikke gemme skoledag. Prøv igen.')
-        }
-      } else {
-        setError('Kunne ikke gemme skoledag. Prøv igen.')
-      }
-    } finally {
-      setSaving(false)
-    }
+      },
+      0
+    )
   }
 
   return (
@@ -240,7 +248,7 @@ function StepTimeSlots({ onNext, onSkip }: { onNext: () => void; onSkip: () => v
       {error && <p className="text-sm text-red-600">{error}</p>}
       <div className="flex items-center gap-3 pt-2">
         <button
-          onClick={() => save(false)}
+          onClick={saveForm}
           disabled={saving}
           className="px-5 py-2 bg-brand-600 text-white text-sm font-medium rounded-lg hover:bg-brand-700 disabled:opacity-50 transition-colors"
         >
@@ -267,10 +275,10 @@ function StepTimeSlots({ onNext, onSkip }: { onNext: () => void; onSkip: () => v
       </div>
 
       <DeleteLessonsDialog
-        message={losesLessons}
+        message={losesLessons?.message ?? null}
         note="Du kan hente lektionerne igen bagefter under Indstillinger med Fortryd seneste ændring."
         isSaving={saving}
-        onConfirm={() => save(true)}
+        onConfirm={() => losesLessons && save(losesLessons.body, losesLessons.count)}
         onCancel={() => setLosesLessons(null)}
       />
     </div>

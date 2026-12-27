@@ -109,10 +109,10 @@ public sealed class TimeSlotService(
 	/// <summary>
 	/// Sets the time slots of a schema, of a class (no schema) or of the school (neither). An empty list goes back to
 	/// the inherited ones. Lessons follow to the time slot with the same start and end time. When some have none,
-	/// nothing is saved unless <paramref name="deleteLessons"/> says they may be deleted.
+	/// nothing is saved unless <paramref name="deleteLessons"/>, the number the user agreed to delete, covers them.
 	/// </summary>
 	public async Task<ReplaceResult> ReplaceAsync(
-		Guid? classId, Guid? schemaId, IReadOnlyList<UpsertTimeSlotRequest> slots, bool deleteLessons, CancellationToken cancellationToken)
+		Guid? classId, Guid? schemaId, IReadOnlyList<UpsertTimeSlotRequest> slots, int deleteLessons, CancellationToken cancellationToken)
 	{
 		var exists = schemaId is not null
 			? await db.Schemas.AnyAsync(s => s.Id == schemaId && s.ClassId == classId, cancellationToken)
@@ -123,7 +123,7 @@ public sealed class TimeSlotService(
 		}
 
 		var replacement = await PlanAsync(classId, schemaId, slots, cancellationToken);
-		if (replacement.Lost.Count > 0 && !deleteLessons)
+		if (replacement.Lost.Count > deleteLessons)
 		{
 			return new ReplaceResult(SaveStatus.LosesLessons, [], replacement.Lost.Count);
 		}
@@ -146,7 +146,7 @@ public sealed class TimeSlotService(
 	/// <see cref="ReplaceAsync"/>. The state before the save is backed up for <see cref="RestoreTemplateAsync"/>.
 	/// </summary>
 	public async Task<SaveTemplateResult> SaveTemplateAsync(
-		UpsertTimeSlotTemplateRequest req, bool deleteLessons, CancellationToken cancellationToken)
+		UpsertTimeSlotTemplateRequest req, int deleteLessons, CancellationToken cancellationToken)
 	{
 		if (FindBreakError(req) is { } breakError)
 		{
@@ -154,7 +154,7 @@ public sealed class TimeSlotService(
 		}
 
 		var replacement = await PlanAsync(null, null, GenerateSlots(req), cancellationToken);
-		if (replacement.Lost.Count > 0 && !deleteLessons)
+		if (replacement.Lost.Count > deleteLessons)
 		{
 			return new SaveTemplateResult(SaveStatus.LosesLessons, LostLessons: replacement.Lost.Count);
 		}
