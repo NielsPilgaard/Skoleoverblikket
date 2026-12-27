@@ -209,16 +209,37 @@ public sealed class SchemasController(SchemaService schemas, IAuthorizationServi
 			return Forbid();
 		}
 
-		return await schemas.UpsertSlotAsync(classId, schemaId, req, cancellationToken) switch
+		return await ToResultAsync(
+			await schemas.UpsertSlotAsync(classId, schemaId, req, cancellationToken), classId, schemaId, cancellationToken);
+	}
+
+	/// <summary>Moves a lektion to another cell, and swaps the two when the cell is taken.</summary>
+	[HttpPost("{schemaId:guid}/slots/{slotId:guid}/move")]
+	[Authorize(Roles = Roles.Staff)]
+	public async Task<ActionResult<SlotsAndConflictsDto>> MoveSlot(Guid classId, Guid schemaId, Guid slotId,
+		[FromBody] MoveSlotRequest req, CancellationToken cancellationToken)
+	{
+		var authResult = await authz.AuthorizeAsync(User, classId, Policies.EditClass);
+		if (!authResult.Succeeded)
 		{
-			SchemaService.UpsertSlotStatus.Ok => Ok(await schemas.GetSlotsAndConflictsAsync(classId, schemaId, cancellationToken)),
-			SchemaService.UpsertSlotStatus.NotFound => NotFound(),
+			return Forbid();
+		}
+
+		return await ToResultAsync(
+			await schemas.MoveSlotAsync(classId, schemaId, slotId, req, cancellationToken), classId, schemaId, cancellationToken);
+	}
+
+	private async Task<ActionResult<SlotsAndConflictsDto>> ToResultAsync(
+		SchemaService.SaveSlotStatus status, Guid classId, Guid schemaId, CancellationToken cancellationToken) =>
+		status switch
+		{
+			SchemaService.SaveSlotStatus.Ok => Ok(await schemas.GetSlotsAndConflictsAsync(classId, schemaId, cancellationToken)),
+			SchemaService.SaveSlotStatus.NotFound => NotFound(),
 			_ => Problem(
 				title: "Ugyldigt tidspunkt",
 				detail: "Tidspunktet er ikke en lektion i skemaets lektionsstruktur. Genindlæs siden, og prøv igen.",
 				statusCode: 422),
 		};
-	}
 
 	[HttpDelete("{schemaId:guid}/slots/{timeSlotId:guid}/{weekday:int}")]
 	public async Task<ActionResult<SlotsAndConflictsDto>> DeleteSlot(Guid classId, Guid schemaId, Guid timeSlotId,

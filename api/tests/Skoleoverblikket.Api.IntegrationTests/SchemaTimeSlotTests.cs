@@ -28,7 +28,8 @@ public sealed class SchemaTimeSlotTests(ApiFactory factory)
 
 	private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
 
-	private static readonly string ThisWeek = $"isoYear={ISOWeek.GetYear(DateTime.UtcNow)}&isoWeek={ISOWeek.GetWeekOfYear(DateTime.UtcNow)}";
+	private static readonly string ThisWeek = Week(SchoolDayCalendar.Today());
+	private static readonly string LastWeek = Week(SchoolDayCalendar.Today().AddDays(-7));
 
 	private readonly Guid _tenantId = Guid.NewGuid();
 	private HttpClient _client = null!;
@@ -408,10 +409,127 @@ public sealed class SchemaTimeSlotTests(ApiFactory factory)
 		await AssertProblemAsync(unreadable, HttpStatusCode.UnprocessableEntity, "Sikkerhedskopien kunne ikke læses.");
 	}
 
+	[Test]
+	public async Task MoveLesson_ToAnEmptyCell_TakesItsUgeplanAlongButNotItsUpcomingVikar()
+	{
+		var own = await SetTimeSlotsAsync(SchemaPath(_classId, _schemaId), Eight, Nine);
+		var lessonId = await PlaceLessonAsync(_schemaId, own[0].Id);
+		await SetWeekPlanAsync(lessonId, "Vi læser kapitel 3");
+		await SetSubstituteAsync(lessonId, ThisWeek);
+		await SetSubstituteAsync(lessonId, LastWeek);
+
+		var response = await MoveLessonAsync(_client, lessonId, own[1].Id, DayOfWeek.Friday);
+
+		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
+		var lesson = (await response.Content.ReadFromJsonAsync<SlotsAndConflictsDto>(Json))!.Slots.Single();
+		await Assert.That((lesson.Id, lesson.TimeSlotId, lesson.Weekday)).IsEqualTo((lessonId, own[1].Id, DayOfWeek.Friday));
+		var thisWeek = await GetWeekPlanSlotAsync(lessonId, ThisWeek);
+		await Assert.That(thisWeek.Description).IsEqualTo("Vi læser kapitel 3");
+		await Assert.That(thisWeek.SubstituteTeacherId).IsNull();
+		await Assert.That((await GetWeekPlanSlotAsync(lessonId, LastWeek)).SubstituteTeacherId).IsNotNull();
+	}
+
+	[Test]
+	public async Task MoveLesson_ToATakenCell_SwapsThem()
+	{
+		var own = await SetTimeSlotsAsync(SchemaPath(_classId, _schemaId), Eight, Nine);
+		var first = await PlaceLessonAsync(_classId, _schemaId, own[0].Id, DayOfWeek.Monday);
+		var second = await PlaceLessonAsync(_classId, _schemaId, own[1].Id, DayOfWeek.Tuesday);
+		await SetWeekPlanAsync(first, "Første");
+		await SetWeekPlanAsync(second, "Anden");
+		await SetSubstituteAsync(second, ThisWeek);
+
+		(await MoveLessonAsync(_client, first, own[1].Id, DayOfWeek.Tuesday)).EnsureSuccessStatusCode();
+
+		var lessons = (await GetSlotsAsync(_classId, _schemaId)).ToDictionary(s => s.Id, s => (s.TimeSlotId, s.Weekday));
+		await Assert.That(lessons.Count).IsEqualTo(2);
+		await Assert.That(lessons[first]).IsEqualTo((own[1].Id, DayOfWeek.Tuesday));
+		await Assert.That(lessons[second]).IsEqualTo((own[0].Id, DayOfWeek.Monday));
+		await Assert.That(await GetWeekPlanAsync(first)).IsEqualTo("Første");
+		await Assert.That(await GetWeekPlanAsync(second)).IsEqualTo("Anden");
+		await Assert.That((await GetWeekPlanSlotAsync(second, ThisWeek)).SubstituteTeacherId).IsNull();
+	}
+
+	[Test]
+	public async Task MoveLesson_IntoAnotherClassesLesson_ReturnsTheConflict()
+	{
+		var own = await SetTimeSlotsAsync(SchemaPath(_classId, _schemaId), Eight, Nine);
+		var lessonId = await PlaceLessonAsync(_schemaId, own[0].Id);
+		var (otherClass, otherSchema) = await TestDataBuilder.CreateClassWithSchemaAsync(factory.Services, _tenantId, "3.b");
+		var others = await SetTimeSlotsAsync(SchemaPath(otherClass.Id, otherSchema.Id), Nine);
+		await PlaceLessonAsync(otherClass.Id, otherSchema.Id, others[0].Id, DayOfWeek.Monday);
+
+		var response = await MoveLessonAsync(_client, lessonId, own[1].Id, DayOfWeek.Monday);
+
+		var conflict = (await response.Content.ReadFromJsonAsync<SlotsAndConflictsDto>(Json))!.Conflicts.Single();
+		await Assert.That(conflict.Type).IsEqualTo(ConflictType.TeacherDoubleBooked);
+	}
+
+	[Test]
+	public async Task MoveLesson_OutsideTheGrid_Returns422AndLeavesItInPlace()
+	{
+		var inherited = await SetTimeSlotsAsync(ClassPath(_classId), Eight);
+		var own = await ReadTimeSlotsAsync(await _client.PutAsJsonAsync($"{SchemaPath(_classId, _schemaId)}/time-slots", new[]
+		{
+			new UpsertTimeSlotRequest(1, Eight, new TimeOnly(8, 45), null),
+			new UpsertTimeSlotRequest(2, new TimeOnly(8, 45), Nine, "Pause", IsBreak: true),
+		}));
+		var lessonId = await PlaceLessonAsync(_schemaId, own[0].Id);
+
+		foreach (var timeSlotId in new[] { inherited[0].Id, own[1].Id, Guid.NewGuid() })
+		{
+			await AssertProblemAsync(
+				await MoveLessonAsync(_client, lessonId, timeSlotId, DayOfWeek.Friday), HttpStatusCode.UnprocessableEntity, "lektionsstruktur");
+		}
+
+		// A lesson outside the grid can't push a visible one out of it.
+		var misplaced = await PlaceMisplacedLessonAsync(_classId, _schemaId, inherited[0].Id, DayOfWeek.Tuesday);
+		await AssertProblemAsync(
+			await MoveLessonAsync(_client, misplaced, own[0].Id, DayOfWeek.Monday), HttpStatusCode.UnprocessableEntity, "lektionsstruktur");
+
+		var lesson = (await GetSlotsAsync(_classId, _schemaId)).Single(s => s.Id == lessonId);
+		await Assert.That((lesson.TimeSlotId, lesson.Weekday)).IsEqualTo((own[0].Id, DayOfWeek.Monday));
+	}
+
+	[Test]
+	public async Task MoveLesson_IsForThoseWhoMayEditTheClass()
+	{
+		var own = await SetTimeSlotsAsync(SchemaPath(_classId, _schemaId), Eight, Nine);
+		var lessonId = await PlaceLessonAsync(_schemaId, own[0].Id);
+		var (otherClass, otherSchema) = await TestDataBuilder.CreateClassWithSchemaAsync(factory.Services, _tenantId, "3.b");
+		var editor = await TestDataBuilder.CreateStaffAsync(factory.Services, _tenantId, "Klasselærer", keycloakSubject: $"editor-{_tenantId}");
+		await TestDataBuilder.CreateStaffAsync(factory.Services, _tenantId, "Anden lærer", keycloakSubject: $"other-{_tenantId}");
+		(await _client.PostAsJsonAsync($"{ClassPath(_classId)}/permissions", new { staffId = editor.Id })).EnsureSuccessStatusCode();
+		await TestDataBuilder.CreateParentAsync(factory.Services, _tenantId, $"parent-{_tenantId}");
+		await TestDataBuilder.CreateBoardMemberAsync(factory.Services, _tenantId, keycloakSubject: $"board-{_tenantId}");
+		using var otherSchool = await CreateOtherSchoolClientAsync();
+		using var teacher = CreateClient($"other-{_tenantId}");
+		using var parent = CreateClient($"parent-{_tenantId}");
+		using var board = CreateClient($"board-{_tenantId}");
+		using var allowed = CreateClient($"editor-{_tenantId}");
+
+		await Assert.That((await MoveLessonAsync(otherSchool, lessonId, own[1].Id, DayOfWeek.Monday)).StatusCode).IsEqualTo(HttpStatusCode.NotFound);
+		foreach (var client in new[] { teacher, parent, board })
+		{
+			await Assert.That((await MoveLessonAsync(client, lessonId, own[1].Id, DayOfWeek.Monday)).StatusCode).IsEqualTo(HttpStatusCode.Forbidden);
+		}
+
+		// Through a class the caller may edit, but the lesson isn't in.
+		var wrongClass = await _client.PostAsJsonAsync(
+			$"{SchemaPath(otherClass.Id, otherSchema.Id)}/slots/{lessonId}/move", new { timeSlotId = own[1].Id, weekday = "Monday" });
+		await Assert.That(wrongClass.StatusCode).IsEqualTo(HttpStatusCode.NotFound);
+		await AssertLessonsAtAsync(_classId, _schemaId, Eight);
+
+		await Assert.That((await MoveLessonAsync(allowed, lessonId, own[1].Id, DayOfWeek.Monday)).StatusCode).IsEqualTo(HttpStatusCode.OK);
+	}
+
 	private static string SchemaPath(Guid classId, Guid schemaId) => $"/api/v1/classes/{classId}/schemas/{schemaId}";
 
 	private async Task<Guid> CreateClassAsync() =>
 		(await TestDataBuilder.CreateClassWithSchemaAsync(factory.Services, _tenantId, "3.b")).klass.Id;
+
+	private static string Week(DateOnly date) =>
+		$"isoYear={ISOWeek.GetYear(date.ToDateTime(default))}&isoWeek={ISOWeek.GetWeekOfYear(date.ToDateTime(default))}";
 
 	private static string ClassPath(Guid classId) => $"/api/v1/classes/{classId}";
 
@@ -497,13 +615,41 @@ public sealed class SchemaTimeSlotTests(ApiFactory factory)
 		await Assert.That(lessons.Count).IsEqualTo(expected.Length);
 	}
 
-	private async Task SetWeekPlanAsync(Guid lessonId, string description) =>
-		(await _client.PutAsJsonAsync($"{ClassPath(_classId)}/week-plan/slots?{ThisWeek}",
-			new WeekPlanController.UpsertWeekPlanSlotRequest(lessonId, description, null, null))).EnsureSuccessStatusCode();
+	private Task<HttpResponseMessage> MoveLessonAsync(HttpClient client, Guid lessonId, Guid timeSlotId, DayOfWeek weekday) =>
+		client.PostAsJsonAsync($"{SchemaPath(_classId, _schemaId)}/slots/{lessonId}/move", new { timeSlotId, weekday = weekday.ToString() });
 
-	private async Task<string?> GetWeekPlanAsync(Guid lessonId) =>
-		(await _client.GetFromJsonAsync<WeekPlanController.WeekPlanDto>($"{ClassPath(_classId)}/week-plan?{ThisWeek}", Json))!
-			.Slots.Single(s => s.SchemaSlotId == lessonId).Description;
+	private Task SetWeekPlanAsync(Guid lessonId, string description) => PutWeekPlanSlotAsync(lessonId, ThisWeek, description);
+
+	private async Task<WeekPlanController.WeekPlanSlotDto> PutWeekPlanSlotAsync(Guid lessonId, string week, string description)
+	{
+		var response = await _client.PutAsJsonAsync($"{ClassPath(_classId)}/week-plan/slots?{week}",
+			new WeekPlanController.UpsertWeekPlanSlotRequest(lessonId, description, null, null));
+		response.EnsureSuccessStatusCode();
+		return (await response.Content.ReadFromJsonAsync<WeekPlanController.WeekPlanSlotDto>(Json))!;
+	}
+
+	private async Task SetSubstituteAsync(Guid lessonId, string week)
+	{
+		var slot = await PutWeekPlanSlotAsync(lessonId, week, (await GetWeekPlanSlotAsync(lessonId, week)).Description ?? "");
+		var substitute = await TestDataBuilder.CreateStaffAsync(factory.Services, _tenantId, "Vikar");
+		(await _client.PutAsJsonAsync($"/api/v1/week-plans/{slot.WeekPlanId}/slots/{slot.Id}/substitute",
+			new { substituteTeacherId = substitute.Id })).EnsureSuccessStatusCode();
+		await Assert.That((await GetWeekPlanSlotAsync(lessonId, week)).SubstituteTeacherId).IsEqualTo(substitute.Id);
+	}
+
+	private async Task<string?> GetWeekPlanAsync(Guid lessonId) => (await GetWeekPlanSlotAsync(lessonId, ThisWeek)).Description;
+
+	private async Task<WeekPlanController.WeekPlanSlotDto> GetWeekPlanSlotAsync(Guid lessonId, string week) =>
+		(await _client.GetFromJsonAsync<WeekPlanController.WeekPlanDto>($"{ClassPath(_classId)}/week-plan?{week}", Json))!
+			.Slots.Single(s => s.SchemaSlotId == lessonId);
+
+	private HttpClient CreateClient(string subject)
+	{
+		var client = factory.CreateClient();
+		client.DefaultRequestHeaders.Add("X-Test-TenantId", _tenantId.ToString());
+		client.DefaultRequestHeaders.Add("X-Test-Subject", subject);
+		return client;
+	}
 
 	private async Task<HttpClient> CreateOtherSchoolClientAsync()
 	{

@@ -1,6 +1,6 @@
 ---
 title: Lav et skema til en klasse
-keywords: skema, skemaer, skemalægning, timeplan, lav skema, nyt skema, lektion, lektioner, dobbeltbooking
+keywords: skema, skemaer, skemalægning, timeplan, lav skema, nyt skema, lektion, lektioner, flyt lektion, byt lektioner, dobbeltbooking
 page: /klasser
 roles: admin
 ---
@@ -8,7 +8,8 @@ roles: admin
 1. Gå til [**Klasser**](/klasser), tryk på klassen, og tryk **Nyt skema**.
 2. Giv skemaet et navn, vælg perioden, og tryk **Opret**.
 3. Tryk på en tom plads i skemaet, vælg fag, lærer og lokale, og tryk **Gem**. Du kan også trække et fag fra listen **Fag** over på en plads.
-4. Er en lærer eller et lokale allerede booket på det tidspunkt, viser skemaet det med det samme.
-5. Mangler skoledagens lektioner og pauser, så tryk **Opsæt lektionsstruktur** først.
+4. Træk en lektion for at flytte den. Er pladsen optaget, bytter de to lektioner plads. Ugeplanen følger med, men er der en vikar på fra denne uge og frem, skal du finde vikaren igen.
+5. Er en lærer eller et lokale allerede booket på det tidspunkt, viser skemaet det med det samme.
+6. Mangler skoledagens lektioner og pauser, så tryk **Opsæt lektionsstruktur** først.
 
 Har du skemaet i Excel eller PDF, så tryk **Importer skema** i stedet. AI læser det ind for dig.

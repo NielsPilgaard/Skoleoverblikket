@@ -357,6 +357,26 @@ public sealed class SubstituteService(AppDbContext db, WeekPlanService weekPlans
 			staffId, RecipientType.Staff, NotificationType.SubstituteAssigned, lessons[0].SchemaSlotId, body, cancellationToken);
 	}
 
+	/// <summary>
+	/// Removes the vikarer from this week on for lektioner that get a new time, saved by the caller.
+	/// Earlier weeks keep theirs: that is who taught.
+	/// </summary>
+	public async Task ClearFromThisWeekAsync(IReadOnlyCollection<Guid> schemaSlotIds, CancellationToken cancellationToken)
+	{
+		var today = SchoolDayCalendar.Today().ToDateTime(TimeOnly.MinValue);
+		var (isoYear, isoWeek) = (ISOWeek.GetYear(today), ISOWeek.GetWeekOfYear(today));
+		var slots = await db.WeekPlanSlots
+			.Where(s => schemaSlotIds.Contains(s.SchemaSlotId) && (s.SubstituteTeacherId != null || s.SubstituteAideId != null))
+			.Where(s => s.WeekPlan.IsoYear > isoYear || (s.WeekPlan.IsoYear == isoYear && s.WeekPlan.IsoWeek >= isoWeek))
+			.ToListAsync(cancellationToken);
+		foreach (var slot in slots)
+		{
+			SetSeat(slot, SubstituteSeat.Teacher, null);
+			SetSeat(slot, SubstituteSeat.Aide, null);
+			slot.UpdatedAt = DateTimeOffset.UtcNow;
+		}
+	}
+
 	/// <summary>Current vikar per (date, lektion) for the given ISO weeks — keyed by week plan.</summary>
 	public async Task<Dictionary<(int IsoYear, int IsoWeek, Guid SchemaSlotId), (Guid? TeacherId, string? TeacherName, Guid? AideId, string? AideName)>> GetAssignmentsAsync(
 		IReadOnlyCollection<Guid> schemaSlotIds, CancellationToken cancellationToken)

@@ -7,7 +7,7 @@ description: >-
   returns 500. Fix those first, then move Schema, SchemaSlot, TimeSlot and
   TimeSlotTemplate into one service, with a single move/swap operation for the
   schema builder.
-status: 'Phase 0 and 1 built, Phase 2 ready'
+status: 'Completed'
 ---
 
 # One service owns skemaer, lektioner and lektionsstruktur
@@ -16,13 +16,13 @@ status: 'Phase 0 and 1 built, Phase 2 ready'
 
 - Found in the 2026-12-26 architecture review. The three bugs in Phase 0 were reproduced with integration tests on commit 1bb77058.
 - Phase 0 fixes the bugs and repairs existing data. Phase 1 moves the logic into one service. Phase 2 makes moving a lektion one request. Each phase is its own PR.
-- Size M. Owner: Agent. Do it before [100](100-whole-school-schedule-import.md), which writes to the same tables, and [105](105-time-slots-per-weekday.md), which adds a weekday to time slots.
+- Size M. Owner: Agent. Do it before [100](../100-whole-school-schedule-import.md), which writes to the same tables, and [105](../105-time-slots-per-weekday.md), which adds a weekday to time slots.
 
 ## Context
 
-The rule nobody owns: **a lektion (`SchemaSlot`) may only use a time slot that its skema uses**, meaning the skema's own, else the klasse's, else the school's ([time-slot-inheritance](../docs/adr/time-slot-inheritance.md)). `SchemaSlot.TimeSlotId` cascades on delete, so removing a time slot removes every lektion pointing at it, in any skema.
+The rule nobody owns: **a lektion (`SchemaSlot`) may only use a time slot that its skema uses**, meaning the skema's own, else the klasse's, else the school's ([time-slot-inheritance](../../docs/adr/time-slot-inheritance.md)). `SchemaSlot.TimeSlotId` cascades on delete, so removing a time slot removes every lektion pointing at it, in any skema.
 
-[SchemasController.cs](../api/Skoleoverblikket.Api/Controllers/SchemasController.cs) and [TimeSlotsController.cs](../api/Skoleoverblikket.Api/Controllers/TimeSlotsController.cs) write these tables directly. Time slots are created in nine places and lektioner in four. [TimeSlotService.cs](../api/Skoleoverblikket.Api/Services/TimeSlotService.cs) only reads.
+[SchemasController.cs](../../api/Skoleoverblikket.Api/Controllers/SchemasController.cs) and [TimeSlotsController.cs](../../api/Skoleoverblikket.Api/Controllers/TimeSlotsController.cs) write these tables directly. Time slots are created in nine places and lektioner in four. [TimeSlotService.cs](../../api/Skoleoverblikket.Api/Services/TimeSlotService.cs) only reads.
 
 ## Phase 0: Fix the bugs (S)
 
@@ -51,7 +51,7 @@ Left (Niels): the `migration-reviewed` label, then look for that warning in the 
 - [x] **Switching lektionsstruktur moves the lektioner along.** When a skema or klasse gets its first own time slots, its lektioner still point at the inherited ones and vanish from the grid. When it is reset to the standard (saved with an empty list), the cascade deletes them. In both cases, point the lektioner at the matching time slot (same start and end time) in the structure the skema uses after the save, with the same warning for those without a match. A change at klasse level covers every skema that inherits from it. Integration tests for both directions, at skema and klasse level.
 - [x] Backup and restore of the school's time slots move along. Restore returns a fixed Danish message instead of the exception text.
 - [x] Neither controller injects `AppDbContext`. `TestDataBuilder` creates these entities through the service.
-- [x] Update [docs/FEATURES.md](../docs/FEATURES.md).
+- [x] Update [docs/FEATURES.md](../../docs/FEATURES.md).
 
 ### Built (2026-12-27, branch `feat/108-schema-owner`)
 
@@ -69,12 +69,20 @@ Open, not part of this phase:
 
 ## Phase 2: Move and swap in one request (S)
 
-[SchemaBuilderPage.tsx](../web/src/pages/SchemaBuilderPage.tsx) `handleDragEnd` moves a lektion by sending a save and a delete at the same time. If the save fails, the delete still runs and the lektion is gone. A swap sends two saves whose answers can arrive in the wrong order. Read from the code, not reproduced.
+[SchemaBuilderPage.tsx](../../web/src/pages/SchemaBuilderPage.tsx) `handleDragEnd` moves a lektion by sending a save and a delete at the same time. If the save fails, the delete still runs and the lektion is gone. A swap sends two saves whose answers can arrive in the wrong order. Read from the code, not reproduced.
 
-- [ ] One endpoint moves a lektion to a cell, swapping if the cell is taken, in one save. It returns lektioner and conflicts like `UpsertSlot`.
-- [ ] A move keeps the lektion's id where possible, so ugeplan content attached to it follows. Check what a move does to `WeekPlanSlot` today.
-- [ ] SchemaBuilderPage uses it, and puts the lektion back if the request fails.
-- [ ] Integration tests for move and swap. Extend the schema builder e2e spec with a drag.
+- [x] One endpoint moves a lektion to a cell, swapping if the cell is taken, in one save. It returns lektioner and conflicts like `UpsertSlot`.
+- [x] A move keeps the lektion's id where possible, so ugeplan content attached to it follows. Check what a move does to `WeekPlanSlot` today.
+- [x] SchemaBuilderPage uses it, and puts the lektion back if the request fails.
+- [x] Integration tests for move and swap. Extend the schema builder e2e spec with a drag.
+
+### Built (2026-12-27, branch `feat/108-move-lektion`)
+
+- `POST /classes/{classId}/schemas/{schemaId}/slots/{slotId}/move` (`SchemaService.MoveSlotAsync`). Both lektioner keep their id in a move and in a swap.
+- Before this, a move created a new lektion and deleted the old one, so its ugeplan text, files and vikarer were deleted. A swap left the ugeplan text in the old cell, on the wrong lektion. Now ugeplan text, files and fag follow the lektion.
+- **Choice:** vikarer from this week on are removed from a moved or swapped lektion, since they were booked for the old time. Earlier weeks keep theirs. The vikar isn't notified.
+- A lektion outside the skema's grid can be moved into an empty cell, but can't be swapped with a visible one.
+- When the save fails, the grid goes back to what was last saved and says "Lektionen blev ikke flyttet. Prøv igen."
 
 ## Done when
 

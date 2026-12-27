@@ -32,9 +32,11 @@ import {
   getApiV1ClassesByClassIdSchemasBySchemaIdOptions,
   getApiV1ClassesByClassIdSchemasBySchemaIdQueryKey,
   getApiV1ClassesByClassIdSchemasBySchemaIdTimeSlotsOptions,
+  getApiV1ClassesByClassIdSchemasBySchemaIdTimeSlotsQueryKey,
   getApiV1CoursesOptions,
   getApiV1StaffOptions,
   getApiV1RoomsOptions,
+  postApiV1ClassesByClassIdSchemasBySchemaIdSlotsBySlotIdMoveMutation,
   putApiV1ClassesByClassIdSchemasBySchemaIdSlotsMutation,
   deleteApiV1ClassesByClassIdSchemasBySchemaIdSlotsByTimeSlotIdByWeekdayMutation,
   putApiV1ClassesByClassIdSchemasBySchemaIdRenameMutation,
@@ -681,10 +683,9 @@ function SchemaBuilderPage() {
   const { data: rawRooms } = useQuery(getApiV1RoomsOptions())
   const rooms = (rawRooms ?? []) as RoomDto[]
 
-  const upsertSlotMutation = useMutation({
-    ...putApiV1ClassesByClassIdSchemasBySchemaIdSlotsMutation(),
-    onSuccess: (data) => {
-      const result = data as SlotsAndConflictsDto
+  /** Shows what the API answered. The cached schema always holds the last saved state. */
+  const showSaved = useCallback(
+    (result: SlotsAndConflictsDto) => {
       setLocalSlots(result.slots ?? null)
       setLocalConflicts(result.conflicts ?? null)
       qc.setQueryData(
@@ -694,6 +695,29 @@ function SchemaBuilderPage() {
         (old: SchemaDetailDto | undefined) =>
           old ? { ...old, slots: result.slots, conflicts: result.conflicts } : old
       )
+    },
+    [qc, classId, schemaId]
+  )
+
+  const upsertSlotMutation = useMutation({
+    ...putApiV1ClassesByClassIdSchemasBySchemaIdSlotsMutation(),
+    onSuccess: (data) => showSaved(data as SlotsAndConflictsDto),
+  })
+
+  const { mutate: moveSlot, ...moveMutation } = useMutation({
+    ...postApiV1ClassesByClassIdSchemasBySchemaIdSlotsBySlotIdMoveMutation(),
+    onSuccess: (data) => showSaved(data as SlotsAndConflictsDto),
+    onError: () => {
+      // Back to the last saved state. Refetched too, since the grid or the lesson can have changed meanwhile.
+      setLocalSlots(null)
+      setLocalConflicts(null)
+      const path = { classId: classId!, schemaId: schemaId! }
+      qc.invalidateQueries({
+        queryKey: getApiV1ClassesByClassIdSchemasBySchemaIdQueryKey({ path }),
+      })
+      qc.invalidateQueries({
+        queryKey: getApiV1ClassesByClassIdSchemasBySchemaIdTimeSlotsQueryKey({ path }),
+      })
     },
   })
 
@@ -779,18 +803,10 @@ function SchemaBuilderPage() {
 
   const handleCellSaved = useCallback(
     (updated: SlotsAndConflictsDto) => {
-      setLocalSlots(updated.slots ?? null)
-      setLocalConflicts(updated.conflicts ?? null)
+      showSaved(updated)
       setPanelCell(null)
-      qc.setQueryData(
-        getApiV1ClassesByClassIdSchemasBySchemaIdQueryKey({
-          path: { classId: classId!, schemaId: schemaId! },
-        }),
-        (old: SchemaDetailDto | undefined) =>
-          old ? { ...old, slots: updated.slots, conflicts: updated.conflicts } : old
-      )
     },
-    [qc, classId, schemaId]
+    [showSaved]
   )
 
   const handlePanelClose = useCallback(() => {
@@ -851,79 +867,19 @@ function SchemaBuilderPage() {
       const dstTs = sortedTimeSlots.find((ts) => ts.id === dst.timeSlotId)
       if (dstTs?.isBreak) return
 
-      if (!srcSlot) return
+      if (!srcSlot?.id) return
 
-      if (dstSlot) {
-        // Swap: put dst's assignment into src's cell, src's into dst's cell
-        upsertSlotMutation.mutate({
-          path: { classId: classId!, schemaId: schemaId! },
-          body: {
-            timeSlotId: dst.timeSlotId,
-            weekday: WEEKDAY_KEYS[dst.weekday - 1],
-            courseId: srcSlot.courseId ?? '',
-            teacherId: srcSlot.teacherId ?? '',
-            roomId: srcSlot.roomId ?? null,
-            aideId: srcSlot.aideId ?? null,
-          },
-        })
-        upsertSlotMutation.mutate({
-          path: { classId: classId!, schemaId: schemaId! },
-          body: {
-            timeSlotId: src.timeSlotId,
-            weekday: WEEKDAY_KEYS[src.weekday - 1],
-            courseId: dstSlot.courseId ?? '',
-            teacherId: dstSlot.teacherId ?? '',
-            roomId: dstSlot.roomId ?? null,
-            aideId: dstSlot.aideId ?? null,
-          },
-        })
-      } else {
-        // Move: optimistically remove from source immediately so no ghost appears
-        setLocalSlots((prev) => {
-          const base = prev ?? detail?.slots ?? []
-          return base.filter(
-            (s) =>
-              !(
-                s.timeSlotId === src.timeSlotId &&
-                (typeof s.weekday === 'number'
-                  ? s.weekday
-                  : WEEKDAY_KEYS.indexOf(s.weekday) + 1) === src.weekday
-              )
-          )
-        })
-        upsertSlotMutation.mutate({
-          path: { classId: classId!, schemaId: schemaId! },
-          body: {
-            timeSlotId: dst.timeSlotId,
-            weekday: WEEKDAY_KEYS[dst.weekday - 1],
-            courseId: srcSlot.courseId ?? '',
-            teacherId: srcSlot.teacherId ?? '',
-            roomId: srcSlot.roomId ?? null,
-            aideId: srcSlot.aideId ?? null,
-          },
-        })
-        const { mutationFn: deleteSlot } =
-          deleteApiV1ClassesByClassIdSchemasBySchemaIdSlotsByTimeSlotIdByWeekdayMutation()
-        deleteSlot!(
-          {
-            path: {
-              classId: classId!,
-              schemaId: schemaId!,
-              timeSlotId: src.timeSlotId,
-              weekday: src.weekday,
-            },
-          },
-          undefined as never
-        ).then(() =>
-          qc.invalidateQueries({
-            queryKey: getApiV1ClassesByClassIdSchemasBySchemaIdQueryKey({
-              path: { classId: classId!, schemaId: schemaId! },
-            }),
-          })
+      // Show the move right away. A lesson already in the cell takes the old one.
+      const from = { timeSlotId: src.timeSlotId, weekday: WEEKDAY_KEYS[src.weekday - 1] }
+      const to = { timeSlotId: dst.timeSlotId, weekday: WEEKDAY_KEYS[dst.weekday - 1] }
+      setLocalSlots(
+        slots.map((s) =>
+          s.id === srcSlot.id ? { ...s, ...to } : s.id === dstSlot?.id ? { ...s, ...from } : s
         )
-      }
+      )
+      moveSlot({ path: { classId: classId!, schemaId: schemaId!, slotId: srcSlot.id }, body: to })
     },
-    [slotMap, sortedTimeSlots, upsertSlotMutation, classId, schemaId, qc, detail?.slots]
+    [slotMap, sortedTimeSlots, slots, moveSlot, classId, schemaId]
   )
 
   // Active drag slot (for overlay)
@@ -1272,8 +1228,9 @@ function SchemaBuilderPage() {
         onDragOver={handleDragOver}
         onDragEnd={handleDragEnd}
       >
-        {/* Inert while suggestions are saved: a lesson moved into a cell that is next in line would be overwritten. */}
-        <div className="flex flex-1 min-h-0" inert={savingSuggestions}>
+        {/* Inert while suggestions are saved: a lesson moved into a cell that is next in line would be overwritten.
+            Inert while a move is saved: its answer would undo the next move on screen. */}
+        <div className="flex flex-1 min-h-0" inert={savingSuggestions || moveMutation.isPending}>
           {canEdit && (
             <div className="hidden lg:block">
               <CoursesSidebar
@@ -1289,6 +1246,15 @@ function SchemaBuilderPage() {
           {/* Main grid */}
           <div className="flex-1 overflow-auto">
             <div className="p-4 lg:p-6">
+              {moveMutation.isError && (
+                <p
+                  role="alert"
+                  className="mb-4 px-4 py-3 text-sm text-red-800 bg-red-50 border border-red-200 rounded-lg"
+                  data-testid="schema-move-error"
+                >
+                  Lektionen blev ikke flyttet. Prøv igen.
+                </p>
+              )}
               {isLoading ? (
                 <div className="animate-pulse">
                   <div className="grid grid-cols-6 gap-2 mb-2">

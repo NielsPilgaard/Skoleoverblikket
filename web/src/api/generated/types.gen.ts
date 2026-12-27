@@ -991,6 +991,11 @@ export type ModuleItemDto = {
     stripeSubscriptionItemId?: string | null;
 };
 
+export type MoveSlotRequest = {
+    timeSlotId: string;
+    weekday: DayOfWeek;
+};
+
 export type MySubstitutionDto = {
     date: string;
     startTime: string;
@@ -4739,6 +4744,26 @@ export type PutApiV1ClassesByClassIdSchemasBySchemaIdSlotsResponses = {
 };
 
 export type PutApiV1ClassesByClassIdSchemasBySchemaIdSlotsResponse = PutApiV1ClassesByClassIdSchemasBySchemaIdSlotsResponses[keyof PutApiV1ClassesByClassIdSchemasBySchemaIdSlotsResponses];
+
+export type PostApiV1ClassesByClassIdSchemasBySchemaIdSlotsBySlotIdMoveData = {
+    body?: MoveSlotRequest;
+    path: {
+        classId: string;
+        schemaId: string;
+        slotId: string;
+    };
+    query?: never;
+    url: '/api/v1/classes/{classId}/schemas/{schemaId}/slots/{slotId}/move';
+};
+
+export type PostApiV1ClassesByClassIdSchemasBySchemaIdSlotsBySlotIdMoveResponses = {
+    /**
+     * OK
+     */
+    200: SlotsAndConflictsDto;
+};
+
+export type PostApiV1ClassesByClassIdSchemasBySchemaIdSlotsBySlotIdMoveResponse = PostApiV1ClassesByClassIdSchemasBySchemaIdSlotsBySlotIdMoveResponses[keyof PostApiV1ClassesByClassIdSchemasBySchemaIdSlotsBySlotIdMoveResponses];
 
 export type DeleteApiV1ClassesByClassIdSchemasBySchemaIdSlotsByTimeSlotIdByWeekdayData = {
     body?: never;
