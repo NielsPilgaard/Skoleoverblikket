@@ -159,9 +159,9 @@ public sealed class PendingAttendanceTests(ApiFactory factory)
 			new TimeOnly(hour, 0), new TimeOnly(hour, 45), sortOrder: hour);
 		var course = await TestDataBuilder.CreateCourseAsync(factory.Services, _kit.TenantId, courseName);
 		var response = await _admin.PutAsJsonAsync($"/api/v1/classes/{klass.ClassId}/schemas/{klass.SchemaId}/slots",
-			new SchemasController.UpsertSlotRequest(timeSlot.Id, weekday, course.Id, teacherId, null, null), JsonOpts);
+			new UpsertSlotRequest(timeSlot.Id, weekday, course.Id, teacherId, null, null), JsonOpts);
 		response.EnsureSuccessStatusCode();
-		var slots = await response.Content.ReadFromJsonAsync<SchemasController.SlotsAndConflictsDto>(JsonOpts);
+		var slots = await response.Content.ReadFromJsonAsync<SlotsAndConflictsDto>(JsonOpts);
 		return slots!.Slots.Single(s => s.TimeSlotId == timeSlot.Id && s.Weekday == weekday).Id;
 	}
 

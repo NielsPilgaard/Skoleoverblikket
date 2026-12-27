@@ -7080,7 +7080,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/SchemasController_SlotDto"
+                    "$ref": "#/components/schemas/SchemaSlotDto"
                   }
                 }
               },
@@ -7088,7 +7088,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/SchemasController_SlotDto"
+                    "$ref": "#/components/schemas/SchemaSlotDto"
                   }
                 }
               },
@@ -7096,7 +7096,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/SchemasController_SlotDto"
+                    "$ref": "#/components/schemas/SchemaSlotDto"
                   }
                 }
               }
@@ -7137,17 +7137,17 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SchemasController_UpsertSlotRequest"
+                "$ref": "#/components/schemas/UpsertSlotRequest"
               }
             },
             "text/json": {
               "schema": {
-                "$ref": "#/components/schemas/SchemasController_UpsertSlotRequest"
+                "$ref": "#/components/schemas/UpsertSlotRequest"
               }
             },
             "application/*+json": {
               "schema": {
-                "$ref": "#/components/schemas/SchemasController_UpsertSlotRequest"
+                "$ref": "#/components/schemas/UpsertSlotRequest"
               }
             }
           }
@@ -7158,17 +7158,17 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/SchemasController_SlotsAndConflictsDto"
+                  "$ref": "#/components/schemas/SlotsAndConflictsDto"
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SchemasController_SlotsAndConflictsDto"
+                  "$ref": "#/components/schemas/SlotsAndConflictsDto"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SchemasController_SlotsAndConflictsDto"
+                  "$ref": "#/components/schemas/SlotsAndConflictsDto"
                 }
               }
             }
@@ -7230,17 +7230,17 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/SchemasController_SlotsAndConflictsDto"
+                  "$ref": "#/components/schemas/SlotsAndConflictsDto"
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SchemasController_SlotsAndConflictsDto"
+                  "$ref": "#/components/schemas/SlotsAndConflictsDto"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SchemasController_SlotsAndConflictsDto"
+                  "$ref": "#/components/schemas/SlotsAndConflictsDto"
                 }
               }
             }
@@ -10901,17 +10901,17 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/TimeSlotsController_TemplateDto"
+                  "$ref": "#/components/schemas/TimeSlotTemplateDto"
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TimeSlotsController_TemplateDto"
+                  "$ref": "#/components/schemas/TimeSlotTemplateDto"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TimeSlotsController_TemplateDto"
+                  "$ref": "#/components/schemas/TimeSlotTemplateDto"
                 }
               }
             }
@@ -10927,21 +10927,32 @@
         "tags": [
           "TimeSlots"
         ],
+        "parameters": [
+          {
+            "name": "deleteLessons",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 0
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/TimeSlotsController_UpsertTemplateRequest"
+                "$ref": "#/components/schemas/UpsertTimeSlotTemplateRequest"
               }
             },
             "text/json": {
               "schema": {
-                "$ref": "#/components/schemas/TimeSlotsController_UpsertTemplateRequest"
+                "$ref": "#/components/schemas/UpsertTimeSlotTemplateRequest"
               }
             },
             "application/*+json": {
               "schema": {
-                "$ref": "#/components/schemas/TimeSlotsController_UpsertTemplateRequest"
+                "$ref": "#/components/schemas/UpsertTimeSlotTemplateRequest"
               }
             }
           }
@@ -10952,17 +10963,17 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/TimeSlotsController_TemplateDto"
+                  "$ref": "#/components/schemas/TimeSlotTemplateDto"
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TimeSlotsController_TemplateDto"
+                  "$ref": "#/components/schemas/TimeSlotTemplateDto"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TimeSlotsController_TemplateDto"
+                  "$ref": "#/components/schemas/TimeSlotTemplateDto"
                 }
               }
             }
@@ -11016,7 +11027,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/TimeSlotsController_TimeSlotDto"
+                    "$ref": "#/components/schemas/TimeSlotDto"
                   }
                 }
               },
@@ -11024,7 +11035,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/TimeSlotsController_TimeSlotDto"
+                    "$ref": "#/components/schemas/TimeSlotDto"
                   }
                 }
               },
@@ -11032,7 +11043,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/TimeSlotsController_TimeSlotDto"
+                    "$ref": "#/components/schemas/TimeSlotDto"
                   }
                 }
               }
@@ -11058,6 +11069,15 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "deleteLessons",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 0
+            }
           }
         ],
         "requestBody": {
@@ -11066,7 +11086,7 @@
               "schema": {
                 "type": "array",
                 "items": {
-                  "$ref": "#/components/schemas/TimeSlotsController_UpsertTimeSlotRequest"
+                  "$ref": "#/components/schemas/UpsertTimeSlotRequest"
                 }
               }
             },
@@ -11074,7 +11094,7 @@
               "schema": {
                 "type": "array",
                 "items": {
-                  "$ref": "#/components/schemas/TimeSlotsController_UpsertTimeSlotRequest"
+                  "$ref": "#/components/schemas/UpsertTimeSlotRequest"
                 }
               }
             },
@@ -11082,7 +11102,7 @@
               "schema": {
                 "type": "array",
                 "items": {
-                  "$ref": "#/components/schemas/TimeSlotsController_UpsertTimeSlotRequest"
+                  "$ref": "#/components/schemas/UpsertTimeSlotRequest"
                 }
               }
             }
@@ -11096,7 +11116,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/TimeSlotsController_TimeSlotDto"
+                    "$ref": "#/components/schemas/TimeSlotDto"
                   }
                 }
               },
@@ -11104,7 +11124,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/TimeSlotsController_TimeSlotDto"
+                    "$ref": "#/components/schemas/TimeSlotDto"
                   }
                 }
               },
@@ -11112,7 +11132,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/TimeSlotsController_TimeSlotDto"
+                    "$ref": "#/components/schemas/TimeSlotDto"
                   }
                 }
               }
@@ -11159,7 +11179,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/TimeSlotsController_TimeSlotDto"
+                    "$ref": "#/components/schemas/TimeSlotDto"
                   }
                 }
               },
@@ -11167,7 +11187,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/TimeSlotsController_TimeSlotDto"
+                    "$ref": "#/components/schemas/TimeSlotDto"
                   }
                 }
               },
@@ -11175,7 +11195,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/TimeSlotsController_TimeSlotDto"
+                    "$ref": "#/components/schemas/TimeSlotDto"
                   }
                 }
               }
@@ -11210,6 +11230,15 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "deleteLessons",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 0
+            }
           }
         ],
         "requestBody": {
@@ -11218,7 +11247,7 @@
               "schema": {
                 "type": "array",
                 "items": {
-                  "$ref": "#/components/schemas/TimeSlotsController_UpsertTimeSlotRequest"
+                  "$ref": "#/components/schemas/UpsertTimeSlotRequest"
                 }
               }
             },
@@ -11226,7 +11255,7 @@
               "schema": {
                 "type": "array",
                 "items": {
-                  "$ref": "#/components/schemas/TimeSlotsController_UpsertTimeSlotRequest"
+                  "$ref": "#/components/schemas/UpsertTimeSlotRequest"
                 }
               }
             },
@@ -11234,7 +11263,7 @@
               "schema": {
                 "type": "array",
                 "items": {
-                  "$ref": "#/components/schemas/TimeSlotsController_UpsertTimeSlotRequest"
+                  "$ref": "#/components/schemas/UpsertTimeSlotRequest"
                 }
               }
             }
@@ -11248,7 +11277,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/TimeSlotsController_TimeSlotDto"
+                    "$ref": "#/components/schemas/TimeSlotDto"
                   }
                 }
               },
@@ -11256,7 +11285,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/TimeSlotsController_TimeSlotDto"
+                    "$ref": "#/components/schemas/TimeSlotDto"
                   }
                 }
               },
@@ -11264,7 +11293,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/TimeSlotsController_TimeSlotDto"
+                    "$ref": "#/components/schemas/TimeSlotDto"
                   }
                 }
               }
@@ -11291,7 +11320,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/TimeSlotsController_TimeSlotDto"
+                    "$ref": "#/components/schemas/TimeSlotDto"
                   }
                 }
               },
@@ -11299,7 +11328,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/TimeSlotsController_TimeSlotDto"
+                    "$ref": "#/components/schemas/TimeSlotDto"
                   }
                 }
               },
@@ -11307,7 +11336,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/TimeSlotsController_TimeSlotDto"
+                    "$ref": "#/components/schemas/TimeSlotDto"
                   }
                 }
               }
@@ -16998,38 +17027,7 @@
         },
         "additionalProperties": false
       },
-      "SchemasController_SchemaDetailDto": {
-        "required": [
-          "canEdit",
-          "canImport"
-        ],
-        "type": "object",
-        "properties": {
-          "schema": {
-            "$ref": "#/components/schemas/SchemaDto"
-          },
-          "slots": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SchemasController_SlotDto"
-            }
-          },
-          "conflicts": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ConflictInfo"
-            }
-          },
-          "canEdit": {
-            "type": "boolean"
-          },
-          "canImport": {
-            "type": "boolean"
-          }
-        },
-        "additionalProperties": false
-      },
-      "SchemasController_SlotDto": {
+      "SchemaSlotDto": {
         "required": [
           "courseId",
           "courseName",
@@ -17087,13 +17085,20 @@
         },
         "additionalProperties": false
       },
-      "SchemasController_SlotsAndConflictsDto": {
+      "SchemasController_SchemaDetailDto": {
+        "required": [
+          "canEdit",
+          "canImport"
+        ],
         "type": "object",
         "properties": {
+          "schema": {
+            "$ref": "#/components/schemas/SchemaDto"
+          },
           "slots": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/SchemasController_SlotDto"
+              "$ref": "#/components/schemas/SchemaSlotDto"
             }
           },
           "conflicts": {
@@ -17101,43 +17106,12 @@
             "items": {
               "$ref": "#/components/schemas/ConflictInfo"
             }
-          }
-        },
-        "additionalProperties": false
-      },
-      "SchemasController_UpsertSlotRequest": {
-        "required": [
-          "courseId",
-          "teacherId",
-          "timeSlotId",
-          "weekday"
-        ],
-        "type": "object",
-        "properties": {
-          "timeSlotId": {
-            "type": "string",
-            "format": "uuid"
           },
-          "weekday": {
-            "$ref": "#/components/schemas/DayOfWeek"
+          "canEdit": {
+            "type": "boolean"
           },
-          "courseId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "teacherId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "roomId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
-          },
-          "aideId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
+          "canImport": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -17579,6 +17553,24 @@
           "description": {
             "type": "string",
             "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "SlotsAndConflictsDto": {
+        "type": "object",
+        "properties": {
+          "slots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SchemaSlotDto"
+            }
+          },
+          "conflicts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConflictInfo"
+            }
           }
         },
         "additionalProperties": false
@@ -18806,68 +18798,7 @@
         },
         "additionalProperties": false
       },
-      "TimeSlotsController_BreakDto": {
-        "required": [
-          "durationMinutes",
-          "id",
-          "startTime"
-        ],
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "startTime": {
-            "type": "string",
-            "format": "time"
-          },
-          "durationMinutes": {
-            "type": "integer",
-            "format": "int32"
-          }
-        },
-        "additionalProperties": false
-      },
-      "TimeSlotsController_TemplateDto": {
-        "required": [
-          "activeDays",
-          "dayEndTime",
-          "dayStartTime",
-          "id",
-          "lessonDurationMinutes"
-        ],
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "lessonDurationMinutes": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "dayStartTime": {
-            "type": "string",
-            "format": "time"
-          },
-          "dayEndTime": {
-            "type": "string",
-            "format": "time"
-          },
-          "activeDays": {
-            "type": "string"
-          },
-          "breaks": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/TimeSlotsController_BreakDto"
-            }
-          }
-        },
-        "additionalProperties": false
-      },
-      "TimeSlotsController_TimeSlotDto": {
+      "TimeSlotDto": {
         "required": [
           "endTime",
           "id",
@@ -18908,13 +18839,18 @@
         },
         "additionalProperties": false
       },
-      "TimeSlotsController_UpsertBreakRequest": {
+      "TimeSlotTemplateBreakDto": {
         "required": [
           "durationMinutes",
+          "id",
           "startTime"
         ],
         "type": "object",
         "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
           "startTime": {
             "type": "string",
             "format": "time"
@@ -18926,15 +18862,20 @@
         },
         "additionalProperties": false
       },
-      "TimeSlotsController_UpsertTemplateRequest": {
+      "TimeSlotTemplateDto": {
         "required": [
           "activeDays",
           "dayEndTime",
           "dayStartTime",
+          "id",
           "lessonDurationMinutes"
         ],
         "type": "object",
         "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
           "lessonDurationMinutes": {
             "type": "integer",
             "format": "int32"
@@ -18953,39 +18894,8 @@
           "breaks": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/TimeSlotsController_UpsertBreakRequest"
+              "$ref": "#/components/schemas/TimeSlotTemplateBreakDto"
             }
-          }
-        },
-        "additionalProperties": false
-      },
-      "TimeSlotsController_UpsertTimeSlotRequest": {
-        "required": [
-          "endTime",
-          "isBreak",
-          "sortOrder",
-          "startTime"
-        ],
-        "type": "object",
-        "properties": {
-          "sortOrder": {
-            "type": "integer",
-            "format": "int32"
-          },
-          "startTime": {
-            "type": "string",
-            "format": "time"
-          },
-          "endTime": {
-            "type": "string",
-            "format": "time"
-          },
-          "label": {
-            "type": "string",
-            "nullable": true
-          },
-          "isBreak": {
-            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -19093,6 +19003,125 @@
               "format": "uuid"
             },
             "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpsertSlotRequest": {
+        "required": [
+          "courseId",
+          "teacherId",
+          "timeSlotId",
+          "weekday"
+        ],
+        "type": "object",
+        "properties": {
+          "timeSlotId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "weekday": {
+            "$ref": "#/components/schemas/DayOfWeek"
+          },
+          "courseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "teacherId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "roomId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "aideId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpsertTimeSlotRequest": {
+        "required": [
+          "endTime",
+          "isBreak",
+          "sortOrder",
+          "startTime"
+        ],
+        "type": "object",
+        "properties": {
+          "sortOrder": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "startTime": {
+            "type": "string",
+            "format": "time"
+          },
+          "endTime": {
+            "type": "string",
+            "format": "time"
+          },
+          "label": {
+            "type": "string",
+            "nullable": true
+          },
+          "isBreak": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpsertTimeSlotTemplateBreakRequest": {
+        "required": [
+          "durationMinutes",
+          "startTime"
+        ],
+        "type": "object",
+        "properties": {
+          "startTime": {
+            "type": "string",
+            "format": "time"
+          },
+          "durationMinutes": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpsertTimeSlotTemplateRequest": {
+        "required": [
+          "activeDays",
+          "dayEndTime",
+          "dayStartTime",
+          "lessonDurationMinutes"
+        ],
+        "type": "object",
+        "properties": {
+          "lessonDurationMinutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "dayStartTime": {
+            "type": "string",
+            "format": "time"
+          },
+          "dayEndTime": {
+            "type": "string",
+            "format": "time"
+          },
+          "activeDays": {
+            "type": "string"
+          },
+          "breaks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UpsertTimeSlotTemplateBreakRequest"
+            }
           }
         },
         "additionalProperties": false

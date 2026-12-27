@@ -15,3 +15,10 @@ export function problemStatus(err: unknown): number | null {
   }
   return null
 }
+
+/** The refusal of a lektionsstruktur that would delete lessons: what to ask, and how many it is. */
+export function lostLessons(err: unknown): { message: string; count: number } | null {
+  const message = problemDetail(err)
+  if (problemStatus(err) !== 409 || message === null) return null
+  return { message, count: (err as { lessonCount?: number }).lessonCount ?? 0 }
+}

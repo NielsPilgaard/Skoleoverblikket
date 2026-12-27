@@ -522,6 +522,7 @@ public sealed class StatsControllerTests(ApiFactory factory)
 			keycloakSubject: "my-dash-other");
 
 		var (_, schema) = await TestDataBuilder.CreateClassWithSchemaAsync(_factory.Services, tenantId);
+		var (_, otherSchema) = await TestDataBuilder.CreateClassWithSchemaAsync(_factory.Services, tenantId, "3.b");
 		var course = await TestDataBuilder.CreateCourseAsync(_factory.Services, tenantId);
 		var timeSlot = await TestDataBuilder.CreateTimeSlotAsync(
 			_factory.Services, tenantId, new TimeOnly(8, 0), new TimeOnly(8, 45));
@@ -537,7 +538,7 @@ public sealed class StatsControllerTests(ApiFactory factory)
 			_factory.Services, tenantId, schema.Id, timeSlot.Id, course.Id, teacher.Id, notToday);
 		// Another teacher's lesson today — should not appear.
 		await TestDataBuilder.CreateSchemaSlotAsync(
-			_factory.Services, tenantId, schema.Id, timeSlot.Id, course.Id, other.Id, today);
+			_factory.Services, tenantId, otherSchema.Id, timeSlot.Id, course.Id, other.Id, today);
 
 		using var client = CreateClient(tenantId, "user", "my-dash-teacher");
 		var stats = await client.GetFromJsonAsync<StatsController.MyDashboardStats>(

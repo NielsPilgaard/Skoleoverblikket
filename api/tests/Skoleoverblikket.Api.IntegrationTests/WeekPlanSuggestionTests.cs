@@ -39,8 +39,8 @@ public sealed class WeekPlanSuggestionTests(ApiFactory factory)
 	private HttpClient _admin = null!;
 	private Guid _courseId;
 	private Guid _teacherId;
-	private TimeSlot _first = null!;
-	private TimeSlot _second = null!;
+	private TimeSlotDto _first = null!;
+	private TimeSlotDto _second = null!;
 	private Guid _classId;
 	private Guid _schemaId;
 
@@ -364,7 +364,7 @@ public sealed class WeekPlanSuggestionTests(ApiFactory factory)
 		await Assert.That(usage.All(u => u.UserId == "admin-subject" && u.Feature == WeekPlanSuggestionService.Feature)).IsTrue();
 	}
 
-	private async Task<Guid> SlotAsync(DayOfWeek day, Guid? courseId = null, TimeSlot? timeSlot = null) =>
+	private async Task<Guid> SlotAsync(DayOfWeek day, Guid? courseId = null, TimeSlotDto? timeSlot = null) =>
 		(await TestDataBuilder.CreateSchemaSlotAsync(
 			factory.Services, _tenantId, _schemaId, (timeSlot ?? _first).Id, courseId ?? _courseId, _teacherId, day)).Id;
 

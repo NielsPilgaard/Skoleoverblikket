@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Skoleoverblikket.Api.Controllers;
 using Skoleoverblikket.Api.Data;
@@ -120,23 +121,19 @@ public static class TestDataBuilder
 			.CreateCourseAsync(new CoursesController.UpsertCourseRequest(name, null, null, category), CancellationToken.None);
 	}
 
-	public static async Task<TimeSlot> CreateTimeSlotAsync(
+	/// <summary>Adds a time slot to the school's lektionsstruktur, which classes and schemas inherit.</summary>
+	public static async Task<TimeSlotDto> CreateTimeSlotAsync(
 		IServiceProvider services, Guid tenantId,
 		TimeOnly start, TimeOnly end, int sortOrder = 1)
 	{
-		using var scope = services.CreateScope();
-		var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-		var slot = new TimeSlot
-		{
-			Id = Guid.NewGuid(),
-			TenantId = tenantId,
-			StartTime = start,
-			EndTime = end,
-			SortOrder = sortOrder,
-		};
-		db.TimeSlots.Add(slot);
-		await db.SaveChangesAsync();
-		return slot;
+		await using var scope = services.CreateAsyncScope();
+		scope.ServiceProvider.GetRequiredService<HttpTenantContext>().UseBackgroundTenant(tenantId);
+		var timeSlots = scope.ServiceProvider.GetRequiredService<TimeSlotService>();
+		var slots = (await timeSlots.GetForSchoolAsync(CancellationToken.None))
+			.Select(s => new UpsertTimeSlotRequest(s.SortOrder, s.StartTime, s.EndTime, s.Label, s.IsBreak))
+			.Append(new UpsertTimeSlotRequest(sortOrder, start, end, Label: null))
+			.ToList();
+		return (await timeSlots.ReplaceAsync(null, null, slots, deleteLessons: 0, CancellationToken.None)).Slots[^1];
 	}
 
 	public static async Task<CalendarEntry> CreateCalendarEntryAsync(
@@ -213,26 +210,31 @@ public static class TestDataBuilder
 			classId, schema.Id, new SetDateRangeRequest(startDate, endDate), CancellationToken.None)).Schema!;
 	}
 
-	public static async Task<SchemaSlot> CreateSchemaSlotAsync(
+	public static async Task<SchemaSlotDto> CreateSchemaSlotAsync(
 		IServiceProvider services, Guid tenantId,
 		Guid schemaId, Guid timeSlotId, Guid courseId, Guid teacherId,
 		DayOfWeek weekday = DayOfWeek.Monday)
 	{
-		using var scope = services.CreateScope();
-		var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-		var slot = new SchemaSlot
+		await using var scope = services.CreateAsyncScope();
+		scope.ServiceProvider.GetRequiredService<HttpTenantContext>().UseBackgroundTenant(tenantId);
+		var classId = await scope.ServiceProvider.GetRequiredService<AppDbContext>().Schemas
+			.Where(s => s.Id == schemaId).Select(s => s.ClassId).SingleAsync();
+		var schemas = scope.ServiceProvider.GetRequiredService<SchemaService>();
+		if ((await schemas.GetSlotsAsync(classId, schemaId, CancellationToken.None))!
+			.Any(s => s.TimeSlotId == timeSlotId && s.Weekday == weekday))
 		{
-			Id = Guid.NewGuid(),
-			TenantId = tenantId,
-			SchemaId = schemaId,
-			TimeSlotId = timeSlotId,
-			CourseId = courseId,
-			TeacherId = teacherId,
-			Weekday = weekday,
-		};
-		db.SchemaSlots.Add(slot);
-		await db.SaveChangesAsync();
-		return slot;
+			throw new InvalidOperationException("The cell already has a lektion, which this one would replace.");
+		}
+
+		var status = await schemas.UpsertSlotAsync(
+			classId, schemaId, new UpsertSlotRequest(timeSlotId, weekday, courseId, teacherId, null, null), CancellationToken.None);
+		if (status != SchemaService.UpsertSlotStatus.Ok)
+		{
+			throw new InvalidOperationException($"The lektion could not be placed: {status}");
+		}
+
+		return (await schemas.GetSlotsAsync(classId, schemaId, CancellationToken.None))!
+			.Single(s => s.TimeSlotId == timeSlotId && s.Weekday == weekday);
 	}
 
 	/// <summary>

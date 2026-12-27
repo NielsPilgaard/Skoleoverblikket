@@ -1,5 +1,4 @@
 import { useState, useRef, useEffect } from 'react'
-import { Modal } from '../components/Modal'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   getApiV1SchoolsSettingsOptions,
@@ -11,9 +10,12 @@ import {
   getApiV1TimeSlotTemplateQueryKey,
   putApiV1TimeSlotTemplateMutation,
 } from '../api/generated/@tanstack/react-query.gen'
+import { DeleteLessonsDialog } from '../components/DeleteLessonsDialog'
 import { TimeInput } from '../components/TimeInput'
 import { LessonDurationSlider } from '../components/LessonDurationSlider'
 import { usePageTitle } from '../hooks/usePageTitle'
+import { lostLessons, problemDetail } from '../lib/problem'
+import type { UpsertTimeSlotTemplateRequest } from '../api/client'
 
 interface TimeSlotTemplateDto {
   id: string
@@ -279,7 +281,11 @@ function SkoledagCard() {
   const [initialized, setInitialized] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [saveSuccess, setSaveSuccess] = useState(false)
-  const [showConfirmModal, setShowConfirmModal] = useState(false)
+  const [losesLessons, setLosesLessons] = useState<{
+    message: string
+    count: number
+    body: UpsertTimeSlotTemplateRequest
+  } | null>(null)
   const [restoreError, setRestoreError] = useState<string | null>(null)
   const [restoreSuccess, setRestoreSuccess] = useState(false)
 
@@ -303,20 +309,23 @@ function SkoledagCard() {
   const saveMutation = useMutation({
     ...putApiV1TimeSlotTemplateMutation(),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: getApiV1TimeSlotTemplateQueryKey() })
+      // Lessons can have moved or gone, and most pages show lessons.
+      qc.invalidateQueries()
       setSaveError(null)
       setSaveSuccess(true)
-      setShowConfirmModal(false)
+      setLosesLessons(null)
       setTimeout(() => setSaveSuccess(false), 3000)
     },
-    onError: (err) => {
-      const detail =
-        err && typeof err === 'object' && 'detail' in err
-          ? (err as { detail: string }).detail
-          : 'Kunne ikke gemme skoledag. Prøv igen.'
-      setSaveError(detail)
+    onError: (err, { body }) => {
       setSaveSuccess(false)
-      setShowConfirmModal(false)
+      const lost = lostLessons(err)
+      if (lost && body) {
+        setSaveError(null)
+        setLosesLessons({ ...lost, body })
+        return
+      }
+      setSaveError(problemDetail(err) ?? 'Kunne ikke gemme skoledag. Prøv igen.')
+      setLosesLessons(null)
     },
   })
 
@@ -329,6 +338,7 @@ function SkoledagCard() {
       setRestoreError(null)
       setInitialized(false)
       await qc.refetchQueries({ queryKey: getApiV1TimeSlotTemplateQueryKey() })
+      qc.invalidateQueries()
       setRestoreSuccess(true)
       setTimeout(() => setRestoreSuccess(false), 4000)
     },
@@ -354,7 +364,7 @@ function SkoledagCard() {
     setBreaks((prev) => prev.filter((_, idx) => idx !== i))
   }
 
-  function handleSaveConfirmed() {
+  function handleSave() {
     saveMutation.mutate({
       body: {
         lessonDurationMinutes: lessonDuration,
@@ -423,7 +433,7 @@ function SkoledagCard() {
             <div className="space-y-2">
               {breaks.map((b, i) => (
                 <div key={i} className="flex items-end gap-2">
-                  <div className="flex-1 grid grid-cols-2 gap-2">
+                  <div className="flex items-end gap-4">
                     <div>
                       <label className="block text-xs text-gray-500 mb-0.5">Starttidspunkt</label>
                       <TimeInput
@@ -442,7 +452,7 @@ function SkoledagCard() {
                         aria-label={`Pause ${i + 1}, varighed (min)`}
                         onFocus={(e) => e.target.select()}
                         onChange={(e) => updateBreak(i, 'durationMinutes', Number(e.target.value))}
-                        className="w-full px-2 py-1.5 border border-gray-300 rounded-lg text-sm focus:outline-hidden focus:ring-2 focus:ring-brand-500 focus:border-transparent"
+                        className="w-16 px-2 py-1.5 border border-gray-300 rounded-lg text-sm focus:outline-hidden focus:ring-2 focus:ring-brand-500 focus:border-transparent"
                       />
                     </div>
                   </div>
@@ -472,28 +482,10 @@ function SkoledagCard() {
           {saveSuccess && <p className="text-sm text-green-600">Ændringer gemt.</p>}
         </div>
         <div className="px-6 py-4 space-y-3">
-          <div className="flex items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3">
-            <svg
-              className="mt-0.5 shrink-0 text-amber-500"
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.5"
-            >
-              <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
-              <line x1="12" y1="9" x2="12" y2="13" />
-              <line x1="12" y1="17" x2="12.01" y2="17" />
-            </svg>
-            <p className="text-sm text-amber-800">
-              <span className="font-semibold">Advarsel:</span> Ændringer i skoledag-indstillingerne
-              gør eksisterende skemaer ubrugelige. Du kan fortryde ændringen bagefter.
-            </p>
-          </div>
           <div className="flex flex-col items-end gap-2">
             <button
-              onClick={() => setShowConfirmModal(true)}
+              onClick={handleSave}
+              data-testid="school-day-save"
               disabled={saveMutation.isPending}
               className="px-4 py-2 text-sm bg-brand-600 text-white rounded-lg hover:bg-brand-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             >
@@ -512,35 +504,19 @@ function SkoledagCard() {
         </div>
       </div>
 
-      <Modal
-        isOpen={showConfirmModal}
-        onClose={() => setShowConfirmModal(false)}
-        title="Er du sikker?"
-      >
-        <div className="px-6 py-5 space-y-4">
-          <p className="text-sm text-gray-600">
-            Ændringer i skoledag-indstillingerne gør eksisterende skemaer ubrugelige. En
-            sikkerhedskopi gemmes automatisk, og du kan fortryde ændringen bagefter fra denne side.
-          </p>
-          <div className="flex justify-end gap-3 pt-2">
-            <button
-              type="button"
-              onClick={() => setShowConfirmModal(false)}
-              className="px-4 py-2 text-sm text-gray-700 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
-            >
-              Annuller
-            </button>
-            <button
-              type="button"
-              onClick={handleSaveConfirmed}
-              disabled={saveMutation.isPending}
-              className="px-4 py-2 text-sm bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-            >
-              {saveMutation.isPending ? 'Gemmer...' : 'Gem alligevel'}
-            </button>
-          </div>
-        </div>
-      </Modal>
+      <DeleteLessonsDialog
+        message={losesLessons?.message ?? null}
+        note="Du kan hente lektionerne igen bagefter med Fortryd seneste ændring."
+        isSaving={saveMutation.isPending}
+        onConfirm={() =>
+          losesLessons &&
+          saveMutation.mutate({
+            query: { deleteLessons: losesLessons.count },
+            body: losesLessons.body,
+          })
+        }
+        onCancel={() => setLosesLessons(null)}
+      />
     </>
   )
 }

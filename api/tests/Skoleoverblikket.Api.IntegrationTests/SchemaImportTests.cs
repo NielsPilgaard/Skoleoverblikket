@@ -46,7 +46,7 @@ public sealed class SchemaImportTests(ApiFactory factory)
 	private HttpClient _admin = null!;
 	private Guid _classId;
 	private Guid _schemaId;
-	private TimeSlot[] _lessons = null!;
+	private TimeSlotDto[] _lessons = null!;
 
 	[Before(Test)]
 	public async Task SetUp()
@@ -87,7 +87,7 @@ public sealed class SchemaImportTests(ApiFactory factory)
 		});
 		await Assert.That(slots.All(s => s.CourseId == danish.Id && s.TeacherId == mette.Id && s.RoomId == room12.Id)).IsTrue();
 
-		var saved = await _admin.GetFromJsonAsync<List<SchemasController.SlotDto>>($"{SchemaUrl}/slots", Json);
+		var saved = await _admin.GetFromJsonAsync<List<SchemaSlotDto>>($"{SchemaUrl}/slots", Json);
 		await Assert.That(saved!).IsEmpty();
 	}
 

@@ -1279,15 +1279,7 @@ export type SchemaImportSuggestionResponse = {
     slots?: Array<ImportedSlotSuggestion>;
 };
 
-export type SchemasControllerSchemaDetailDto = {
-    schema?: SchemaDto;
-    slots?: Array<SchemasControllerSlotDto>;
-    conflicts?: Array<ConflictInfo>;
-    canEdit: boolean;
-    canImport: boolean;
-};
-
-export type SchemasControllerSlotDto = {
+export type SchemaSlotDto = {
     id: string;
     timeSlotId: string;
     weekday: DayOfWeek;
@@ -1301,18 +1293,12 @@ export type SchemasControllerSlotDto = {
     aideName?: string | null;
 };
 
-export type SchemasControllerSlotsAndConflictsDto = {
-    slots?: Array<SchemasControllerSlotDto>;
+export type SchemasControllerSchemaDetailDto = {
+    schema?: SchemaDto;
+    slots?: Array<SchemaSlotDto>;
     conflicts?: Array<ConflictInfo>;
-};
-
-export type SchemasControllerUpsertSlotRequest = {
-    timeSlotId: string;
-    weekday: DayOfWeek;
-    courseId: string;
-    teacherId: string;
-    roomId?: string | null;
-    aideId?: string | null;
+    canEdit: boolean;
+    canImport: boolean;
 };
 
 export type SchoolExportControllerExportLinkDto = {
@@ -1434,6 +1420,11 @@ export type SfoWeekPlanControllerUpsertSfoWeekPlanShiftRequest = {
     isoWeek: number;
     sfoShiftId: string;
     description?: string | null;
+};
+
+export type SlotsAndConflictsDto = {
+    slots?: Array<SchemaSlotDto>;
+    conflicts?: Array<ConflictInfo>;
 };
 
 export type StaffAbsenceDetailDto = {
@@ -1755,22 +1746,7 @@ export type TenantsControllerSignupTrialDto = {
     days: number;
 };
 
-export type TimeSlotsControllerBreakDto = {
-    id: string;
-    startTime: string;
-    durationMinutes: number;
-};
-
-export type TimeSlotsControllerTemplateDto = {
-    id: string;
-    lessonDurationMinutes: number;
-    dayStartTime: string;
-    dayEndTime: string;
-    activeDays: string;
-    breaks?: Array<TimeSlotsControllerBreakDto>;
-};
-
-export type TimeSlotsControllerTimeSlotDto = {
+export type TimeSlotDto = {
     id: string;
     classId?: string | null;
     sortOrder: number;
@@ -1780,25 +1756,19 @@ export type TimeSlotsControllerTimeSlotDto = {
     isBreak: boolean;
 };
 
-export type TimeSlotsControllerUpsertBreakRequest = {
+export type TimeSlotTemplateBreakDto = {
+    id: string;
     startTime: string;
     durationMinutes: number;
 };
 
-export type TimeSlotsControllerUpsertTemplateRequest = {
+export type TimeSlotTemplateDto = {
+    id: string;
     lessonDurationMinutes: number;
     dayStartTime: string;
     dayEndTime: string;
     activeDays: string;
-    breaks?: Array<TimeSlotsControllerUpsertBreakRequest>;
-};
-
-export type TimeSlotsControllerUpsertTimeSlotRequest = {
-    sortOrder: number;
-    startTime: string;
-    endTime: string;
-    label?: string | null;
-    isBreak: boolean;
+    breaks?: Array<TimeSlotTemplateBreakDto>;
 };
 
 export type UpdatePartnerRequest = {
@@ -1826,6 +1796,36 @@ export type UpsertExternalLinkRequest = {
     visibleToStaff: boolean;
     visibleToBoard: boolean;
     classIds?: Array<string> | null;
+};
+
+export type UpsertSlotRequest = {
+    timeSlotId: string;
+    weekday: DayOfWeek;
+    courseId: string;
+    teacherId: string;
+    roomId?: string | null;
+    aideId?: string | null;
+};
+
+export type UpsertTimeSlotRequest = {
+    sortOrder: number;
+    startTime: string;
+    endTime: string;
+    label?: string | null;
+    isBreak: boolean;
+};
+
+export type UpsertTimeSlotTemplateBreakRequest = {
+    startTime: string;
+    durationMinutes: number;
+};
+
+export type UpsertTimeSlotTemplateRequest = {
+    lessonDurationMinutes: number;
+    dayStartTime: string;
+    dayEndTime: string;
+    activeDays: string;
+    breaks?: Array<UpsertTimeSlotTemplateBreakRequest>;
 };
 
 export type VacationRegistrationControllerCreateWindowRequest = {
@@ -4716,13 +4716,13 @@ export type GetApiV1ClassesByClassIdSchemasBySchemaIdSlotsResponses = {
     /**
      * OK
      */
-    200: Array<SchemasControllerSlotDto>;
+    200: Array<SchemaSlotDto>;
 };
 
 export type GetApiV1ClassesByClassIdSchemasBySchemaIdSlotsResponse = GetApiV1ClassesByClassIdSchemasBySchemaIdSlotsResponses[keyof GetApiV1ClassesByClassIdSchemasBySchemaIdSlotsResponses];
 
 export type PutApiV1ClassesByClassIdSchemasBySchemaIdSlotsData = {
-    body?: SchemasControllerUpsertSlotRequest;
+    body?: UpsertSlotRequest;
     path: {
         classId: string;
         schemaId: string;
@@ -4735,7 +4735,7 @@ export type PutApiV1ClassesByClassIdSchemasBySchemaIdSlotsResponses = {
     /**
      * OK
      */
-    200: SchemasControllerSlotsAndConflictsDto;
+    200: SlotsAndConflictsDto;
 };
 
 export type PutApiV1ClassesByClassIdSchemasBySchemaIdSlotsResponse = PutApiV1ClassesByClassIdSchemasBySchemaIdSlotsResponses[keyof PutApiV1ClassesByClassIdSchemasBySchemaIdSlotsResponses];
@@ -4756,7 +4756,7 @@ export type DeleteApiV1ClassesByClassIdSchemasBySchemaIdSlotsByTimeSlotIdByWeekd
     /**
      * OK
      */
-    200: SchemasControllerSlotsAndConflictsDto;
+    200: SlotsAndConflictsDto;
 };
 
 export type DeleteApiV1ClassesByClassIdSchemasBySchemaIdSlotsByTimeSlotIdByWeekdayResponse = DeleteApiV1ClassesByClassIdSchemasBySchemaIdSlotsByTimeSlotIdByWeekdayResponses[keyof DeleteApiV1ClassesByClassIdSchemasBySchemaIdSlotsByTimeSlotIdByWeekdayResponses];
@@ -6177,15 +6177,17 @@ export type GetApiV1TimeSlotTemplateResponses = {
     /**
      * OK
      */
-    200: TimeSlotsControllerTemplateDto;
+    200: TimeSlotTemplateDto;
 };
 
 export type GetApiV1TimeSlotTemplateResponse = GetApiV1TimeSlotTemplateResponses[keyof GetApiV1TimeSlotTemplateResponses];
 
 export type PutApiV1TimeSlotTemplateData = {
-    body?: TimeSlotsControllerUpsertTemplateRequest;
+    body?: UpsertTimeSlotTemplateRequest;
     path?: never;
-    query?: never;
+    query?: {
+        deleteLessons?: number;
+    };
     url: '/api/v1/time-slot-template';
 };
 
@@ -6193,7 +6195,7 @@ export type PutApiV1TimeSlotTemplateResponses = {
     /**
      * OK
      */
-    200: TimeSlotsControllerTemplateDto;
+    200: TimeSlotTemplateDto;
 };
 
 export type PutApiV1TimeSlotTemplateResponse = PutApiV1TimeSlotTemplateResponses[keyof PutApiV1TimeSlotTemplateResponses];
@@ -6225,17 +6227,19 @@ export type GetApiV1ClassesByClassIdTimeSlotsResponses = {
     /**
      * OK
      */
-    200: Array<TimeSlotsControllerTimeSlotDto>;
+    200: Array<TimeSlotDto>;
 };
 
 export type GetApiV1ClassesByClassIdTimeSlotsResponse = GetApiV1ClassesByClassIdTimeSlotsResponses[keyof GetApiV1ClassesByClassIdTimeSlotsResponses];
 
 export type PutApiV1ClassesByClassIdTimeSlotsData = {
-    body?: Array<TimeSlotsControllerUpsertTimeSlotRequest>;
+    body?: Array<UpsertTimeSlotRequest>;
     path: {
         classId: string;
     };
-    query?: never;
+    query?: {
+        deleteLessons?: number;
+    };
     url: '/api/v1/classes/{classId}/time-slots';
 };
 
@@ -6243,7 +6247,7 @@ export type PutApiV1ClassesByClassIdTimeSlotsResponses = {
     /**
      * OK
      */
-    200: Array<TimeSlotsControllerTimeSlotDto>;
+    200: Array<TimeSlotDto>;
 };
 
 export type PutApiV1ClassesByClassIdTimeSlotsResponse = PutApiV1ClassesByClassIdTimeSlotsResponses[keyof PutApiV1ClassesByClassIdTimeSlotsResponses];
@@ -6262,18 +6266,20 @@ export type GetApiV1ClassesByClassIdSchemasBySchemaIdTimeSlotsResponses = {
     /**
      * OK
      */
-    200: Array<TimeSlotsControllerTimeSlotDto>;
+    200: Array<TimeSlotDto>;
 };
 
 export type GetApiV1ClassesByClassIdSchemasBySchemaIdTimeSlotsResponse = GetApiV1ClassesByClassIdSchemasBySchemaIdTimeSlotsResponses[keyof GetApiV1ClassesByClassIdSchemasBySchemaIdTimeSlotsResponses];
 
 export type PutApiV1ClassesByClassIdSchemasBySchemaIdTimeSlotsData = {
-    body?: Array<TimeSlotsControllerUpsertTimeSlotRequest>;
+    body?: Array<UpsertTimeSlotRequest>;
     path: {
         classId: string;
         schemaId: string;
     };
-    query?: never;
+    query?: {
+        deleteLessons?: number;
+    };
     url: '/api/v1/classes/{classId}/schemas/{schemaId}/time-slots';
 };
 
@@ -6281,7 +6287,7 @@ export type PutApiV1ClassesByClassIdSchemasBySchemaIdTimeSlotsResponses = {
     /**
      * OK
      */
-    200: Array<TimeSlotsControllerTimeSlotDto>;
+    200: Array<TimeSlotDto>;
 };
 
 export type PutApiV1ClassesByClassIdSchemasBySchemaIdTimeSlotsResponse = PutApiV1ClassesByClassIdSchemasBySchemaIdTimeSlotsResponses[keyof PutApiV1ClassesByClassIdSchemasBySchemaIdTimeSlotsResponses];
@@ -6297,7 +6303,7 @@ export type GetApiV1TimeSlotsResponses = {
     /**
      * OK
      */
-    200: Array<TimeSlotsControllerTimeSlotDto>;
+    200: Array<TimeSlotDto>;
 };
 
 export type GetApiV1TimeSlotsResponse = GetApiV1TimeSlotsResponses[keyof GetApiV1TimeSlotsResponses];
