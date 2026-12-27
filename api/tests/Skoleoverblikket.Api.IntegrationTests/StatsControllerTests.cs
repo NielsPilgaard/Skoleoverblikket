@@ -327,7 +327,7 @@ public sealed class StatsControllerTests(ApiFactory factory)
 		await Assert.That(second.Shortfalls.Any(s => s.Category == nameof(SubjectCategory.Matematik))).IsTrue();
 	}
 
-	private async Task<(Class klass, Schema schema)> CreateGradedClassWithSchemaAsync(Guid tenantId, string name, int gradeLevel)
+	private async Task<(Class klass, SchemaDto schema)> CreateGradedClassWithSchemaAsync(Guid tenantId, string name, int gradeLevel)
 	{
 		var (klass, schema) = await TestDataBuilder.CreateClassWithSchemaAsync(_factory.Services, tenantId, name);
 		using var admin = CreateClient(tenantId, "admin", TestDataBuilder.DefaultSubject);

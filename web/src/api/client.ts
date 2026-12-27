@@ -96,6 +96,7 @@ export const api = {
 // Re-export all generated types — stable (non-prefixed) names kept as aliases
 export type {
   ConflictInfo,
+  SchemaDto,
   StaffRole,
   SubscriptionStatus,
   BillingInterval,
@@ -114,7 +115,6 @@ export type {
   FilesControllerFolderDto as FolderDto,
   RoomsControllerRoomDto as RoomDto,
   SchemasControllerSchemaDetailDto as SchemaDetailDto,
-  SchemasControllerSchemaDto as SchemaDto,
   SchemasControllerSlotDto as SlotDto,
   SchemasControllerSlotsAndConflictsDto as SlotsAndConflictsDto,
   SchedulesControllerScheduleSlotDto as ScheduleSlotDto,

@@ -145,9 +145,9 @@ public sealed class PendingAttendanceTests(ApiFactory factory)
 		var classId = await _kit.CreateClassAsync(_admin, name, gradeLevel);
 		await _kit.CreateStudentAsync(classId);
 		var response = await _admin.PostAsJsonAsync($"/api/v1/classes/{classId}/schemas",
-			new SchemasController.CreateSchemaRequest($"Skema {name}"), JsonOpts);
+			new CreateSchemaRequest($"Skema {name}"), JsonOpts);
 		response.EnsureSuccessStatusCode();
-		var schema = await response.Content.ReadFromJsonAsync<SchemasController.SchemaDto>(JsonOpts);
+		var schema = await response.Content.ReadFromJsonAsync<SchemaDto>(JsonOpts);
 		return (classId, schema!.Id);
 	}
 

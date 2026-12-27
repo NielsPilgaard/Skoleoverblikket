@@ -549,6 +549,10 @@ export type ContactThreadsControllerPagedResult1 = {
     pageSize: number;
 };
 
+export type CopySchemaRequest = {
+    name: string;
+};
+
 export type CoursesControllerCourseDto = {
     id: string;
     name: string;
@@ -598,6 +602,11 @@ export type CreatePartnerRequest = {
     maxTrialDays: number;
     commissionPercent: number;
     commissionMonths: number;
+};
+
+export type CreateSchemaRequest = {
+    name: string;
+    copyTimeSlotsFromSchemaId?: string | null;
 };
 
 export type CreateTenantRequest = {
@@ -1198,6 +1207,10 @@ export type QuarterStatsDto = {
 
 export type RecipientType = 'Parent' | 'Staff' | 'Board';
 
+export type RenameSchemaRequest = {
+    name: string;
+};
+
 export type ReorderExternalLinksRequest = {
     orderedIds?: Array<string>;
 };
@@ -1254,32 +1267,7 @@ export type SchedulesControllerScheduleSlotDto = {
     teacherName?: string | null;
 };
 
-export type SchemaImportSuggestionResponse = {
-    slots?: Array<ImportedSlotSuggestion>;
-};
-
-export type SchemasControllerCopySchemaRequest = {
-    name: string;
-};
-
-export type SchemasControllerCreateSchemaRequest = {
-    name: string;
-    copyTimeSlotsFromSchemaId?: string | null;
-};
-
-export type SchemasControllerRenameSchemaRequest = {
-    name: string;
-};
-
-export type SchemasControllerSchemaDetailDto = {
-    schema?: SchemasControllerSchemaDto;
-    slots?: Array<SchemasControllerSlotDto>;
-    conflicts?: Array<ConflictInfo>;
-    canEdit: boolean;
-    canImport: boolean;
-};
-
-export type SchemasControllerSchemaDto = {
+export type SchemaDto = {
     id: string;
     classId: string;
     name: string;
@@ -1287,9 +1275,16 @@ export type SchemasControllerSchemaDto = {
     endDate?: string | null;
 };
 
-export type SchemasControllerSetDateRangeRequest = {
-    startDate?: string | null;
-    endDate?: string | null;
+export type SchemaImportSuggestionResponse = {
+    slots?: Array<ImportedSlotSuggestion>;
+};
+
+export type SchemasControllerSchemaDetailDto = {
+    schema?: SchemaDto;
+    slots?: Array<SchemasControllerSlotDto>;
+    conflicts?: Array<ConflictInfo>;
+    canEdit: boolean;
+    canImport: boolean;
 };
 
 export type SchemasControllerSlotDto = {
@@ -1368,6 +1363,11 @@ export type SearchHitDto = {
 export type SearchHitKind = 'Class' | 'Staff' | 'Room' | 'Student';
 
 export type SenderType = 'Parent' | 'Staff';
+
+export type SetDateRangeRequest = {
+    startDate?: string | null;
+    endDate?: string | null;
+};
 
 export type SetInvitationPasswordRequest = {
     token: string;
@@ -4566,13 +4566,13 @@ export type GetApiV1ClassesByClassIdSchemasResponses = {
     /**
      * OK
      */
-    200: Array<SchemasControllerSchemaDto>;
+    200: Array<SchemaDto>;
 };
 
 export type GetApiV1ClassesByClassIdSchemasResponse = GetApiV1ClassesByClassIdSchemasResponses[keyof GetApiV1ClassesByClassIdSchemasResponses];
 
 export type PostApiV1ClassesByClassIdSchemasData = {
-    body?: SchemasControllerCreateSchemaRequest;
+    body?: CreateSchemaRequest;
     path: {
         classId: string;
     };
@@ -4584,7 +4584,7 @@ export type PostApiV1ClassesByClassIdSchemasResponses = {
     /**
      * OK
      */
-    200: SchemasControllerSchemaDto;
+    200: SchemaDto;
 };
 
 export type PostApiV1ClassesByClassIdSchemasResponse = PostApiV1ClassesByClassIdSchemasResponses[keyof PostApiV1ClassesByClassIdSchemasResponses];
@@ -4626,7 +4626,7 @@ export type GetApiV1ClassesByClassIdSchemasBySchemaIdResponses = {
 export type GetApiV1ClassesByClassIdSchemasBySchemaIdResponse = GetApiV1ClassesByClassIdSchemasBySchemaIdResponses[keyof GetApiV1ClassesByClassIdSchemasBySchemaIdResponses];
 
 export type PutApiV1ClassesByClassIdSchemasBySchemaIdDaterangeData = {
-    body?: SchemasControllerSetDateRangeRequest;
+    body?: SetDateRangeRequest;
     path: {
         classId: string;
         schemaId: string;
@@ -4639,13 +4639,13 @@ export type PutApiV1ClassesByClassIdSchemasBySchemaIdDaterangeResponses = {
     /**
      * OK
      */
-    200: SchemasControllerSchemaDto;
+    200: SchemaDto;
 };
 
 export type PutApiV1ClassesByClassIdSchemasBySchemaIdDaterangeResponse = PutApiV1ClassesByClassIdSchemasBySchemaIdDaterangeResponses[keyof PutApiV1ClassesByClassIdSchemasBySchemaIdDaterangeResponses];
 
 export type PostApiV1ClassesByClassIdSchemasBySchemaIdCopyData = {
-    body?: SchemasControllerCopySchemaRequest;
+    body?: CopySchemaRequest;
     path: {
         classId: string;
         schemaId: string;
@@ -4658,13 +4658,13 @@ export type PostApiV1ClassesByClassIdSchemasBySchemaIdCopyResponses = {
     /**
      * OK
      */
-    200: SchemasControllerSchemaDto;
+    200: SchemaDto;
 };
 
 export type PostApiV1ClassesByClassIdSchemasBySchemaIdCopyResponse = PostApiV1ClassesByClassIdSchemasBySchemaIdCopyResponses[keyof PostApiV1ClassesByClassIdSchemasBySchemaIdCopyResponses];
 
 export type PostApiV1ClassesByClassIdSchemasBySchemaIdCopyToByTargetClassIdData = {
-    body?: SchemasControllerCopySchemaRequest;
+    body?: CopySchemaRequest;
     path: {
         classId: string;
         schemaId: string;
@@ -4678,13 +4678,13 @@ export type PostApiV1ClassesByClassIdSchemasBySchemaIdCopyToByTargetClassIdRespo
     /**
      * OK
      */
-    200: SchemasControllerSchemaDto;
+    200: SchemaDto;
 };
 
 export type PostApiV1ClassesByClassIdSchemasBySchemaIdCopyToByTargetClassIdResponse = PostApiV1ClassesByClassIdSchemasBySchemaIdCopyToByTargetClassIdResponses[keyof PostApiV1ClassesByClassIdSchemasBySchemaIdCopyToByTargetClassIdResponses];
 
 export type PutApiV1ClassesByClassIdSchemasBySchemaIdRenameData = {
-    body?: SchemasControllerRenameSchemaRequest;
+    body?: RenameSchemaRequest;
     path: {
         classId: string;
         schemaId: string;
@@ -4697,7 +4697,7 @@ export type PutApiV1ClassesByClassIdSchemasBySchemaIdRenameResponses = {
     /**
      * OK
      */
-    200: SchemasControllerSchemaDto;
+    200: SchemaDto;
 };
 
 export type PutApiV1ClassesByClassIdSchemasBySchemaIdRenameResponse = PutApiV1ClassesByClassIdSchemasBySchemaIdRenameResponses[keyof PutApiV1ClassesByClassIdSchemasBySchemaIdRenameResponses];

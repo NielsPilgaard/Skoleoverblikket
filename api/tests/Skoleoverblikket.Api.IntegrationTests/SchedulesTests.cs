@@ -106,18 +106,12 @@ public sealed class SchedulesTests(ApiFactory factory)
 		};
 		db.Classes.Add(klass);
 
-		var today = DateOnly.FromDateTime(DateTime.UtcNow);
-		var schema = new Schema
-		{
-			Id = Guid.NewGuid(),
-			TenantId = _tenantId,
-			ClassId = klass.Id,
-			Name = "Gammelt skema",
-			StartDate = today.AddMonths(-6),
-			EndDate = today.AddMonths(-1),  // ended in the past → not active today
-		};
-		db.Schemas.Add(schema);
 		await db.SaveChangesAsync();
+
+		// Ended in the past → not active today
+		var today = DateOnly.FromDateTime(DateTime.UtcNow);
+		await TestDataBuilder.CreateSchemaAsync(
+			_factory.Services, _tenantId, klass.Id, "Gammelt skema", today.AddMonths(-6), today.AddMonths(-1));
 
 		// Act
 		var response = await _client.GetAsync($"/api/v1/classes/{klass.Id}/schedule");

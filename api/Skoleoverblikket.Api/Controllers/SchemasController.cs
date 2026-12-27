@@ -13,13 +13,9 @@ namespace Skoleoverblikket.Api.Controllers;
 [ApiController]
 [Route("api/v1/classes/{classId:guid}/schemas")]
 [Authorize]
-public sealed class SchemasController(AppDbContext db, ITenantContext tenant, ConflictDetectionService conflicts, IAuthorizationService authz)
+public sealed class SchemasController(AppDbContext db, ITenantContext tenant, SchemaService schemas, ConflictDetectionService conflicts, IAuthorizationService authz)
 	: ControllerBase
 {
-	public record SchemaDto(Guid Id, Guid ClassId, string Name, DateOnly? StartDate, DateOnly? EndDate);
-
-	public record SetDateRangeRequest(DateOnly? StartDate, DateOnly? EndDate);
-
 	public record SlotDto(
 		Guid Id,
 		Guid TimeSlotId,
@@ -41,12 +37,6 @@ public sealed class SchemasController(AppDbContext db, ITenantContext tenant, Co
 		bool CanImport);
 
 	public record SlotsAndConflictsDto(IReadOnlyList<SlotDto> Slots, IReadOnlyList<ConflictInfo> Conflicts);
-
-	public record CreateSchemaRequest([Required][MinLength(1)] string Name, Guid? CopyTimeSlotsFromSchemaId = null);
-
-	public record CopySchemaRequest([Required][MinLength(1)] string Name);
-
-	public record RenameSchemaRequest([Required][MinLength(1)] string Name);
 
 	public record UpsertSlotRequest(
 		[Required] Guid TimeSlotId,
@@ -134,51 +124,9 @@ public sealed class SchemasController(AppDbContext db, ITenantContext tenant, Co
 			return Forbid();
 		}
 
-		var classExists = await db.Classes.AnyAsync(c => c.Id == classId, cancellationToken);
-		if (!classExists)
-		{
-			return NotFound();
-		}
-
-		var schema = new Schema
-		{
-			Id = Guid.NewGuid(),
-			TenantId = tenant.TenantId,
-			ClassId = classId,
-			Name = req.Name,
-		};
-
-		db.Schemas.Add(schema);
-
-		// Copy time slots from source schema if requested
-		if (req.CopyTimeSlotsFromSchemaId.HasValue)
-		{
-			var sourceSlots = await db.TimeSlots
-				.AsNoTracking()
-				.Where(s => s.SchemaId == req.CopyTimeSlotsFromSchemaId.Value)
-				.ToListAsync(cancellationToken);
-
-			foreach (var slot in sourceSlots)
-			{
-				db.TimeSlots.Add(new TimeSlot
-				{
-					Id = Guid.NewGuid(),
-					TenantId = tenant.TenantId,
-					ClassId = classId,
-					SchemaId = schema.Id,
-					SortOrder = slot.SortOrder,
-					StartTime = slot.StartTime,
-					EndTime = slot.EndTime,
-					Label = slot.Label,
-					IsBreak = slot.IsBreak,
-				});
-			}
-		}
-
-		await db.SaveChangesAsync(cancellationToken);
-		return CreatedAtAction(nameof(GetById),
-							   new { classId, schemaId = schema.Id },
-							   new SchemaDto(schema.Id, schema.ClassId, schema.Name, schema.StartDate, schema.EndDate));
+		return await schemas.CreateAsync(classId, req, cancellationToken) is { } schema
+			? CreatedAtAction(nameof(GetById), new { classId, schemaId = schema.Id }, schema)
+			: NotFound();
 	}
 
 	[HttpPut("{schemaId:guid}/daterange")]
@@ -191,25 +139,16 @@ public sealed class SchemasController(AppDbContext db, ITenantContext tenant, Co
 			return Forbid();
 		}
 
-		var schema = await db.Schemas.FirstOrDefaultAsync(s => s.Id == schemaId && s.ClassId == classId, cancellationToken);
-		if (schema is null)
+		var (status, schema) = await schemas.SetDateRangeAsync(classId, schemaId, req, cancellationToken);
+		return status switch
 		{
-			return NotFound();
-		}
-
-		if (req.StartDate.HasValue && req.EndDate.HasValue && req.StartDate.Value > req.EndDate.Value)
-		{
-			return Problem(
+			SchemaService.DateRangeStatus.Ok => Ok(schema),
+			SchemaService.DateRangeStatus.NotFound => NotFound(),
+			_ => Problem(
 				title: "Ugyldig datoperiode",
 				detail: "Startdato skal være før eller lig med slutdato.",
-				statusCode: 422);
-		}
-
-		schema.StartDate = req.StartDate;
-		schema.EndDate = req.EndDate;
-
-		await db.SaveChangesAsync(cancellationToken);
-		return Ok(new SchemaDto(schema.Id, schema.ClassId, schema.Name, schema.StartDate, schema.EndDate));
+				statusCode: 422),
+		};
 	}
 
 	[HttpPost("{schemaId:guid}/copy")]
@@ -222,64 +161,7 @@ public sealed class SchemasController(AppDbContext db, ITenantContext tenant, Co
 			return Forbid();
 		}
 
-		var source = await db.Schemas
-							 .Include(s => s.Slots)
-							 .FirstOrDefaultAsync(s => s.Id == schemaId && s.ClassId == classId, cancellationToken);
-
-		if (source is null)
-		{
-			return NotFound();
-		}
-
-		var copy = new Schema
-		{
-			Id = Guid.NewGuid(),
-			TenantId = tenant.TenantId,
-			ClassId = classId,
-			Name = req.Name,
-		};
-
-		db.Schemas.Add(copy);
-
-		foreach (var slot in source.Slots)
-		{
-			db.SchemaSlots.Add(new SchemaSlot
-			{
-				Id = Guid.NewGuid(),
-				TenantId = tenant.TenantId,
-				SchemaId = copy.Id,
-				TimeSlotId = slot.TimeSlotId,
-				Weekday = slot.Weekday,
-				CourseId = slot.CourseId,
-				TeacherId = slot.TeacherId,
-				RoomId = slot.RoomId,
-				AideId = slot.AideId,
-			});
-		}
-
-		// Copy schema-level time slots
-		var sourceTimeSlots = await db.TimeSlots.AsNoTracking()
-			.Where(s => s.SchemaId == schemaId).ToListAsync(cancellationToken);
-		foreach (var ts in sourceTimeSlots)
-		{
-			db.TimeSlots.Add(new TimeSlot
-			{
-				Id = Guid.NewGuid(),
-				TenantId = tenant.TenantId,
-				ClassId = classId,
-				SchemaId = copy.Id,
-				SortOrder = ts.SortOrder,
-				StartTime = ts.StartTime,
-				EndTime = ts.EndTime,
-				Label = ts.Label,
-				IsBreak = ts.IsBreak,
-			});
-		}
-
-		await db.SaveChangesAsync(cancellationToken);
-		return CreatedAtAction(nameof(GetById),
-							   new { classId, schemaId = copy.Id },
-							   new SchemaDto(copy.Id, copy.ClassId, copy.Name, copy.StartDate, copy.EndDate));
+		return await CopyAsync(classId, schemaId, classId, req, cancellationToken);
 	}
 
 	[HttpPost("{schemaId:guid}/copy-to/{targetClassId:guid}")]
@@ -298,69 +180,14 @@ public sealed class SchemasController(AppDbContext db, ITenantContext tenant, Co
 			return Forbid();
 		}
 
-		var source = await db.Schemas
-							 .Include(s => s.Slots)
-							 .FirstOrDefaultAsync(s => s.Id == schemaId && s.ClassId == classId, cancellationToken);
-		if (source is null)
-		{
-			return NotFound();
-		}
-
-		var targetExists = await db.Classes.AnyAsync(c => c.Id == targetClassId, cancellationToken);
-		if (!targetExists)
-		{
-			return NotFound();
-		}
-
-		var copy = new Schema
-		{
-			Id = Guid.NewGuid(),
-			TenantId = tenant.TenantId,
-			ClassId = targetClassId,
-			Name = req.Name,
-		};
-		db.Schemas.Add(copy);
-
-		foreach (var slot in source.Slots)
-		{
-			db.SchemaSlots.Add(new SchemaSlot
-			{
-				Id = Guid.NewGuid(),
-				TenantId = tenant.TenantId,
-				SchemaId = copy.Id,
-				TimeSlotId = slot.TimeSlotId,
-				Weekday = slot.Weekday,
-				CourseId = slot.CourseId,
-				TeacherId = slot.TeacherId,
-				RoomId = slot.RoomId,
-				AideId = slot.AideId,
-			});
-		}
-
-		// Copy schema-level time slots
-		var sourceTimeSlotsForClass = await db.TimeSlots.AsNoTracking()
-			.Where(s => s.SchemaId == schemaId).ToListAsync(cancellationToken);
-		foreach (var ts in sourceTimeSlotsForClass)
-		{
-			db.TimeSlots.Add(new TimeSlot
-			{
-				Id = Guid.NewGuid(),
-				TenantId = tenant.TenantId,
-				ClassId = targetClassId,
-				SchemaId = copy.Id,
-				SortOrder = ts.SortOrder,
-				StartTime = ts.StartTime,
-				EndTime = ts.EndTime,
-				Label = ts.Label,
-				IsBreak = ts.IsBreak,
-			});
-		}
-
-		await db.SaveChangesAsync(cancellationToken);
-		return CreatedAtAction(nameof(GetById),
-							   new { classId = targetClassId, schemaId = copy.Id },
-							   new SchemaDto(copy.Id, copy.ClassId, copy.Name, copy.StartDate, copy.EndDate));
+		return await CopyAsync(classId, schemaId, targetClassId, req, cancellationToken);
 	}
+
+	private async Task<ActionResult<SchemaDto>> CopyAsync(
+		Guid classId, Guid schemaId, Guid targetClassId, CopySchemaRequest req, CancellationToken cancellationToken) =>
+		await schemas.CopyAsync(classId, schemaId, targetClassId, req, cancellationToken) is { } copy
+			? CreatedAtAction(nameof(GetById), new { classId = targetClassId, schemaId = copy.Id }, copy)
+			: NotFound();
 
 	[HttpPut("{schemaId:guid}/rename")]
 	public async Task<ActionResult<SchemaDto>> Rename(Guid classId, Guid schemaId,
@@ -372,15 +199,7 @@ public sealed class SchemasController(AppDbContext db, ITenantContext tenant, Co
 			return Forbid();
 		}
 
-		var schema = await db.Schemas.FirstOrDefaultAsync(s => s.Id == schemaId && s.ClassId == classId, cancellationToken);
-		if (schema is null)
-		{
-			return NotFound();
-		}
-
-		schema.Name = req.Name;
-		await db.SaveChangesAsync(cancellationToken);
-		return Ok(new SchemaDto(schema.Id, schema.ClassId, schema.Name, schema.StartDate, schema.EndDate));
+		return await schemas.RenameAsync(classId, schemaId, req, cancellationToken) is { } schema ? Ok(schema) : NotFound();
 	}
 
 	[HttpDelete("{schemaId:guid}")]
@@ -392,15 +211,7 @@ public sealed class SchemasController(AppDbContext db, ITenantContext tenant, Co
 			return Forbid();
 		}
 
-		var schema = await db.Schemas.FirstOrDefaultAsync(s => s.Id == schemaId && s.ClassId == classId, cancellationToken);
-		if (schema is null)
-		{
-			return NotFound();
-		}
-
-		db.Schemas.Remove(schema);
-		await db.SaveChangesAsync(cancellationToken);
-		return NoContent();
+		return await schemas.DeleteAsync(classId, schemaId, cancellationToken) ? NoContent() : NotFound();
 	}
 
 	[HttpGet("{schemaId:guid}/slots")]
