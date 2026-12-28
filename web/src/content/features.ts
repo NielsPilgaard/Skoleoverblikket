@@ -32,7 +32,7 @@ export const features = [
     key: 'search',
     title: 'Søg dig frem',
     description:
-      'Skriv det, du leder efter: en elev, en klasse, en kollega eller fx “sygemelding”, så kommer du til den rigtige side. Du behøver ikke kende menuen.',
+      'Skriv det, du leder efter: en elev, en klasse, en kollega eller fx “sygemelding”, så kommer du til den rigtige side. Spørg fx “hvordan tilføjer jeg en lærer?”, og få en kort vejledning trin for trin.',
     icon: '<circle cx="11" cy="11" r="8" /> <path d="m21 21-4.3-4.3" />',
   },
   {
@@ -134,7 +134,7 @@ export const features = [
     key: 'import',
     title: 'Nem import fra regneark',
     description:
-      'Indsæt data fra Excel — elever, forældre, medarbejdere og lokaler oprettes på få minutter. Ingen manuel indtastning.',
+      'Indsæt data fra Excel — elever, forældre, medarbejdere og lokaler oprettes på få minutter. Kommer I fra et andet system, sætter vi jeres skema op gratis.',
     icon: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /> <polyline points="17 8 12 3 7 8" /> <line x1="12" y1="3" x2="12" y2="15" />',
   },
   {

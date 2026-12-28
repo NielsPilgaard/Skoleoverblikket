@@ -12,6 +12,17 @@ interface ChangelogEntry {
  */
 export const changelog: ChangelogEntry[] = [
   {
+    date: '2026-12-28',
+    title: 'Få svar på "hvordan gør jeg?" i søgefeltet',
+    changes: [
+      'Skriv et spørgsmål i søgefeltet, fx "hvordan tilføjer jeg en ny lærer?", og få en kort vejledning trin for trin med en knap til siden, det handler om. Sider, der nævnes i vejledningen, er links, du kan trykke på.',
+      'Med "Meld fejl eller idé" nederst i menuen, eller under "Mere" på telefonen, kan du skrive direkte til os fra den side, du står på.',
+      'Ændrer du skolens ringetider, bliver lektionerne liggende på de tider, der stadig findes. Passer nogle lektioner ikke til de nye tider, spørger vi, før de bliver slettet.',
+      'Kommer skolen fra et andet system, kan I under "Importer data" se, hvordan skiftet foregår, og sende os jeres nuværende skema, så sætter vi det op gratis.',
+      'Databehandleraftalen er opdateret til version 1.3 og godkendes sammen med handelsbetingelserne. Skolen findes i CVR-registret ud fra navn eller CVR-nummer.',
+    ],
+  },
+  {
     date: '2026-12-21',
     title: 'Importér klassens gamle skema',
     changes: [
