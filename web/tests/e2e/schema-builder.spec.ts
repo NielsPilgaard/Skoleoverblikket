@@ -1,6 +1,6 @@
 import { test, expect, type Locator, type Page } from '@playwright/test'
 import { api } from './parents'
-import { getISOWeek, getISOWeekYear } from '../../src/utils/isoWeek'
+import { getISOWeek, getISOWeekYear, toIsoDate } from '../../src/utils/isoWeek'
 import { createClassWithSchema, createTeacher, END, START } from './schemas'
 
 // The schema builder is what schools buy the product for: Hanne adds lektioner, sees conflicts
@@ -90,6 +90,41 @@ test('admin adds, edits and deletes lektioner, and a double-booked lærer shows 
   await page.reload()
   await expect(page.getByTestId(`schema-cell-${START}-Tuesday`)).toBeVisible({ timeout: 15_000 })
   await expect(monday).not.toContainText(course)
+})
+
+test('a skema without dates is active, and new dates update the conflicts', async ({ page }) => {
+  await page.goto('/dashboard')
+  const stamp = `${Date.now()}-${Math.floor(Math.random() * 1000)}`
+  const courseId = (await api<{ id: string }>(page, 'POST', '/courses', { name: `Periode ${stamp}` })).id
+  const teacher = `Lærer P ${stamp}`
+  const teacherId = await createTeacher(page, teacher)
+  const ending = await createClassWithSchema(page, `E2E slutter ${stamp}`)
+  const undated = await createClassWithSchema(page, `E2E udateret ${stamp}`)
+  const now = new Date()
+  const nextMonth = (day: number) => toIsoDate(new Date(now.getFullYear(), now.getMonth() + 1, day))
+  for (const [klass, endDate] of [
+    [ending, nextMonth(1)],
+    [undated, null],
+  ] as const) {
+    const url = `/classes/${klass.classId}/schemas/${klass.schemaId}`
+    await api(page, 'PUT', `${url}/daterange`, { startDate: null, endDate })
+    await api(page, 'PUT', `${url}/slots`, { timeSlotId: klass.timeSlotId, weekday: 'Monday', courseId, teacherId })
+  }
+
+  await page.goto(undated.url)
+  const conflicts = page.getByTestId('schema-conflicts')
+  await expect(conflicts).toContainText(teacher, { timeout: 15_000 })
+  await expect(page.getByTestId('schema-active')).toBeVisible()
+
+  // It now starts after the other one has ended.
+  await page.getByTestId('schema-dates-edit').click()
+  const start = page.getByTestId('schema-start-date')
+  await start.getByTestId('date-picker-toggle').click()
+  await start.getByTestId('date-picker-next-month').click()
+  await start.getByTestId(`date-picker-day-${nextMonth(15)}`).click()
+  await page.getByTestId('schema-dates-save').click()
+  await expect(conflicts).toBeHidden()
+  await expect(page.getByTestId('schema-active')).toBeHidden()
 })
 
 test('a new lektionsstruktur keeps the lektioner, and asks before it deletes any', async ({ page }) => {

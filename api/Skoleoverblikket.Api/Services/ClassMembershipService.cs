@@ -16,18 +16,14 @@ public sealed class ClassMembershipService(AppDbContext db)
 {
 	/// <summary>
 	/// Distinct staff ids teaching or assisting in <paramref name="classId"/>, taken from the
-	/// klasse's currently active schema(s) — a schema counts as active when today falls within
-	/// [StartDate, EndDate], treating a null bound as open-ended.
+	/// klasse's schema(s) running today, see <see cref="ActiveSchemas"/>.
 	/// </summary>
 	public async Task<List<Guid>> GetStaffIdsAsync(Guid classId, CancellationToken cancellationToken)
 	{
-		var today = DateOnly.FromDateTime(DateTime.UtcNow);
-
 		var slots = await db.SchemaSlots
 			.AsNoTracking()
-			.Where(s => s.Schema.ClassId == classId
-					 && (s.Schema.StartDate == null || s.Schema.StartDate <= today)
-					 && (s.Schema.EndDate == null || s.Schema.EndDate >= today))
+			.RunningOn(SchoolDayCalendar.Today())
+			.Where(s => s.Schema.ClassId == classId)
 			.Select(s => new { s.TeacherId, s.AideId })
 			.ToListAsync(cancellationToken);
 
@@ -40,13 +36,10 @@ public sealed class ClassMembershipService(AppDbContext db)
 	/// <summary>Class ids <paramref name="staffId"/> is on the roster for.</summary>
 	public async Task<List<Guid>> GetClassIdsForStaffAsync(Guid staffId, CancellationToken cancellationToken)
 	{
-		var today = DateOnly.FromDateTime(DateTime.UtcNow);
-
 		return await db.SchemaSlots
 			.AsNoTracking()
-			.Where(s => (s.TeacherId == staffId || s.AideId == staffId)
-					 && (s.Schema.StartDate == null || s.Schema.StartDate <= today)
-					 && (s.Schema.EndDate == null || s.Schema.EndDate >= today))
+			.RunningOn(SchoolDayCalendar.Today())
+			.Where(s => s.TeacherId == staffId || s.AideId == staffId)
 			.Select(s => s.Schema.ClassId)
 			.Distinct()
 			.ToListAsync(cancellationToken);

@@ -150,6 +150,109 @@ public sealed class ConflictDetectionTests(ApiFactory factory)
 					.IsEqualTo(room.Id);
 	}
 
+	// ── Skemaer in different periods ──────────────────────────────────────────────
+
+	private static readonly DateOnly NextAugust = new(DateTime.UtcNow.Year + 1, 8, 1);
+	private static readonly DateOnly NextJune = new(DateTime.UtcNow.Year + 2, 6, 30);
+
+	[Test]
+	public async Task Conflict_WhenBothSkemaerRunInTheSameFuturePeriod() =>
+		await Assert.That(await CountConflictsAsync((NextAugust, NextJune), (NextAugust, NextJune))).IsEqualTo(1);
+
+	[Test]
+	public async Task NoConflict_WhenTheOtherSkemaEndsBeforeThisOneStarts() =>
+		await Assert.That(await CountConflictsAsync(
+			(DateOnly.FromDateTime(DateTime.UtcNow).AddMonths(-1), NextAugust.AddDays(-1)), (NextAugust, NextJune))).IsEqualTo(0);
+
+	[Test]
+	public async Task Conflict_WhenThePeriodsShareOneDay() =>
+		await Assert.That(await CountConflictsAsync(
+			(DateOnly.FromDateTime(DateTime.UtcNow).AddMonths(-1), NextAugust), (NextAugust, NextJune))).IsEqualTo(1);
+
+	[Test]
+	public async Task MissingDates_AreOpenEnded()
+	{
+		var dayBefore = NextAugust.AddDays(-1);
+		await Assert.That(await CountConflictsAsync((null, null), (NextAugust, NextJune))).IsEqualTo(1);
+		await Assert.That(await CountConflictsAsync((NextAugust, NextJune), (null, null))).IsEqualTo(1);
+		await Assert.That(await CountConflictsAsync((null, null), (null, null))).IsEqualTo(1);
+		await Assert.That(await CountConflictsAsync((null, NextAugust), (NextAugust, null))).IsEqualTo(1);
+		await Assert.That(await CountConflictsAsync((null, dayBefore), (NextAugust, null))).IsEqualTo(0);
+		await Assert.That(await CountConflictsAsync((NextAugust, null), (null, dayBefore))).IsEqualTo(0);
+	}
+
+	[Test]
+	public async Task NoConflict_BetweenSkemaerForTheSameClass()
+	{
+		var (timeSlot, course, teacher) = await CreateLessonPartsAsync();
+		var (klass, current) = await TestDataBuilder.CreateClassWithSchemaAsync(_factory.Services, _tenantId, "5.a");
+		var draft = await TestDataBuilder.CreateSchemaAsync(_factory.Services, _tenantId, klass.Id, "Kladde", null, null);
+
+		await UpsertSlotAsync(klass.Id, current.Id, timeSlot, DayOfWeek.Monday, course, teacher);
+		await UpsertSlotAsync(klass.Id, draft.Id, timeSlot, DayOfWeek.Monday, course, teacher);
+
+		await Assert.That((await GetConflictsAsync(klass.Id, draft.Id)).Count).IsEqualTo(0);
+		await Assert.That((await GetConflictsAsync(klass.Id, current.Id)).Count).IsEqualTo(0);
+	}
+
+	[Test]
+	public async Task ChangingTheDates_ChangesTheConflicts()
+	{
+		var (timeSlot, course, teacher) = await CreateLessonPartsAsync();
+		var (first, firstSchema) = await TestDataBuilder.CreateClassWithSchemaAsync(_factory.Services, _tenantId, "6.a");
+		var (second, secondSchema) = await TestDataBuilder.CreateClassWithSchemaAsync(_factory.Services, _tenantId, "6.b");
+		await UpsertSlotAsync(first.Id, firstSchema.Id, timeSlot, DayOfWeek.Monday, course, teacher);
+		await UpsertSlotAsync(second.Id, secondSchema.Id, timeSlot, DayOfWeek.Monday, course, teacher);
+		await Assert.That((await GetConflictsAsync(second.Id, secondSchema.Id)).Count).IsEqualTo(1);
+
+		var response = await _client.PutAsJsonAsync(
+			$"/api/v1/classes/{second.Id}/schemas/{secondSchema.Id}/daterange",
+			new SetDateRangeRequest(firstSchema.EndDate!.Value.AddDays(1), null));
+		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
+
+		await Assert.That((await GetConflictsAsync(second.Id, secondSchema.Id)).Count).IsEqualTo(0);
+	}
+
+	/// <summary>
+	/// Conflicts in the second of two classes' skemaer that have the same teacher on the same weekday and time.
+	/// Every call has its own teacher, so earlier calls don't add conflicts.
+	/// </summary>
+	private async Task<int> CountConflictsAsync(
+		(DateOnly? Start, DateOnly? End) other, (DateOnly? Start, DateOnly? End) edited)
+	{
+		var (timeSlot, course, teacher) = await CreateLessonPartsAsync();
+		var otherClass = await CreateClassAsync();
+		var otherSchema = await TestDataBuilder.CreateSchemaAsync(
+			_factory.Services, _tenantId, otherClass, "Skema", other.Start, other.End);
+		var editedClass = await CreateClassAsync();
+		var editedSchema = await TestDataBuilder.CreateSchemaAsync(
+			_factory.Services, _tenantId, editedClass, "Skema", edited.Start, edited.End);
+
+		await UpsertSlotAsync(otherClass, otherSchema.Id, timeSlot, DayOfWeek.Monday, course, teacher);
+		await UpsertSlotAsync(editedClass, editedSchema.Id, timeSlot, DayOfWeek.Monday, course, teacher);
+		return (await GetConflictsAsync(editedClass, editedSchema.Id)).Count;
+	}
+
+	private async Task<(Guid TimeSlotId, Guid CourseId, Guid TeacherId)> CreateLessonPartsAsync()
+	{
+		var timeSlot = await TestDataBuilder.CreateTimeSlotAsync(
+			_factory.Services, _tenantId, new TimeOnly(8, 0), new TimeOnly(8, 45));
+		var course = await TestDataBuilder.CreateCourseAsync(_factory.Services, _tenantId);
+		var teacher = await TestDataBuilder.CreateStaffAsync(_factory.Services, _tenantId, "Else Eg");
+		return (timeSlot.Id, course.Id, teacher.Id);
+	}
+
+	private async Task<Guid> CreateClassAsync()
+	{
+		var response = await _client.PostAsJsonAsync(
+			"/api/v1/classes", new ClassesController.UpsertClassRequest($"K {Guid.NewGuid():N}"[..12], null, null));
+		response.EnsureSuccessStatusCode();
+		return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
+	}
+
+	private async Task<IReadOnlyList<ConflictInfoDto>> GetConflictsAsync(Guid classId, Guid schemaId) =>
+		(await _client.GetFromJsonAsync<SlotsAndConflictsDto>($"/api/v1/classes/{classId}/schemas/{schemaId}", JsonOpts))!.Conflicts;
+
 	private async Task<HttpResponseMessage> UpsertSlotAsync(
 		Guid classId, Guid schemaId, Guid timeSlotId, DayOfWeek weekday,
 		Guid courseId, Guid teacherId, Guid? roomId = null, Guid? aideId = null)

@@ -648,9 +648,8 @@ public sealed class StaffAbsenceService(
 		var last = range.Last;
 		var lessons = await db.SchemaSlots
 			.AsNoTracking()
+			.RunningBetween(from, last)
 			.Where(s => s.TeacherId == staffId || s.AideId == staffId)
-			.Where(s => (s.Schema.StartDate == null || s.Schema.StartDate <= last)
-					 && (s.Schema.EndDate == null || s.Schema.EndDate >= from))
 			.Select(s => new LessonRow(
 				s.Id, s.Schema.ClassId, s.Schema.Class.Name, s.Course.Name,
 				s.Weekday, s.TimeSlot.StartTime, s.TimeSlot.EndTime, s.Schema.StartDate, s.Schema.EndDate,
@@ -673,8 +672,7 @@ public sealed class StaffAbsenceService(
 
 			result.AddRange(lessons
 				.Where(l => l.Weekday == date.DayOfWeek
-						 && (l.SchemaStart == null || l.SchemaStart <= date)
-						 && (l.SchemaEnd == null || l.SchemaEnd >= date)
+						 && ActiveSchemas.Runs(l.SchemaStart, l.SchemaEnd, date)
 						 && InWindow(l, range))
 				.OrderBy(l => l.StartTime)
 				.Select(l => (date, l)));

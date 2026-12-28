@@ -200,7 +200,7 @@ public static class TestDataBuilder
 	}
 
 	public static async Task<SchemaDto> CreateSchemaAsync(
-		IServiceProvider services, Guid tenantId, Guid classId, string name, DateOnly startDate, DateOnly endDate)
+		IServiceProvider services, Guid tenantId, Guid classId, string name, DateOnly? startDate, DateOnly? endDate)
 	{
 		await using var scope = services.CreateAsyncScope();
 		scope.ServiceProvider.GetRequiredService<HttpTenantContext>().UseBackgroundTenant(tenantId);

@@ -95,7 +95,15 @@ Conflicts are detected **in real time** as the admin builds the schema. A confli
 
 Conflicts are shown visually on the grid (highlight the conflicting cell) and in a summary panel. The admin must resolve conflicts before the schema can be marked as complete.
 
+**Which skemaer are compared**: the skemaer of other classes that run on at least one of the same days as the edited one, so next year can be planned while this year runs. The dates are inclusive, and a missing start or end date is open-ended: a skema without dates always runs. Other skemaer for the **same** class don't count. They are drafts or versions of each other, and the class only follows one at a time.
+
 **Note on time slot alignment**: because classes can have different time slot structures, a "same time" conflict means any overlap in actual clock time — not just matching slot indices.
+
+### When a skema runs
+
+[ActiveSchemas.cs](../api/Skoleoverblikket.Api/Services/ActiveSchemas.cs) is the only place that compares a skema's dates with another date. Use `RunningOn(date)` or `RunningBetween(from, to)` on a query, and `Runs(...)` in memory. "Today" is the Danish date.
+
+A class can have several skemaer running at once, for example a dated one and a draft without dates. Where only one can be used (the ugeplan, faglig dækning, links to "the class's skema"), it is the one that starts latest, and one without a start date comes last. Elsewhere (schedules, hours, vikardækning) all of them count.
 
 ---
 

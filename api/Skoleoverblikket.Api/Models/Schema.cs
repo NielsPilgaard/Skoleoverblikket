@@ -6,7 +6,7 @@ namespace Skoleoverblikket.Api.Models;
 /// <summary>
 /// Skema — the weekly schedule for a class.
 /// A class can have multiple schemas (e.g. one per term).
-/// A schema is considered active when today falls within [StartDate, EndDate].
+/// When it runs, also with missing dates, is decided by <see cref="Services.ActiveSchemas"/>.
 /// </summary>
 public sealed class Schema : ITenantScoped
 {

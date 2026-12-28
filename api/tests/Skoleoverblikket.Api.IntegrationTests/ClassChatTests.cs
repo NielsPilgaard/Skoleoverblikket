@@ -497,7 +497,6 @@ public sealed class ClassChatTests(ApiFactory factory)
 	{
 		using var scope = _factory.Services.CreateScope();
 		var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-		var today = DateOnly.FromDateTime(DateTime.UtcNow);
 
 		var parentIds = await db.Parents
 			.IgnoreQueryFilters()
@@ -509,9 +508,8 @@ public sealed class ClassChatTests(ApiFactory factory)
 		var slots = await db.SchemaSlots
 			.IgnoreQueryFilters()
 			.Where(s => s.TenantId == _tenantId
-					 && s.Schema.ClassId == classId
-					 && (s.Schema.StartDate == null || s.Schema.StartDate <= today)
-					 && (s.Schema.EndDate == null || s.Schema.EndDate >= today))
+					 && s.Schema.ClassId == classId)
+			.RunningOn(SchoolDayCalendar.Today())
 			.Select(s => new { s.TeacherId, s.AideId })
 			.ToListAsync();
 
