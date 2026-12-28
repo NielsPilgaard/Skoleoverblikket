@@ -7240,17 +7240,17 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/SlotsAndConflictsDto"
+                  "$ref": "#/components/schemas/MovedSlotDto"
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SlotsAndConflictsDto"
+                  "$ref": "#/components/schemas/MovedSlotDto"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SlotsAndConflictsDto"
+                  "$ref": "#/components/schemas/MovedSlotDto"
                 }
               }
             }
@@ -16024,6 +16024,30 @@
         },
         "additionalProperties": false
       },
+      "MovedSlotDto": {
+        "type": "object",
+        "properties": {
+          "slots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SchemaSlotDto"
+            }
+          },
+          "conflicts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConflictInfo"
+            }
+          },
+          "removedSubstitutes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RemovedSubstituteDto"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "MySubstitutionDto": {
         "required": [
           "absentStaffName",
@@ -16854,6 +16878,23 @@
           "Board"
         ],
         "type": "string"
+      },
+      "RemovedSubstituteDto": {
+        "required": [
+          "date",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          }
+        },
+        "additionalProperties": false
       },
       "RenameSchemaRequest": {
         "required": [

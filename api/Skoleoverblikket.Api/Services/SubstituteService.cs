@@ -20,6 +20,8 @@ public sealed record SubstituteAssignmentDto(
 public sealed record MySubstitutionDto(
 	DateOnly Date, TimeOnly StartTime, TimeOnly EndTime, string ClassName, string CourseName, string? RoomName, string AbsentStaffName);
 
+public sealed record RemovedSubstituteDto(string Name, DateOnly Date);
+
 /// <summary>Which seat in the lektion a vikar covers.</summary>
 public enum SubstituteSeat { Teacher, Aide }
 
@@ -358,23 +360,42 @@ public sealed class SubstituteService(AppDbContext db, WeekPlanService weekPlans
 	}
 
 	/// <summary>
-	/// Removes the vikarer from this week on for lektioner that get a new time, saved by the caller.
-	/// Earlier weeks keep theirs: that is who taught.
+	/// Removes the vikarer from this week on for lektioner about to get a new time, saved by the caller.
+	/// Earlier weeks keep theirs: that is who taught. Days already held this week don't, since a booking has
+	/// no day of its own: moved from Monday to Friday, Monday's vikar would show up as booked on Friday.
+	/// Returns the bookings from today on, which are the ones someone still counts on.
 	/// </summary>
-	public async Task ClearFromThisWeekAsync(IReadOnlyCollection<Guid> schemaSlotIds, CancellationToken cancellationToken)
+	public async Task<IReadOnlyList<RemovedSubstituteDto>> ClearFromThisWeekAsync(
+		IReadOnlyCollection<Guid> schemaSlotIds, CancellationToken cancellationToken)
 	{
-		var today = SchoolDayCalendar.Today().ToDateTime(TimeOnly.MinValue);
-		var (isoYear, isoWeek) = (ISOWeek.GetYear(today), ISOWeek.GetWeekOfYear(today));
+		var today = SchoolDayCalendar.Today();
+		var now = today.ToDateTime(TimeOnly.MinValue);
+		var (isoYear, isoWeek) = (ISOWeek.GetYear(now), ISOWeek.GetWeekOfYear(now));
 		var slots = await db.WeekPlanSlots
+			.Include(s => s.WeekPlan)
+			.Include(s => s.SchemaSlot)
+			.Include(s => s.SubstituteTeacher)
+			.Include(s => s.SubstituteAide)
 			.Where(s => schemaSlotIds.Contains(s.SchemaSlotId) && (s.SubstituteTeacherId != null || s.SubstituteAideId != null))
 			.Where(s => s.WeekPlan.IsoYear > isoYear || (s.WeekPlan.IsoYear == isoYear && s.WeekPlan.IsoWeek >= isoWeek))
 			.ToListAsync(cancellationToken);
+		var removed = new List<RemovedSubstituteDto>();
 		foreach (var slot in slots)
 		{
+			var date = DateOnly.FromDateTime(ISOWeek.ToDateTime(slot.WeekPlan.IsoYear, slot.WeekPlan.IsoWeek, slot.SchemaSlot.Weekday));
+			if (date >= today)
+			{
+				removed.AddRange(new[] { slot.SubstituteTeacher, slot.SubstituteAide }
+					.OfType<Staff>()
+					.Select(s => new RemovedSubstituteDto(s.Name, date)));
+			}
+
 			SetSeat(slot, SubstituteSeat.Teacher, null);
 			SetSeat(slot, SubstituteSeat.Aide, null);
 			slot.UpdatedAt = DateTimeOffset.UtcNow;
 		}
+
+		return removed.OrderBy(r => r.Date).ToList();
 	}
 
 	/// <summary>Current vikar per (date, lektion) for the given ISO weeks — keyed by week plan.</summary>

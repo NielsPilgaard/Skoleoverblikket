@@ -80,8 +80,9 @@ Open, not part of this phase:
 
 - `POST /classes/{classId}/schemas/{schemaId}/slots/{slotId}/move` (`SchemaService.MoveSlotAsync`). Both lektioner keep their id in a move and in a swap.
 - Before this, a move created a new lektion and deleted the old one, so its ugeplan text, files and vikarer were deleted. A swap left the ugeplan text in the old cell, on the wrong lektion. Now ugeplan text, files and fag follow the lektion.
-- **Choice:** vikarer from this week on are removed from a moved or swapped lektion, since they were booked for the old time. Earlier weeks keep theirs. The vikar isn't notified.
+- **Choice:** vikarer from this week on are removed from a moved or swapped lektion, since they were booked for the old time. Earlier weeks keep theirs. The vikar isn't notified, but the builder lists the removed bookings from today on until the admin closes the list.
 - A lektion outside the skema's grid can be moved into an empty cell, but can't be swapped with a visible one.
+- **Known limit:** a ugeplan row has no date or time of its own, only its lektion's. After a move, vikarer and ugeplan from earlier weeks show at the new time, and a vikar from earlier in the current week is removed. Fixing it means storing the date and time on the row.
 - When the save fails, the grid goes back to what was last saved and says "Lektionen blev ikke flyttet. Prøv igen."
 
 ## Done when

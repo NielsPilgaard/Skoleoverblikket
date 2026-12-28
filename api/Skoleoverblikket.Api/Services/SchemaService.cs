@@ -31,15 +31,22 @@ public record SchemaSlotDto(
 
 public record SlotsAndConflictsDto(IReadOnlyList<SchemaSlotDto> Slots, IReadOnlyList<ConflictInfo> Conflicts);
 
+/// <param name="RemovedSubstitutes">Vikarer from today on who were booked for the old time.</param>
+public record MovedSlotDto(
+	IReadOnlyList<SchemaSlotDto> Slots, IReadOnlyList<ConflictInfo> Conflicts, IReadOnlyList<RemovedSubstituteDto> RemovedSubstitutes);
+
+// A weekday left out of the request binds to Sunday, which the range rejects.
 public record UpsertSlotRequest(
 	[Required] Guid TimeSlotId,
-	DayOfWeek Weekday,
+	[Range((int)DayOfWeek.Monday, (int)DayOfWeek.Friday, ErrorMessage = "Vælg en dag fra mandag til fredag.")] DayOfWeek Weekday,
 	[Required] Guid CourseId,
 	[Required] Guid TeacherId,
 	Guid? RoomId,
 	Guid? AideId);
 
-public record MoveSlotRequest([Required] Guid TimeSlotId, DayOfWeek Weekday);
+public record MoveSlotRequest(
+	[Required] Guid TimeSlotId,
+	[Range((int)DayOfWeek.Monday, (int)DayOfWeek.Friday, ErrorMessage = "Vælg en dag fra mandag til fredag.")] DayOfWeek Weekday);
 
 /// <summary>
 /// The only writer of <see cref="Schema"/> and its lektioner (<see cref="SchemaSlot"/>), apart from
@@ -124,29 +131,32 @@ public sealed class SchemaService(
 
 	/// <summary>
 	/// Moves a lektion to another cell. A lektion already there takes its old cell. Both keep their id, so what the
-	/// ugeplan says about them follows. Their vikarer don't: they were booked for the old time.
+	/// ugeplan says about them follows. Their vikarer don't: they were booked for the old time, and are returned.
 	/// </summary>
-	public async Task<SaveSlotStatus> MoveSlotAsync(
+	public async Task<(SaveSlotStatus Status, IReadOnlyList<RemovedSubstituteDto> RemovedSubstitutes)> MoveSlotAsync(
 		Guid classId, Guid schemaId, Guid slotId, MoveSlotRequest req, CancellationToken cancellationToken)
 	{
 		var slot = await db.SchemaSlots.FirstOrDefaultAsync(
 			s => s.Id == slotId && s.SchemaId == schemaId && s.Schema.ClassId == classId, cancellationToken);
 		if (slot is null)
 		{
-			return SaveSlotStatus.NotFound;
+			return (SaveSlotStatus.NotFound, []);
 		}
 
 		var other = await FindSlotAsync(schemaId, req.TimeSlotId, req.Weekday, cancellationToken);
 		if (other == slot)
 		{
-			return SaveSlotStatus.Ok;
+			return (SaveSlotStatus.Ok, []);
 		}
 
 		var allowed = await GetLessonTimeSlotIdsAsync(classId, schemaId, cancellationToken);
 		if (!allowed.Contains(req.TimeSlotId) || (other is not null && !allowed.Contains(slot.TimeSlotId)))
 		{
-			return SaveSlotStatus.InvalidTimeSlot;
+			return (SaveSlotStatus.InvalidTimeSlot, []);
 		}
+
+		// Before the move, while the lektioner still have the day the vikarer were booked for.
+		var removed = await substitutes.ClearFromThisWeekAsync(other is null ? [slot.Id] : [slot.Id, other.Id], cancellationToken);
 
 		if (other is not null)
 		{
@@ -154,9 +164,8 @@ public sealed class SchemaService(
 		}
 
 		(slot.TimeSlotId, slot.Weekday) = (req.TimeSlotId, req.Weekday);
-		await substitutes.ClearFromThisWeekAsync(other is null ? [slot.Id] : [slot.Id, other.Id], cancellationToken);
 		await db.SaveChangesAsync(cancellationToken);
-		return SaveSlotStatus.Ok;
+		return (SaveSlotStatus.Ok, removed);
 	}
 
 	/// <summary>False when the class has no such schema or the cell is empty.</summary>

@@ -1,5 +1,6 @@
 import { test, expect, type Locator, type Page } from '@playwright/test'
 import { api } from './parents'
+import { getISOWeek, getISOWeekYear } from '../../src/utils/isoWeek'
 import { createClassWithSchema, createTeacher, END, START } from './schemas'
 
 // The schema builder is what schools buy the product for: Hanne adds lektioner, sees conflicts
@@ -155,6 +156,24 @@ test('dragging a lektion moves it, swaps it with another, and puts it back when 
   const cell = (weekday: string) => page.getByTestId(`schema-cell-${START}-${weekday}`)
   const saved = () => page.waitForResponse((r) => r.url().endsWith('/move') && r.ok())
 
+  // A vikar on Monday's lektion next week.
+  const vikar = `Vikar ${stamp}`
+  const { slots } = await api<{ slots: { id: string; weekday: string }[] }>(
+    page,
+    'GET',
+    `/classes/${klass.classId}/schemas/${klass.schemaId}`
+  )
+  const nextWeek = new Date(Date.now() + 7 * 86_400_000)
+  const covered = await api<{ id: string; weekPlanId: string }>(
+    page,
+    'PUT',
+    `/classes/${klass.classId}/week-plan/slots?isoYear=${getISOWeekYear(nextWeek)}&isoWeek=${getISOWeek(nextWeek)}`,
+    { schemaSlotId: slots.find((s) => s.weekday === 'Monday')!.id }
+  )
+  await api(page, 'PUT', `/week-plans/${covered.weekPlanId}/slots/${covered.id}/substitute`, {
+    substituteTeacherId: await createTeacher(page, vikar),
+  })
+
   await page.goto(klass.url)
   await expect(cell('Monday')).toContainText(dansk, { timeout: 15_000 })
 
@@ -165,12 +184,19 @@ test('dragging a lektion moves it, swaps it with another, and puts it back when 
   await expect(cell('Thursday')).toContainText(dansk)
   await expect(cell('Monday')).not.toContainText(dansk)
 
+  // The vikar was booked for the old time, so the page says who needs to know until it is closed.
+  const removed = page.getByTestId('schema-move-substitutes')
+  await expect(removed).toContainText(`${vikar}, mandag`)
+
   // Swap with the lektion in a taken cell.
   response = saved()
   await drag(page, cell('Thursday'), cell('Tuesday'))
   await response
   await expect(cell('Tuesday')).toContainText(dansk)
   await expect(cell('Thursday')).toContainText(idraet)
+  await expect(removed).toBeVisible()
+  await page.getByTestId('schema-move-substitutes-close').click()
+  await expect(removed).toBeHidden()
   await page.reload()
   await expect(cell('Tuesday')).toContainText(dansk, { timeout: 15_000 })
   await expect(cell('Thursday')).toContainText(idraet)
@@ -181,6 +207,8 @@ test('dragging a lektion moves it, swaps it with another, and puts it back when 
   await expect(page.getByTestId('schema-move-error')).toBeVisible()
   await expect(cell('Tuesday')).toContainText(dansk)
   await expect(cell('Friday')).not.toContainText(dansk)
+  await saveLesson(page, 'Tuesday', {})
+  await expect(page.getByTestId('schema-move-error')).toBeHidden()
   await page.unroute('**/move')
   await page.reload()
   await expect(cell('Tuesday')).toContainText(dansk, { timeout: 15_000 })

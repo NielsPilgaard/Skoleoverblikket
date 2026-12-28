@@ -996,6 +996,12 @@ export type MoveSlotRequest = {
     weekday: DayOfWeek;
 };
 
+export type MovedSlotDto = {
+    slots?: Array<SchemaSlotDto>;
+    conflicts?: Array<ConflictInfo>;
+    removedSubstitutes?: Array<RemovedSubstituteDto>;
+};
+
 export type MySubstitutionDto = {
     date: string;
     startTime: string;
@@ -1211,6 +1217,11 @@ export type QuarterStatsDto = {
 };
 
 export type RecipientType = 'Parent' | 'Staff' | 'Board';
+
+export type RemovedSubstituteDto = {
+    name: string;
+    date: string;
+};
 
 export type RenameSchemaRequest = {
     name: string;
@@ -4760,7 +4771,7 @@ export type PostApiV1ClassesByClassIdSchemasBySchemaIdSlotsBySlotIdMoveResponses
     /**
      * OK
      */
-    200: SlotsAndConflictsDto;
+    200: MovedSlotDto;
 };
 
 export type PostApiV1ClassesByClassIdSchemasBySchemaIdSlotsBySlotIdMoveResponse = PostApiV1ClassesByClassIdSchemasBySchemaIdSlotsBySlotIdMoveResponses[keyof PostApiV1ClassesByClassIdSchemasBySchemaIdSlotsBySlotIdMoveResponses];

@@ -45,6 +45,8 @@ import {
 import type {
   SchemaDetailDto,
   SlotsAndConflictsDto,
+  MovedSlotDto,
+  RemovedSubstituteDto,
   TimeSlotDto,
   CourseDto,
   StaffDto,
@@ -53,6 +55,7 @@ import type {
   ConflictInfo,
 } from '../api/client'
 import { Select } from '../components/ui/select'
+import { formatLongDate } from '../lib/absence'
 import { problemDetail } from '../lib/problem'
 import { WEEKDAY_KEYS, WEEKDAY_LABELS, weekdayLabel } from '../lib/weekdays'
 
@@ -699,14 +702,20 @@ function SchemaBuilderPage() {
     [qc, classId, schemaId]
   )
 
-  const upsertSlotMutation = useMutation({
-    ...putApiV1ClassesByClassIdSchemasBySchemaIdSlotsMutation(),
-    onSuccess: (data) => showSaved(data as SlotsAndConflictsDto),
-  })
+  // Kept across moves until dismissed: these vikarer still think they are coming.
+  const [removedSubstitutes, setRemovedSubstitutes] = useState<RemovedSubstituteDto[]>([])
 
-  const { mutate: moveSlot, ...moveMutation } = useMutation({
+  const {
+    mutate: moveSlot,
+    reset: clearMoveError,
+    ...moveMutation
+  } = useMutation({
     ...postApiV1ClassesByClassIdSchemasBySchemaIdSlotsBySlotIdMoveMutation(),
-    onSuccess: (data) => showSaved(data as SlotsAndConflictsDto),
+    onSuccess: (data) => {
+      const moved = data as MovedSlotDto
+      showSaved(moved)
+      setRemovedSubstitutes((prev) => [...prev, ...(moved.removedSubstitutes ?? [])])
+    },
     onError: () => {
       // Back to the last saved state. Refetched too, since the grid or the lesson can have changed meanwhile.
       setLocalSlots(null)
@@ -718,6 +727,14 @@ function SchemaBuilderPage() {
       qc.invalidateQueries({
         queryKey: getApiV1ClassesByClassIdSchemasBySchemaIdTimeSlotsQueryKey({ path }),
       })
+    },
+  })
+
+  const upsertSlotMutation = useMutation({
+    ...putApiV1ClassesByClassIdSchemasBySchemaIdSlotsMutation(),
+    onSuccess: (data) => {
+      showSaved(data as SlotsAndConflictsDto)
+      clearMoveError()
     },
   })
 
@@ -804,9 +821,10 @@ function SchemaBuilderPage() {
   const handleCellSaved = useCallback(
     (updated: SlotsAndConflictsDto) => {
       showSaved(updated)
+      clearMoveError()
       setPanelCell(null)
     },
-    [showSaved]
+    [showSaved, clearMoveError]
   )
 
   const handlePanelClose = useCallback(() => {
@@ -814,6 +832,7 @@ function SchemaBuilderPage() {
   }, [])
 
   const handleCellDeleted = useCallback(() => {
+    clearMoveError()
     setPanelCell(null)
     qc.invalidateQueries({
       queryKey: getApiV1ClassesByClassIdSchemasBySchemaIdQueryKey({
@@ -822,7 +841,7 @@ function SchemaBuilderPage() {
     })
     setLocalSlots(null)
     setLocalConflicts(null)
-  }, [qc, classId, schemaId])
+  }, [qc, classId, schemaId, clearMoveError])
 
   // ─── Drag handlers ────────────────────────────────────────────────────────
 
@@ -1254,6 +1273,35 @@ function SchemaBuilderPage() {
                 >
                   Lektionen blev ikke flyttet. Prøv igen.
                 </p>
+              )}
+              {removedSubstitutes.length > 0 && (
+                <div
+                  role="status"
+                  className="mb-4 px-4 py-3 text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg flex items-start justify-between gap-4"
+                  data-testid="schema-move-substitutes"
+                >
+                  <div>
+                    <p className="font-medium">
+                      Der er ikke længere vikar på, fordi lektionen er flyttet:
+                    </p>
+                    <ul className="my-1 list-disc pl-5">
+                      {removedSubstitutes.map((s, i) => (
+                        <li key={i}>
+                          {s.name}, {formatLongDate(s.date)}
+                        </li>
+                      ))}
+                    </ul>
+                    <p>Giv vikaren besked, og find en vikar til den nye tid i ugeplanen.</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setRemovedSubstitutes([])}
+                    className="shrink-0 px-3 py-1.5 font-medium rounded-lg border border-amber-300 hover:bg-amber-100"
+                    data-testid="schema-move-substitutes-close"
+                  >
+                    Luk
+                  </button>
+                </div>
               )}
               {isLoading ? (
                 <div className="animate-pulse">
