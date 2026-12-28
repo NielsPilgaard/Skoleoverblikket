@@ -393,4 +393,73 @@ public sealed class ContactThreadsTests(ApiFactory factory)
 			.CountAsync(m => m.ThreadId == threadId);
 		await Assert.That(messageCount).IsEqualTo(2);
 	}
+
+	// ── GET /api/v1/contact-threads/staff-options/{studentId} ─────────────────
+
+	[Test]
+	public async Task StaffOptions_Parent_OwnStudent_ListsAllStaffAndFlagsTheClassesStaffAsRelevant()
+	{
+		const string parentSubject = "ct-options-own-parent";
+		var (klass, schema) = await TestDataBuilder.CreateClassWithSchemaAsync(
+			_factory.Services, _tenantId, "5.a");
+		var student = await CreateStudentAsync(klass.Id, "Ida Elev");
+		await CreateParentAsync(parentSubject, student.Id, "Lone Forælder");
+
+		// The klasse's teacher comes from a lektion, its kontaktlærer from a class permission;
+		// a teacher who only teaches another klasse is listed but not marked relevant.
+		var slotTeacher = await TestDataBuilder.CreateStaffAsync(_factory.Services, _tenantId, "Bente Lærer");
+		var permittedStaff = await TestDataBuilder.CreateStaffAsync(_factory.Services, _tenantId, "Carsten Lærer");
+		var otherTeacher = await TestDataBuilder.CreateStaffAsync(_factory.Services, _tenantId, "Dorthe Lærer");
+		var timeSlot = await TestDataBuilder.CreateTimeSlotAsync(
+			_factory.Services, _tenantId, new TimeOnly(8, 0), new TimeOnly(8, 45));
+		var course = await TestDataBuilder.CreateCourseAsync(_factory.Services, _tenantId);
+		await TestDataBuilder.CreateSchemaSlotAsync(
+			_factory.Services, _tenantId, schema.Id, timeSlot.Id, course.Id, slotTeacher.Id);
+
+		using var adminClient = CreateStaffClient(TestDataBuilder.DefaultSubject, isAdmin: true);
+		var grant = await adminClient.PostAsJsonAsync(
+			$"/api/v1/classes/{klass.Id}/permissions", new { staffId = permittedStaff.Id });
+		await Assert.That(grant.StatusCode).IsEqualTo(HttpStatusCode.Created);
+
+		using var client = CreateParentClient(parentSubject);
+		var response = await client.GetAsync($"/api/v1/contact-threads/staff-options/{student.Id}");
+
+		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
+		var options = await response.Content
+			.ReadFromJsonAsync<List<ContactThreadsController.NotifyStaffOptionDto>>(JsonOpts);
+		await Assert.That(options!.Select(o => o.Name))
+			.IsEquivalentTo(["Bente Lærer", "Carsten Lærer", "Dorthe Lærer", "Test Admin"]);
+		await Assert.That(options!.Where(o => o.IsRelevant).Select(o => o.Id))
+			.IsEquivalentTo([slotTeacher.Id, permittedStaff.Id]);
+		await Assert.That(options!.Single(o => o.Id == otherTeacher.Id).IsRelevant).IsFalse();
+	}
+
+	[Test]
+	public async Task StaffOptions_Parent_OtherParentsStudent_Returns403()
+	{
+		var (klass, _) = await TestDataBuilder.CreateClassWithSchemaAsync(
+			_factory.Services, _tenantId, "6.a");
+		var student = await CreateStudentAsync(klass.Id, "Noah Elev");
+		await CreateParentAsync("ct-options-owner", student.Id, "Pia Forælder");
+		var otherStudent = await CreateStudentAsync(klass.Id, "Freja Elev");
+		await CreateParentAsync("ct-options-intruder", otherStudent.Id, "Rasmus Forælder");
+
+		using var client = CreateParentClient("ct-options-intruder");
+		var response = await client.GetAsync($"/api/v1/contact-threads/staff-options/{student.Id}");
+
+		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.Forbidden);
+	}
+
+	[Test]
+	public async Task StaffOptions_Staff_UnknownStudent_Returns404()
+	{
+		const string staffSubject = "ct-options-staff";
+		await TestDataBuilder.CreateStaffAsync(
+			_factory.Services, _tenantId, "Sanne Lærer", keycloakSubject: staffSubject);
+
+		using var client = CreateStaffClient(staffSubject);
+		var response = await client.GetAsync($"/api/v1/contact-threads/staff-options/{Guid.NewGuid()}");
+
+		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.NotFound);
+	}
 }
