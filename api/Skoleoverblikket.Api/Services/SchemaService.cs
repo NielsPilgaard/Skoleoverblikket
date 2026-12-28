@@ -97,7 +97,8 @@ public sealed class SchemaService(
 	public async Task<SaveSlotStatus> UpsertSlotAsync(
 		Guid classId, Guid schemaId, UpsertSlotRequest req, CancellationToken cancellationToken)
 	{
-		if (!await ExistsAsync(classId, schemaId, cancellationToken))
+		await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+		if (!await LockAsync(classId, schemaId, cancellationToken))
 		{
 			return SaveSlotStatus.NotFound;
 		}
@@ -126,6 +127,7 @@ public sealed class SchemaService(
 		slot.RoomId = req.RoomId;
 		slot.AideId = req.AideId;
 		await db.SaveChangesAsync(cancellationToken);
+		await transaction.CommitAsync(cancellationToken);
 		return SaveSlotStatus.Ok;
 	}
 
@@ -136,9 +138,9 @@ public sealed class SchemaService(
 	public async Task<(SaveSlotStatus Status, IReadOnlyList<RemovedSubstituteDto> RemovedSubstitutes)> MoveSlotAsync(
 		Guid classId, Guid schemaId, Guid slotId, MoveSlotRequest req, CancellationToken cancellationToken)
 	{
-		var slot = await db.SchemaSlots.FirstOrDefaultAsync(
-			s => s.Id == slotId && s.SchemaId == schemaId && s.Schema.ClassId == classId, cancellationToken);
-		if (slot is null)
+		await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+		if (!await LockAsync(classId, schemaId, cancellationToken)
+			|| await db.SchemaSlots.FirstOrDefaultAsync(s => s.Id == slotId && s.SchemaId == schemaId, cancellationToken) is not { } slot)
 		{
 			return (SaveSlotStatus.NotFound, []);
 		}
@@ -165,6 +167,7 @@ public sealed class SchemaService(
 
 		(slot.TimeSlotId, slot.Weekday) = (req.TimeSlotId, req.Weekday);
 		await db.SaveChangesAsync(cancellationToken);
+		await transaction.CommitAsync(cancellationToken);
 		return (SaveSlotStatus.Ok, removed);
 	}
 
@@ -301,6 +304,16 @@ public sealed class SchemaService(
 
 	private Task<bool> ExistsAsync(Guid classId, Guid schemaId, CancellationToken cancellationToken) =>
 		db.Schemas.AnyAsync(s => s.Id == schemaId && s.ClassId == classId, cancellationToken);
+
+	/// <summary>
+	/// Holds the schema until the transaction ends, so two people can't put a lektion in the same cell at once.
+	/// One of them would be hidden. False when the class has no such schema.
+	/// </summary>
+	private async Task<bool> LockAsync(Guid classId, Guid schemaId, CancellationToken cancellationToken) =>
+		await db.Schemas
+			.FromSqlInterpolated($"SELECT * FROM \"Schemas\" WHERE \"Id\" = {schemaId} FOR NO KEY UPDATE")
+			.AsNoTracking()
+			.FirstOrDefaultAsync(s => s.ClassId == classId, cancellationToken) is not null;
 
 	/// <summary>The time slots a lektion in the schema may use: the ones in its grid, without breaks.</summary>
 	private async Task<HashSet<Guid>> GetLessonTimeSlotIdsAsync(Guid classId, Guid schemaId, CancellationToken cancellationToken) =>

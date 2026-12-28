@@ -19,6 +19,8 @@ async function saveLesson(page: Page, weekday: string, lesson: { courseId?: stri
 
 /** Drags with real pointer moves: dnd-kit only starts after a few pixels. */
 async function drag(page: Page, from: Locator, to: Locator) {
+  // The grid is locked while the previous move is saved, and raw pointer events don't wait for that.
+  await expect(page.getByTestId('schema-grid')).toHaveJSProperty('inert', false)
   const [a, b] = [(await from.boundingBox())!, (await to.boundingBox())!]
   await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2)
   await page.mouse.down()

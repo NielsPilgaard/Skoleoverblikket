@@ -1249,7 +1249,11 @@ function SchemaBuilderPage() {
       >
         {/* Inert while suggestions are saved: a lesson moved into a cell that is next in line would be overwritten.
             Inert while a move is saved: its answer would undo the next move on screen. */}
-        <div className="flex flex-1 min-h-0" inert={savingSuggestions || moveMutation.isPending}>
+        <div
+          className="flex flex-1 min-h-0"
+          inert={savingSuggestions || moveMutation.isPending}
+          data-testid="schema-grid"
+        >
           {canEdit && (
             <div className="hidden lg:block">
               <CoursesSidebar

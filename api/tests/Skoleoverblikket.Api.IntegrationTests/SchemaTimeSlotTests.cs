@@ -459,6 +459,26 @@ public sealed class SchemaTimeSlotTests(ApiFactory factory)
 		await Assert.That((await GetWeekPlanSlotAsync(second, ThisWeek)).SubstituteTeacherId).IsNull();
 	}
 
+	/// <summary>Two admins drag onto the same lesson at once. Two lessons in one cell would hide one of them.</summary>
+	[Test]
+	public async Task MoveLesson_TwoAtOnceOntoTheSameCell_NeverPutsTwoLessonsInOneCell()
+	{
+		var own = await SetTimeSlotsAsync(SchemaPath(_classId, _schemaId), Eight, Nine);
+		var first = await PlaceLessonAsync(_classId, _schemaId, own[0].Id, DayOfWeek.Monday);
+		await PlaceLessonAsync(_classId, _schemaId, own[0].Id, DayOfWeek.Tuesday);
+		var third = await PlaceLessonAsync(_classId, _schemaId, own[0].Id, DayOfWeek.Wednesday);
+
+		foreach (var target in new[] { DayOfWeek.Tuesday, DayOfWeek.Thursday, DayOfWeek.Friday, DayOfWeek.Tuesday, DayOfWeek.Thursday })
+		{
+			var responses = await Task.WhenAll(
+				MoveLessonAsync(_client, first, own[0].Id, target), MoveLessonAsync(_client, third, own[0].Id, target));
+
+			await Assert.That(responses.Select(r => r.StatusCode)).IsEquivalentTo([HttpStatusCode.OK, HttpStatusCode.OK]);
+			var cells = (await GetSlotsAsync(_classId, _schemaId)).Select(s => (s.TimeSlotId, s.Weekday)).ToList();
+			await Assert.That(cells.Distinct().Count()).IsEqualTo(3);
+		}
+	}
+
 	[Test]
 	public async Task MoveLesson_IntoAnotherClassesLesson_ReturnsTheConflict()
 	{
