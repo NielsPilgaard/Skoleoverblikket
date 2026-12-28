@@ -435,6 +435,65 @@ public sealed class ContactThreadsTests(ApiFactory factory)
 	}
 
 	[Test]
+	public async Task StaffOptions_TeacherFromAnOldSkema_IsNotRelevant()
+	{
+		var (student, _) = await CreateStudentWhoseSkemaHasEndedAsync("ct-options-old-parent");
+
+		using var client = CreateParentClient("ct-options-old-parent");
+		var options = await client.GetFromJsonAsync<List<ContactThreadsController.NotifyStaffOptionDto>>(
+			$"/api/v1/contact-threads/staff-options/{student.Id}", JsonOpts);
+
+		await Assert.That(options!.Any(o => o.IsRelevant)).IsFalse();
+	}
+
+	/// <summary>Between two skoleår no one teaches the class. The message must still reach someone.</summary>
+	[Test]
+	public async Task CreateThread_NoRelevantStaffAndNoOnePicked_NotifiesTheAdminsOnly()
+	{
+		var (student, oldTeacher) = await CreateStudentWhoseSkemaHasEndedAsync("ct-fallback-parent");
+
+		using var client = CreateParentClient("ct-fallback-parent");
+		var response = await client.PostAsJsonAsync(
+			"/api/v1/contact-threads", new { studentId = student.Id, body = "Hvornår starter vi?" });
+		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.Created);
+		var threadId = (await response.Content.ReadFromJsonAsync<CreateThreadResponse>(JsonOpts))!.ThreadId;
+
+		using var scope = _factory.Services.CreateScope();
+		var adminIds = await scope.ServiceProvider.GetRequiredService<AppDbContext>().Staff
+			.IgnoreQueryFilters()
+			.Where(s => s.TenantId == _tenantId && s.IsAdmin)
+			.Select(s => s.Id)
+			.ToListAsync();
+		var notified = NoOpNotificationService.SingleRequests
+			.Where(r => r.ReferenceId == threadId)
+			.Select(r => r.RecipientId)
+			.ToList();
+		await Assert.That(adminIds.Count).IsGreaterThan(0);
+		await Assert.That(notified).IsEquivalentTo(adminIds);
+		await Assert.That(notified.Contains(oldTeacher.Id)).IsFalse();
+	}
+
+	private async Task<(Student Student, Staff OldTeacher)> CreateStudentWhoseSkemaHasEndedAsync(string parentSubject)
+	{
+		var (klass, schema) = await TestDataBuilder.CreateClassWithSchemaAsync(_factory.Services, _tenantId, "5.b");
+		var teacher = await TestDataBuilder.CreateStaffAsync(_factory.Services, _tenantId, "Gamle Lærer");
+		var timeSlot = await TestDataBuilder.CreateTimeSlotAsync(
+			_factory.Services, _tenantId, new TimeOnly(8, 0), new TimeOnly(8, 45));
+		var course = await TestDataBuilder.CreateCourseAsync(_factory.Services, _tenantId);
+		await TestDataBuilder.CreateSchemaSlotAsync(
+			_factory.Services, _tenantId, schema.Id, timeSlot.Id, course.Id, teacher.Id);
+		var today = DateOnly.FromDateTime(DateTime.UtcNow);
+		using var admin = CreateStaffClient(TestDataBuilder.DefaultSubject, isAdmin: true);
+		(await admin.PutAsJsonAsync(
+			$"/api/v1/classes/{klass.Id}/schemas/{schema.Id}/daterange",
+			new { startDate = today.AddMonths(-6), endDate = today.AddMonths(-1) })).EnsureSuccessStatusCode();
+
+		var student = await CreateStudentAsync(klass.Id, "Otto Elev");
+		await CreateParentAsync(parentSubject, student.Id);
+		return (student, teacher);
+	}
+
+	[Test]
 	public async Task StaffOptions_Parent_OtherParentsStudent_Returns403()
 	{
 		var (klass, _) = await TestDataBuilder.CreateClassWithSchemaAsync(

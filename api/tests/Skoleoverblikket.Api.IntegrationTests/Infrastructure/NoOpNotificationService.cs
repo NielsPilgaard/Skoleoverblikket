@@ -21,8 +21,12 @@ public sealed class NoOpNotificationService : INotificationService
 			throw new InvalidOperationException("Simulated notification/email failure for testing.");
 		}
 
+		SingleRequests.Enqueue(new NotificationRequest(recipientId, recipientType, type, referenceId, body));
 		return Task.CompletedTask;
 	}
+
+	/// <summary>Like <see cref="BatchRequests"/>, for notifications sent one at a time.</summary>
+	public static readonly ConcurrentQueue<NotificationRequest> SingleRequests = new();
 
 	/// <summary>
 	/// Every batched request from every test. Shared across tests running in parallel, so filter by
