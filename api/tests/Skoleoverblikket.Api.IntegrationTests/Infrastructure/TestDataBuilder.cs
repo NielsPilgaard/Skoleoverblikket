@@ -228,7 +228,7 @@ public static class TestDataBuilder
 
 		var status = await schemas.UpsertSlotAsync(
 			classId, schemaId, new UpsertSlotRequest(timeSlotId, weekday, courseId, teacherId, null, null), CancellationToken.None);
-		if (status != SchemaService.UpsertSlotStatus.Ok)
+		if (status != SchemaService.SaveSlotStatus.Ok)
 		{
 			throw new InvalidOperationException($"The lektion could not be placed: {status}");
 		}

@@ -99,6 +99,8 @@ export type {
   SchemaDto,
   SchemaSlotDto as SlotDto,
   SlotsAndConflictsDto,
+  MovedSlotDto,
+  RemovedSubstituteDto,
   StaffRole,
   SubscriptionStatus,
   BillingInterval,

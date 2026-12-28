@@ -110,7 +110,7 @@ Step 4 is a **class-scoped** check: a class with no permission rows is editable 
 This policy (`Policies.EditClass`) is enforced on all mutating schema endpoints in `SchemasController`:
 - Create / rename / delete schema
 - Set date range, copy schema
-- Upsert / delete schema slots
+- Upsert / move / delete schema slots
 
 ---
 

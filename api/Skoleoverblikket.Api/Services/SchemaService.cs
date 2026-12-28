@@ -31,13 +31,22 @@ public record SchemaSlotDto(
 
 public record SlotsAndConflictsDto(IReadOnlyList<SchemaSlotDto> Slots, IReadOnlyList<ConflictInfo> Conflicts);
 
+/// <param name="RemovedSubstitutes">Vikarer from today on who were booked for the old time.</param>
+public record MovedSlotDto(
+	IReadOnlyList<SchemaSlotDto> Slots, IReadOnlyList<ConflictInfo> Conflicts, IReadOnlyList<RemovedSubstituteDto> RemovedSubstitutes);
+
+// A weekday left out of the request binds to Sunday, which the range rejects.
 public record UpsertSlotRequest(
 	[Required] Guid TimeSlotId,
-	DayOfWeek Weekday,
+	[Range((int)DayOfWeek.Monday, (int)DayOfWeek.Friday, ErrorMessage = "Vælg en dag fra mandag til fredag.")] DayOfWeek Weekday,
 	[Required] Guid CourseId,
 	[Required] Guid TeacherId,
 	Guid? RoomId,
 	Guid? AideId);
+
+public record MoveSlotRequest(
+	[Required] Guid TimeSlotId,
+	[Range((int)DayOfWeek.Monday, (int)DayOfWeek.Friday, ErrorMessage = "Vælg en dag fra mandag til fredag.")] DayOfWeek Weekday);
 
 /// <summary>
 /// The only writer of <see cref="Schema"/> and its lektioner (<see cref="SchemaSlot"/>), apart from
@@ -45,11 +54,11 @@ public record UpsertSlotRequest(
 /// A lektion may only use a time slot its skema uses.
 /// </summary>
 public sealed class SchemaService(
-	AppDbContext db, ITenantContext tenant, TimeSlotService timeSlots, ConflictDetectionService conflicts)
+	AppDbContext db, ITenantContext tenant, TimeSlotService timeSlots, ConflictDetectionService conflicts, SubstituteService substitutes)
 {
 	public enum DateRangeStatus { Ok, NotFound, StartAfterEnd }
 
-	public enum UpsertSlotStatus { Ok, NotFound, InvalidTimeSlot }
+	public enum SaveSlotStatus { Ok, NotFound, InvalidTimeSlot }
 
 	/// <summary>Newest first.</summary>
 	public Task<List<SchemaDto>> GetForClassAsync(Guid classId, CancellationToken cancellationToken) =>
@@ -85,18 +94,18 @@ public sealed class SchemaService(
 		await ExistsAsync(classId, schemaId, cancellationToken) ? await conflicts.DetectAsync(schemaId, cancellationToken) : null;
 
 	/// <summary>Puts a lektion in a cell of the grid, or changes the one already there.</summary>
-	public async Task<UpsertSlotStatus> UpsertSlotAsync(
+	public async Task<SaveSlotStatus> UpsertSlotAsync(
 		Guid classId, Guid schemaId, UpsertSlotRequest req, CancellationToken cancellationToken)
 	{
-		if (!await ExistsAsync(classId, schemaId, cancellationToken))
+		await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+		if (!await LockAsync(classId, schemaId, cancellationToken))
 		{
-			return UpsertSlotStatus.NotFound;
+			return SaveSlotStatus.NotFound;
 		}
 
-		var used = await timeSlots.GetUsedAsync(classId, schemaId, cancellationToken);
-		if (!used.Exists(s => s.Id == req.TimeSlotId && !s.IsBreak))
+		if (!(await GetLessonTimeSlotIdsAsync(classId, schemaId, cancellationToken)).Contains(req.TimeSlotId))
 		{
-			return UpsertSlotStatus.InvalidTimeSlot;
+			return SaveSlotStatus.InvalidTimeSlot;
 		}
 
 		var slot = await FindSlotAsync(schemaId, req.TimeSlotId, req.Weekday, cancellationToken);
@@ -118,7 +127,48 @@ public sealed class SchemaService(
 		slot.RoomId = req.RoomId;
 		slot.AideId = req.AideId;
 		await db.SaveChangesAsync(cancellationToken);
-		return UpsertSlotStatus.Ok;
+		await transaction.CommitAsync(cancellationToken);
+		return SaveSlotStatus.Ok;
+	}
+
+	/// <summary>
+	/// Moves a lektion to another cell. A lektion already there takes its old cell. Both keep their id, so what the
+	/// ugeplan says about them follows. Their vikarer don't: they were booked for the old time, and are returned.
+	/// </summary>
+	public async Task<(SaveSlotStatus Status, IReadOnlyList<RemovedSubstituteDto> RemovedSubstitutes)> MoveSlotAsync(
+		Guid classId, Guid schemaId, Guid slotId, MoveSlotRequest req, CancellationToken cancellationToken)
+	{
+		await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+		if (!await LockAsync(classId, schemaId, cancellationToken)
+			|| await db.SchemaSlots.FirstOrDefaultAsync(s => s.Id == slotId && s.SchemaId == schemaId, cancellationToken) is not { } slot)
+		{
+			return (SaveSlotStatus.NotFound, []);
+		}
+
+		var other = await FindSlotAsync(schemaId, req.TimeSlotId, req.Weekday, cancellationToken);
+		if (other == slot)
+		{
+			return (SaveSlotStatus.Ok, []);
+		}
+
+		var allowed = await GetLessonTimeSlotIdsAsync(classId, schemaId, cancellationToken);
+		if (!allowed.Contains(req.TimeSlotId) || (other is not null && !allowed.Contains(slot.TimeSlotId)))
+		{
+			return (SaveSlotStatus.InvalidTimeSlot, []);
+		}
+
+		// Before the move, while the lektioner still have the day the vikarer were booked for.
+		var removed = await substitutes.ClearFromThisWeekAsync(other is null ? [slot.Id] : [slot.Id, other.Id], cancellationToken);
+
+		if (other is not null)
+		{
+			(other.TimeSlotId, other.Weekday) = (slot.TimeSlotId, slot.Weekday);
+		}
+
+		(slot.TimeSlotId, slot.Weekday) = (req.TimeSlotId, req.Weekday);
+		await db.SaveChangesAsync(cancellationToken);
+		await transaction.CommitAsync(cancellationToken);
+		return (SaveSlotStatus.Ok, removed);
 	}
 
 	/// <summary>False when the class has no such schema or the cell is empty.</summary>
@@ -254,6 +304,20 @@ public sealed class SchemaService(
 
 	private Task<bool> ExistsAsync(Guid classId, Guid schemaId, CancellationToken cancellationToken) =>
 		db.Schemas.AnyAsync(s => s.Id == schemaId && s.ClassId == classId, cancellationToken);
+
+	/// <summary>
+	/// Holds the schema until the transaction ends, so two people can't put a lektion in the same cell at once.
+	/// One of them would be hidden. False when the class has no such schema.
+	/// </summary>
+	private async Task<bool> LockAsync(Guid classId, Guid schemaId, CancellationToken cancellationToken) =>
+		await db.Schemas
+			.FromSqlInterpolated($"SELECT * FROM \"Schemas\" WHERE \"Id\" = {schemaId} FOR NO KEY UPDATE")
+			.AsNoTracking()
+			.FirstOrDefaultAsync(s => s.ClassId == classId, cancellationToken) is not null;
+
+	/// <summary>The time slots a lektion in the schema may use: the ones in its grid, without breaks.</summary>
+	private async Task<HashSet<Guid>> GetLessonTimeSlotIdsAsync(Guid classId, Guid schemaId, CancellationToken cancellationToken) =>
+		(await timeSlots.GetUsedAsync(classId, schemaId, cancellationToken)).Where(s => !s.IsBreak).Select(s => s.Id).ToHashSet();
 
 	private Task<SchemaSlot?> FindSlotAsync(
 		Guid schemaId, Guid timeSlotId, DayOfWeek weekday, CancellationToken cancellationToken) =>

@@ -209,16 +209,42 @@ public sealed class SchemasController(SchemaService schemas, IAuthorizationServi
 			return Forbid();
 		}
 
-		return await schemas.UpsertSlotAsync(classId, schemaId, req, cancellationToken) switch
+		var status = await schemas.UpsertSlotAsync(classId, schemaId, req, cancellationToken);
+		return status == SchemaService.SaveSlotStatus.Ok
+			? Ok(await schemas.GetSlotsAndConflictsAsync(classId, schemaId, cancellationToken))
+			: SlotNotSaved(status);
+	}
+
+	/// <summary>Moves a lektion to another cell, and swaps the two when the cell is taken.</summary>
+	[HttpPost("{schemaId:guid}/slots/{slotId:guid}/move")]
+	[Authorize(Roles = Roles.Staff)]
+	public async Task<ActionResult<MovedSlotDto>> MoveSlot(Guid classId, Guid schemaId, Guid slotId,
+		[FromBody] MoveSlotRequest req, CancellationToken cancellationToken)
+	{
+		var authResult = await authz.AuthorizeAsync(User, classId, Policies.EditClass);
+		if (!authResult.Succeeded)
 		{
-			SchemaService.UpsertSlotStatus.Ok => Ok(await schemas.GetSlotsAndConflictsAsync(classId, schemaId, cancellationToken)),
-			SchemaService.UpsertSlotStatus.NotFound => NotFound(),
-			_ => Problem(
+			return Forbid();
+		}
+
+		var (status, removedSubstitutes) = await schemas.MoveSlotAsync(classId, schemaId, slotId, req, cancellationToken);
+		if (status != SchemaService.SaveSlotStatus.Ok)
+		{
+			return SlotNotSaved(status);
+		}
+
+		return await schemas.GetSlotsAndConflictsAsync(classId, schemaId, cancellationToken) is { } saved
+			? Ok(new MovedSlotDto(saved.Slots, saved.Conflicts, removedSubstitutes))
+			: NotFound();
+	}
+
+	private ActionResult SlotNotSaved(SchemaService.SaveSlotStatus status) =>
+		status == SchemaService.SaveSlotStatus.NotFound
+			? NotFound()
+			: Problem(
 				title: "Ugyldigt tidspunkt",
 				detail: "Tidspunktet er ikke en lektion i skemaets lektionsstruktur. Genindlæs siden, og prøv igen.",
-				statusCode: 422),
-		};
-	}
+				statusCode: 422);
 
 	[HttpDelete("{schemaId:guid}/slots/{timeSlotId:guid}/{weekday:int}")]
 	public async Task<ActionResult<SlotsAndConflictsDto>> DeleteSlot(Guid classId, Guid schemaId, Guid timeSlotId,

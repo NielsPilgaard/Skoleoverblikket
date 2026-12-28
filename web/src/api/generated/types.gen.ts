@@ -991,6 +991,17 @@ export type ModuleItemDto = {
     stripeSubscriptionItemId?: string | null;
 };
 
+export type MoveSlotRequest = {
+    timeSlotId: string;
+    weekday: DayOfWeek;
+};
+
+export type MovedSlotDto = {
+    slots?: Array<SchemaSlotDto>;
+    conflicts?: Array<ConflictInfo>;
+    removedSubstitutes?: Array<RemovedSubstituteDto>;
+};
+
 export type MySubstitutionDto = {
     date: string;
     startTime: string;
@@ -1206,6 +1217,11 @@ export type QuarterStatsDto = {
 };
 
 export type RecipientType = 'Parent' | 'Staff' | 'Board';
+
+export type RemovedSubstituteDto = {
+    name: string;
+    date: string;
+};
 
 export type RenameSchemaRequest = {
     name: string;
@@ -4739,6 +4755,26 @@ export type PutApiV1ClassesByClassIdSchemasBySchemaIdSlotsResponses = {
 };
 
 export type PutApiV1ClassesByClassIdSchemasBySchemaIdSlotsResponse = PutApiV1ClassesByClassIdSchemasBySchemaIdSlotsResponses[keyof PutApiV1ClassesByClassIdSchemasBySchemaIdSlotsResponses];
+
+export type PostApiV1ClassesByClassIdSchemasBySchemaIdSlotsBySlotIdMoveData = {
+    body?: MoveSlotRequest;
+    path: {
+        classId: string;
+        schemaId: string;
+        slotId: string;
+    };
+    query?: never;
+    url: '/api/v1/classes/{classId}/schemas/{schemaId}/slots/{slotId}/move';
+};
+
+export type PostApiV1ClassesByClassIdSchemasBySchemaIdSlotsBySlotIdMoveResponses = {
+    /**
+     * OK
+     */
+    200: MovedSlotDto;
+};
+
+export type PostApiV1ClassesByClassIdSchemasBySchemaIdSlotsBySlotIdMoveResponse = PostApiV1ClassesByClassIdSchemasBySchemaIdSlotsBySlotIdMoveResponses[keyof PostApiV1ClassesByClassIdSchemasBySchemaIdSlotsBySlotIdMoveResponses];
 
 export type DeleteApiV1ClassesByClassIdSchemasBySchemaIdSlotsByTimeSlotIdByWeekdayData = {
     body?: never;

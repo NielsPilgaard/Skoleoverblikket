@@ -1,5 +1,6 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Locator, type Page } from '@playwright/test'
 import { api } from './parents'
+import { getISOWeek, getISOWeekYear } from '../../src/utils/isoWeek'
 import { createClassWithSchema, createTeacher, END, START } from './schemas'
 
 // The schema builder is what schools buy the product for: Hanne adds lektioner, sees conflicts
@@ -14,6 +15,17 @@ async function saveLesson(page: Page, weekday: string, lesson: { courseId?: stri
   if (lesson.roomId !== undefined) await page.getByTestId('slot-room-input').selectOption(lesson.roomId)
   await page.getByTestId('slot-save').click()
   await expect(page.getByTestId('slot-save')).toBeHidden()
+}
+
+/** Drags with real pointer moves: dnd-kit only starts after a few pixels. */
+async function drag(page: Page, from: Locator, to: Locator) {
+  // The grid is locked while the previous move is saved, and raw pointer events don't wait for that.
+  await expect(page.getByTestId('schema-grid')).toHaveJSProperty('inert', false)
+  const [a, b] = [(await from.boundingBox())!, (await to.boundingBox())!]
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 10 })
+  await page.mouse.up()
 }
 
 test('admin adds, edits and deletes lektioner, and a double-booked lærer shows as a conflict', async ({ page }) => {
@@ -123,4 +135,83 @@ test('a new lektionsstruktur keeps the lektioner, and asks before it deletes any
   await page.goto(klass.url)
   await expect(monday).toBeVisible({ timeout: 15_000 })
   await expect(monday).not.toContainText(course)
+})
+
+test('dragging a lektion moves it, swaps it with another, and puts it back when the save fails', async ({ page }) => {
+  await page.goto('/dashboard')
+  const stamp = `${Date.now()}-${Math.floor(Math.random() * 1000)}`
+  const teacherId = await createTeacher(page, `Lærer F ${stamp}`)
+  const klass = await createClassWithSchema(page, `E2E flyt ${stamp}`)
+  const [dansk, idraet] = [`Dansk ${stamp}`, `Idræt ${stamp}`]
+  for (const [name, weekday] of [
+    [dansk, 'Monday'],
+    [idraet, 'Tuesday'],
+  ]) {
+    const courseId = (await api<{ id: string }>(page, 'POST', '/courses', { name })).id
+    await api(page, 'PUT', `/classes/${klass.classId}/schemas/${klass.schemaId}/slots`, {
+      timeSlotId: klass.timeSlotId,
+      weekday,
+      courseId,
+      teacherId,
+    })
+  }
+  const cell = (weekday: string) => page.getByTestId(`schema-cell-${START}-${weekday}`)
+  const saved = () => page.waitForResponse((r) => r.url().endsWith('/move') && r.ok())
+
+  // A vikar on Monday's lektion next week.
+  const vikar = `Vikar ${stamp}`
+  const { slots } = await api<{ slots: { id: string; weekday: string }[] }>(
+    page,
+    'GET',
+    `/classes/${klass.classId}/schemas/${klass.schemaId}`
+  )
+  const nextWeek = new Date(Date.now() + 7 * 86_400_000)
+  const covered = await api<{ id: string; weekPlanId: string }>(
+    page,
+    'PUT',
+    `/classes/${klass.classId}/week-plan/slots?isoYear=${getISOWeekYear(nextWeek)}&isoWeek=${getISOWeek(nextWeek)}`,
+    { schemaSlotId: slots.find((s) => s.weekday === 'Monday')!.id }
+  )
+  await api(page, 'PUT', `/week-plans/${covered.weekPlanId}/slots/${covered.id}/substitute`, {
+    substituteTeacherId: await createTeacher(page, vikar),
+  })
+
+  await page.goto(klass.url)
+  await expect(cell('Monday')).toContainText(dansk, { timeout: 15_000 })
+
+  // Move to an empty cell.
+  let response = saved()
+  await drag(page, cell('Monday'), cell('Thursday'))
+  await response
+  await expect(cell('Thursday')).toContainText(dansk)
+  await expect(cell('Monday')).not.toContainText(dansk)
+
+  // The vikar was booked for the old time, so the page says who needs to know until it is closed.
+  const removed = page.getByTestId('schema-move-substitutes')
+  await expect(removed).toContainText(`${vikar}, mandag`)
+
+  // Swap with the lektion in a taken cell.
+  response = saved()
+  await drag(page, cell('Thursday'), cell('Tuesday'))
+  await response
+  await expect(cell('Tuesday')).toContainText(dansk)
+  await expect(cell('Thursday')).toContainText(idraet)
+  await expect(removed).toBeVisible()
+  await page.getByTestId('schema-move-substitutes-close').click()
+  await expect(removed).toBeHidden()
+  await page.reload()
+  await expect(cell('Tuesday')).toContainText(dansk, { timeout: 15_000 })
+  await expect(cell('Thursday')).toContainText(idraet)
+
+  // A failed save puts it back and says so.
+  await page.route('**/move', (route) => route.fulfill({ status: 500, json: { title: 'Fejl', status: 500 } }))
+  await drag(page, cell('Tuesday'), cell('Friday'))
+  await expect(page.getByTestId('schema-move-error')).toBeVisible()
+  await expect(cell('Tuesday')).toContainText(dansk)
+  await expect(cell('Friday')).not.toContainText(dansk)
+  await saveLesson(page, 'Tuesday', {})
+  await expect(page.getByTestId('schema-move-error')).toBeHidden()
+  await page.unroute('**/move')
+  await page.reload()
+  await expect(cell('Tuesday')).toContainText(dansk, { timeout: 15_000 })
 })
