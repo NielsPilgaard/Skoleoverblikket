@@ -171,7 +171,7 @@ function CreatePartner({ onDone }: { onDone: () => void }) {
     >
       <TermsFields />
       <label className="block text-sm font-medium text-gray-700">
-        Kode i linket
+        Referral-link
         <input
           name="code"
           required
@@ -181,7 +181,9 @@ function CreatePartner({ onDone }: { onDone: () => void }) {
           data-testid="partner-code"
           className={`${inputClass} uppercase`}
         />
-        <span className="font-normal text-gray-600">Kan ikke ændres senere.</span>
+        <span className="font-normal text-gray-600">
+          Skriv fx partnerens fornavn. Det står til sidst i linket og kan ikke ændres senere.
+        </span>
       </label>
       <div className="sm:col-span-2 flex gap-2">
         <button
@@ -249,8 +251,9 @@ function PartnerCard({ partner }: { partner: PartnerDto }) {
         <p className="text-sm text-gray-600">
           {partner.email} · {loginLabel[partner.login]}
         </p>
-        <p className="text-sm text-gray-600 break-all select-all">
-          {partnerSignupLink(partner.code)}
+        <p className="text-sm text-gray-600">
+          Referral-link:{' '}
+          <span className="break-all select-all">{partnerSignupLink(partner.code)}</span>
         </p>
       </div>
 

@@ -68,7 +68,7 @@ public sealed class SuperAdminPartnersController(PartnerService partners) : Cont
 	{
 		SaveResult.Saved => NoContent(),
 		SaveResult.NotFound => NotFound(),
-		SaveResult.CodeTaken => Conflict("Koden er allerede i brug", "Vælg en anden kode."),
+		SaveResult.CodeTaken => Conflict("Referral-linket er allerede i brug", "Vælg et andet, fx med efternavn."),
 		SaveResult.EmailTaken => Conflict("E-mailen er allerede i brug", "En anden partner har den e-mail."),
 		SaveResult.EmailLocked => Conflict("E-mailen kan ikke ændres", "Partneren logger ind med den e-mail."),
 		_ => throw new InvalidOperationException($"Unhandled result {result}"),
