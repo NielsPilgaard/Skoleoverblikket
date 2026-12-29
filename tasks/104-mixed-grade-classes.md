@@ -5,7 +5,7 @@ description: >-
   Class.GradeLevel is one number, so a 2.–3. klasse is checked against one
   klassetrin only. Turn it into a range and check coverage per trin, because
   subjects start at different trin (historie from 3., tysk from 5.).
-status: 'Proposed'
+status: 'Ready'
 ---
 
 # Klasser med flere klassetrin
@@ -35,7 +35,10 @@ Small friskoler often run aldersintegrerede klasser (0.–1., 2.–3., 4.–6.).
 - Different hours for students of different trin within one lektion. Students of a mixed klasse get the same lessons. The check only says whether the plan holds for each trin.
 - Hold across klasser: [94](94-hold-across-classes.md).
 
-## Open questions
+## Decided (Niels, 2026-12-29)
 
-- Does a 0.–1. klasse need anything special for børnehaveklassen, which has its own timetal?
-- Should stats show one row per klasse, or one per trin?
+- **Statistics show one row per klasse**, with gaps listed per klassetrin inside it.
+
+## Defaults (not discussed with Niels)
+
+- A 0.–1. klasse is checked against the timetal of trin 0 and of trin 1, the same way as any other range. Børnehaveklassen gets no special case.

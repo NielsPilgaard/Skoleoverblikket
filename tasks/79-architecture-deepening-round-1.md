@@ -57,7 +57,7 @@ Done when: no controller or other service writes `WeekPlanSlot` or `WeekPlanSlot
 
 The rule "a holiday is `Ferie` or `Lukkedag`" is written out in [SchoolDayCalendar.cs](../api/Skoleoverblikket.Api/Services/SchoolDayCalendar.cs), [SchoolWeekCalculator.cs](../api/Skoleoverblikket.Api/Services/SchoolWeekCalculator.cs), WeekPlanController (moved by Phase 1), [ReportsController.cs](../api/Skoleoverblikket.Api/Controllers/ReportsController.cs) and [ComplianceCoverageService.cs](../api/Skoleoverblikket.Api/Services/ComplianceCoverageService.cs). "Today" is `SchoolDayCalendar.Today()` (Danish date) in some places and `DateOnly.FromDateTime(DateTime.UtcNow)` in about ten others, so from 00:00 to 01:00/02:00 Danish time they disagree by a day.
 
-- [ ] **Niels decides:** does the school year start on 1 August (API, `SchoolDayCalendar.SchoolYearFirstDay`) or on the Monday of the week containing 1 August (web, [useWeekNavigation.ts](../web/src/hooks/useWeekNavigation.ts))?
+- [x] **Decided (Niels, 2026-12-29):** the school year starts on 1 August, the legal start of the skoleår, as `SchoolDayCalendar.SchoolYearFirstDay` does in the API. The web's [useWeekNavigation.ts](../web/src/hooks/useWeekNavigation.ts) uses the Monday of that week and must change. Week pickers still show whole weeks.
 - [ ] Give `SchoolDayCalendar` the questions callers need, for example `Today`, `IsSchoolDay(date)`, `HolidayDaysAsync(from, to)`, `IsHolidayWeekAsync(week)` and `SchoolYear(date)`. Only it reads `CalendarEntryType.Ferie`/`Lukkedag` for this rule.
 - [ ] Move `IsFullWeekCovered` into it.
 - [ ] Name it for school days only. SFO opening on school holidays follows ferieindmelding, not this calendar (see Phase 4).

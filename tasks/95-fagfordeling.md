@@ -6,7 +6,7 @@ description: >-
   checked against UVM timetal and each teacher's planned hours. The schema
   builder shows what's left to place per teacher and klasse. Replaces the
   spreadsheet schools use each spring. Found in the Lectio comparison 2026-12-22.
-status: 'Proposed'
+status: 'Ready'
 ---
 
 # Fagfordeling
@@ -28,13 +28,16 @@ Every spring the leader decides next year's fagfordeling: who teaches dansk in 3
 ### Data
 
 - `TeachingAssignment` (fagfordeling row): skoleår, klasse, course, teacher, optional aide, lektioner per week. Owned by a new `TeachingAssignmentService`.
+- Published or not, per skoleår. Unpublished rows are never returned to non-admins.
 - `Staff.PlannedWeeklyLektioner` (nullable): the target the leader plans against. Not a legal working-time calculation.
 
 ### Views
 
 - **Fagfordeling** page (admin): rows are klasser, columns or groups are fag. Each cell: teacher + lektioner. Totals per teacher on the side (planned vs. assigned), and per klasse against UVM timetal, with the same colours as Stå mål med.
 - Copy last year's fagfordeling as the starting point, moving each klasse one grade up.
-- Excel export (reuse `ExcelReportBuilder`).
+- Next to lektioner per week, the calculated hours per year, compared with the UVM timetal.
+- **Vis for medarbejdere** publishes the skoleår's fagfordeling. After that each teacher sees their own rows.
+- Its own Excel export (reuse `ExcelReportBuilder`).
 
 ### Schema builder
 
@@ -45,10 +48,12 @@ Every spring the leader decides next year's fagfordeling: who teaches dansk in 3
 
 - Arbejdstidsregler, forberedelsesfaktorer and the like. This is a planning count of lektioner, not a working-time agreement.
 - Automatic schema generation from the fagfordeling (see [21 AI schema suggestions](21-ai-suggestions-for-schema.md), which could use it later).
-- Hold across klasser, until [94](94-hold-across-classes.md) decides the model.
+- Hold across klasser, until [94](94-hold-across-classes.md) is built.
 
-## Open questions
+## Decided (Niels, 2026-12-29)
 
-- Do our friskoler plan in lektioner per week or hours per year? Ask two pilot schools for their spreadsheet.
-- Should teachers see their own fagfordeling before it's final?
-- Does the fagfordeling replace the "hours" Excel exports, or sit next to them?
+- **Unit:** the leader types lektioner per week. Hours per year are calculated and shown next to it.
+- **Teachers see their own fagfordeling only when the leader has published it** with **Vis for medarbejdere**.
+- **Today's Excel exports of hours stay.** They show the placed schema, the fagfordeling shows the plan.
+
+A real spreadsheet from a school would still help with the layout, but the task doesn't wait for one.

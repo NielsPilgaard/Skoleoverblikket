@@ -38,7 +38,8 @@ status: 'Ready'
 
 ## Phase 4: Comparison pages (S, needs Niels)
 
-- [ ] Niels lists the competitors to cover (see [docs/PRD.md](../docs/PRD.md) competition section) and confirms each fact. No claim about a competitor goes live unconfirmed.
+- [x] Competitors to cover (Niels, 2026-12-29): SkoleIntra (with ForældreIntra), Docendo and Skoleplan. Not Lectio.
+- [ ] Draft each page from public sources with a link per fact (start from the competition section in [docs/PRD.md](../docs/PRD.md)). Niels confirms every fact. No claim about a competitor goes live unconfirmed.
 - [ ] One page per competitor (`/alternativ-til-<navn>`), in a factual tone: what they do well, where Skoleoverblikket differs (price, simplicity, one system), and how to switch. Include a "sidst opdateret" date in the copy and in `lastModified`.
 
 ## Phase 5: Help articles as public pages (S)

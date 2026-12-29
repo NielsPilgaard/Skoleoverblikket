@@ -6,7 +6,7 @@ description: >-
   Bookings conflict-check against schema lektioner in that room and other
   bookings, show in the room's schedule view and can be cancelled by the
   booker or an admin. Found in the Lectio comparison 2026-12-22.
-status: 'Proposed'
+status: 'Ready'
 ---
 
 # Booking af lokaler og ressourcer
@@ -37,7 +37,7 @@ Lectio lets staff book a room or an item for one occasion. We only know rooms th
 - Approval flows. Admins can cancel, that's enough for a 25-person staff.
 - Parent or external bookings (renting the hall).
 
-## Open questions
+## Decided (Niels, 2026-12-29)
 
-- Should the SFO be able to book rooms after school, through the same flow?
-- Is a booking a notification to anyone (the teacher whose classroom is booked)?
+- **All staff can book, SFO included**, through the same flow and with no special rules.
+- **A booking notifies nobody.** It shows in the lokale's schedule, and conflicts are blocked.

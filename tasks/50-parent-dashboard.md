@@ -1,30 +1,42 @@
 ---
 title: 'Parent dashboard'
-purpose: 'Stub for a parent landing page with quick access to the parent features they use most.'
+purpose: 'Spec for the page parents land on: each child''s day, unread messages and quick links.'
 description: >-
-  Parents currently land on /foraeldrevisning/skema. Add a parent dashboard as
-  the landing page with quick links to skema, ugeplan, kalender, beskeder and
-  the school's Links (task 43). Scope to be grilled before implementation.
-status: 'Proposed'
+  Parents currently land on /foraeldrevisning/skema. Replace that with a
+  phone-first dashboard: one section per child with today's lektioner, changes
+  and lektier, then tiles with unread counts and the school's Links (task 43).
+status: 'Ready'
 ---
 
 # Parent dashboard
 
 ## TL;DR
 
-New parent landing page replacing the skema redirect. Tiles/quick links to Skema, Ugeplan, Kalender, Beskeder and the school's Links card from [43-links](completed/43-links.md). Phone-first. Needs grilling before build.
+- New landing page for parents. All their children on one page, no child picker.
+- Each child's section shows the day inline: lektioner, changes (vikar, other fag) and lektier.
+- Below: tiles to Skema, Ugeplan, Kalender, Beskeder and Kontaktbog, with unread counts, and the [Links card](completed/43-links.md).
+- Phone-first. Size M. Owner: Agent.
 
 ## Context
 
-Admin, staff and board each have a dashboard; parents land directly on the schema view (`App.tsx` routes parents to `/foraeldrevisning/skema`). Surfaced while planning [43-links](completed/43-links.md), where parent-facing links needed a home beyond the sidebar.
+Admin, staff and board each have a dashboard. Parents land directly on the schema view (`App.tsx` routes parents to `/foraeldrevisning/skema`). Surfaced while planning [43-links](completed/43-links.md), where parent-facing links needed a home beyond the sidebar.
 
-## Open questions
+## Decided (Niels, 2026-12-29)
 
-- Per-child view or combined for parents with several children?
-- Show today's schema inline, or only a tile?
-- Unread counts (beskeder, kontaktbog) on tiles?
-- Which tiles hide when the parent module is not active?
+- **Combined for several children**: one short section per child.
+- **The day is shown inline**, with lektioner and lektier. After school hours it shows the next school day, by the same rule as the parent ugeplan (`preselectedDate()` in [isoWeek.ts](../web/src/utils/isoWeek.ts)), and the heading says which day it is.
+- **Unread counts** on Beskeder and Kontaktbog.
 
-## Depends on
+## Defaults (not discussed with Niels)
 
-- [43-links](completed/43-links.md) — `LinksCard` component reused here.
+- A tile the parent can't open, because the school doesn't have the module, is hidden. No upsell to parents.
+- A holiday or a day without lektioner says so in one line ("Efterårsferie", "Ingen skole i dag").
+- A section links to that child's full skema and ugeplan.
+
+## Steps
+
+- [ ] One read endpoint for the whole page, so a phone makes one request, in the service that owns the parent views. It returns only the caller's own children. Read [AUTHORIZATION.md](../docs/AUTHORIZATION.md) first.
+- [ ] The page, with `LinksCard` reused, and the parent landing route pointed at it. Skema keeps its own route and menu item.
+- [ ] Show aflyste lektioner and changed lokaler if [93](93-cancelled-and-changed-lessons.md) is built.
+- [ ] Integration tests: a parent with two children in different klasser sees both, and never another family's child. One Playwright test on a phone-sized screen.
+- [ ] Help article for parents, and the landing page card in `web/src/content/features.ts`.
