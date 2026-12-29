@@ -49,13 +49,28 @@ public record MoveSlotRequest(
 	[Required] Guid TimeSlotId,
 	[Range((int)DayOfWeek.Monday, (int)DayOfWeek.Friday, ErrorMessage = "Vælg en dag fra mandag til fredag.")] DayOfWeek Weekday);
 
+/// <summary>One lektion of an import. With <paramref name="ExistingSlotId"/> it is one the klasse already has, perhaps at a new time.</summary>
+public sealed record SchemaImportLesson(
+	Guid? ExistingSlotId, DayOfWeek Weekday, Guid TimeSlotId, Guid CourseId, Guid TeacherId, Guid? RoomId, Guid? AideId, string? ExternalKey);
+
+/// <param name="CurrentSchemaId">The skema the lektioner are compared with. Null when the klasse has none.</param>
+/// <param name="InPlace">Changes that skema. Otherwise a new one takes over from <paramref name="StartDate"/>.</param>
+/// <param name="Lessons">All of the klasse's lektioner. Those the skema has beyond these are removed.</param>
+public sealed record SchemaImport(
+	Guid ClassId, Guid? CurrentSchemaId, bool InPlace, DateOnly StartDate, string NewName, IReadOnlyList<SchemaImportLesson> Lessons);
+
 /// <summary>
 /// The only writer of <see cref="Schema"/> and its lektioner (<see cref="SchemaSlot"/>), apart from
 /// <see cref="TimeSlotService"/> moving lektioner along with a new lektionsstruktur.
 /// A lektion may only use a time slot its skema uses.
 /// </summary>
 public sealed class SchemaService(
-	AppDbContext db, ITenantContext tenant, TimeSlotService timeSlots, ConflictDetectionService conflicts, SubstituteService substitutes)
+	AppDbContext db,
+	ITenantContext tenant,
+	TimeSlotService timeSlots,
+	ConflictDetectionService conflicts,
+	SubstituteService substitutes,
+	WeekPlanService weekPlans)
 {
 	public enum DateRangeStatus { Ok, NotFound, StartAfterEnd }
 
@@ -250,22 +265,82 @@ public sealed class SchemaService(
 				continue;
 			}
 
-			db.SchemaSlots.Add(new SchemaSlot
-			{
-				Id = Guid.NewGuid(),
-				TenantId = tenant.TenantId,
-				SchemaId = copy.Id,
-				TimeSlotId = timeSlotId,
-				Weekday = slot.Weekday,
-				CourseId = slot.CourseId,
-				TeacherId = slot.TeacherId,
-				RoomId = slot.RoomId,
-				AideId = slot.AideId,
-			});
+			AddSlot(copy.Id, new SchemaImportLesson(
+				null, slot.Weekday, timeSlotId, slot.CourseId, slot.TeacherId, slot.RoomId, slot.AideId, slot.ExternalKey));
 		}
 
 		await db.SaveChangesAsync(cancellationToken);
 		return (DateRangeStatus.Ok, await ToDtoAsync(copy, cancellationToken));
+	}
+
+	/// <summary>
+	/// Gives a klasse the lektioner of a whole-school import, in its skema or in a new one. A lektion that stays keeps
+	/// what the ugeplan says about it, and one that gets a new time loses its vikarer, as in <see cref="MoveSlotAsync"/>.
+	/// The caller holds the transaction, one for the whole school.
+	/// </summary>
+	public async Task ImportAsync(SchemaImport import, CancellationToken cancellationToken)
+	{
+		if (import.CurrentSchemaId is { } schemaId)
+		{
+			await LockAsync(import.ClassId, schemaId, cancellationToken);
+		}
+
+		var current = await db.Schemas
+			.Include(s => s.Slots)
+			.Include(s => s.TimeSlots)
+			.FirstOrDefaultAsync(s => s.Id == import.CurrentSchemaId, cancellationToken);
+		var existing = current?.Slots.ToDictionary(s => s.Id) ?? [];
+		var moved = import.Lessons
+			.Where(l => l.ExistingSlotId is { } id && (existing[id].Weekday, existing[id].TimeSlotId) != (l.Weekday, l.TimeSlotId))
+			.Select(l => l.ExistingSlotId!.Value)
+			.ToList();
+
+		if (import.InPlace && current is not null)
+		{
+			// Before the move, while the lektioner still have the day the vikarer were booked for.
+			await substitutes.ClearFromThisWeekAsync(moved, cancellationToken);
+			var kept = import.Lessons.Select(l => l.ExistingSlotId).ToHashSet();
+			db.SchemaSlots.RemoveRange(existing.Values.Where(s => !kept.Contains(s.Id)));
+			foreach (var lesson in import.Lessons)
+			{
+				if (lesson.ExistingSlotId is { } id)
+				{
+					Set(existing[id], lesson);
+				}
+				else
+				{
+					AddSlot(current.Id, lesson);
+				}
+			}
+
+			await db.SaveChangesAsync(cancellationToken);
+			return;
+		}
+
+		var schema = Add(import.ClassId, import.NewName);
+		schema.StartDate = import.StartDate;
+		var newTimeSlotIds = new Dictionary<Guid, Guid>();
+		if (current is not null)
+		{
+			// Takes over for the rest of the period.
+			schema.EndDate = current.EndDate;
+			current.EndDate = import.StartDate.AddDays(-1);
+			newTimeSlotIds = timeSlots.AddCopies(schema, [.. current.TimeSlots]);
+		}
+
+		var newIdByOldId = new Dictionary<Guid, Guid>();
+		foreach (var lesson in import.Lessons)
+		{
+			var slot = AddSlot(schema.Id, lesson with { TimeSlotId = newTimeSlotIds.GetValueOrDefault(lesson.TimeSlotId, lesson.TimeSlotId) });
+			if (lesson.ExistingSlotId is { } id)
+			{
+				newIdByOldId.Add(id, slot.Id);
+			}
+		}
+
+		await substitutes.ClearFromAsync(moved, import.StartDate, cancellationToken);
+		await weekPlans.MoveToNewLessonsAsync(newIdByOldId, import.StartDate, cancellationToken);
+		await db.SaveChangesAsync(cancellationToken);
 	}
 
 	public async Task<(DateRangeStatus Status, SchemaDto? Schema)> SetDateRangeAsync(
@@ -364,6 +439,25 @@ public sealed class SchemaService(
 		var schema = new Schema { Id = Guid.NewGuid(), TenantId = tenant.TenantId, ClassId = classId, Name = name };
 		db.Schemas.Add(schema);
 		return schema;
+	}
+
+	private SchemaSlot AddSlot(Guid schemaId, SchemaImportLesson lesson)
+	{
+		var slot = new SchemaSlot { Id = Guid.NewGuid(), TenantId = tenant.TenantId, SchemaId = schemaId };
+		Set(slot, lesson);
+		db.SchemaSlots.Add(slot);
+		return slot;
+	}
+
+	private static void Set(SchemaSlot slot, SchemaImportLesson lesson)
+	{
+		slot.Weekday = lesson.Weekday;
+		slot.TimeSlotId = lesson.TimeSlotId;
+		slot.CourseId = lesson.CourseId;
+		slot.TeacherId = lesson.TeacherId;
+		slot.RoomId = lesson.RoomId;
+		slot.AideId = lesson.AideId;
+		slot.ExternalKey = lesson.ExternalKey ?? slot.ExternalKey;
 	}
 
 	private async Task<SchemaDto> ToDtoAsync(Schema s, CancellationToken cancellationToken) =>

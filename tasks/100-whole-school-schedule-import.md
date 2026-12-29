@@ -9,7 +9,7 @@ description: >-
   duplicating. Untis (documented GPU/XML) first, Tabulex CSV second, the
   others (Lexon, tplan, GAS skema, PC-tavlen/Emos, Iterna) once a school
   sends a sample file. Follows the Lectio comparison 2026-12-22.
-status: 'Ready'
+status: 'Phase 1 (Untis) built 2026-12-29. Phase 2 waits for a real export and task 94'
 ---
 
 # Hele skolens skema fra skemaprogrammer
@@ -17,6 +17,8 @@ status: 'Ready'
 ## TL;DR
 
 Schools that build their schema in a timetabling tool (gp-Untis, Tabulex, Lexon, tplan, GAS skema, PC-tavlen/Emos, Iterna) keep using it. Lectio imports from all of them. Our [Skemaimport](25-schema-import.md) reads one klasse's printout with the EU language model, which works for a one-time move but not for 20 klasser every August and after every change. Add a **whole-school import**: one file, a deterministic parser per format, a preview of what changes, then apply. Running it again updates the schema instead of adding a second copy.
+
+**Phase 1 is built**, see [Phase 1 as built](#phase-1-as-built-2026-12-29). Left: the `migration-reviewed` label (Niels), a try with a real Untis export, and phases 2 and 3.
 
 ## Promise to schools: send us your file, we'll make it work
 
@@ -59,6 +61,26 @@ This is as much a sales promise as a feature. **Any school, whatever tool it use
 ### Phase 3: the others, one per sample file
 
 - Each new format only when a school sends a real export. Until then the help article points to the existing per-klasse AI import (print to PDF or Excel).
+
+## Phase 1 as built (2026-12-29)
+
+**Importer data** → **Skema** (`ScheduleImportController`, `ScheduleImportService`, `ScheduleImportPlan`, `UntisReader`), help article `skema-untis.md`. Where it differs from the scope above, and why:
+
+- **GPU001, not GPU002.** GPU002 lists lessons without day and period; GPU001 is the timetable ([Untis web help](https://webhelp.untis.com/HTML/WebHelp/uk/untis/hid_export.htm)). Names come from GPU003 to GPU006. The student files GPU010, GPU015 and GPU017 are refused, in the browser too.
+- **No clock times in any GPU file.** Period 3 means the school's 3rd lektion. A number the school doesn't have must be answered, and the preview shows the times.
+- **`SchemaSlot.ExternalKey` is the lesson number only**, without the period, so a lektion that moves in Untis is still the same one here and its ugeplan follows.
+- **Answers are remembered** (`ScheduleImportMatch`), so the second import asks nothing. For a klasse only "Tag ikke med" is remembered, because 3A is another klasse after årsrul. "Tag ikke med" is an extra answer next to Opret and Vælg eksisterende.
+- **A lektion holds one lærer and one pædagog, and a klasse one lektion at a time.** Extra lærere and parallel lektioner are listed as left out. [106](106-project-lessons.md) and [94](94-hold-across-classes.md) make room for them.
+- **Shared lektioner** are listed apart in the preview. The skemabygger still shows them as double bookings until 94.
+- **Past ugeplan weeks** that disappear with a lektion are part of the warning too, not only future ones.
+- **Later start date**: ugeplan content and vikarer from that day follow into the new skema. The ugeplan showed today's skema for every week, so it now shows a coming week with the skema the klasse follows then. It holds one skema per week, so the page recommends a Monday.
+- **Empty lokale or pædagog in the file** keeps what the lektion has, as in the other imports.
+
+Still open:
+
+- **Real file.** The reader is built from the documentation and tested with made-up files. No export from a Danish school has been through it.
+- **"Send filen til os" is a link to the contact form**, not an upload. Sending the file from the app means storing staff names with us, which needs consent text, EU storage, deletion and a look at the DPA. Niels decides if it's worth it before phase 2.
+- **XML** isn't read, see Defaults.
 
 ## Out of scope
 

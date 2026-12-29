@@ -26,6 +26,13 @@ public static partial class ScheduleMatcher
 	public static Guid? MatchTeacher(string? name, IReadOnlyList<Candidate> teachers) =>
 		FirstUnique(Normalize(name), teachers, (known, wanted) => Initials(known).Contains(wanted), IsSame, IsPartOf);
 
+	/// <summary>"3A", "3.a" and "3. klasse A" are the same klasse. No guessing beyond that: 3.a is not 3.b.</summary>
+	public static Guid? MatchClass(string? name, IReadOnlyList<Candidate> classes) =>
+		FirstUnique(Normalize(name), classes, (known, wanted) => ClassLetters(known) == ClassLetters(wanted));
+
+	private static string ClassLetters(string normalizedName) =>
+		string.Concat(normalizedName.Split(' ').Where(w => w is not "klasse" and not "kl"));
+
 	/// <summary>The first rule that fits anyone decides, and only if it fits exactly one.</summary>
 	private static Guid? FirstUnique(string wanted, IReadOnlyList<Candidate> candidates, params Func<string, string, bool>[] rules)
 	{

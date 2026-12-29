@@ -541,6 +541,6 @@ public sealed class ImportService(
 		}
 	}
 
-	private static bool IsValidEmail(string email) =>
+	public static bool IsValidEmail(string email) =>
 		System.Net.Mail.MailAddress.TryCreate(email, out var address) && address.Address == email;
 }

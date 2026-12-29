@@ -53,7 +53,8 @@ public sealed class TimeSlotService(
 	private sealed record BackupTimeSlot(
 		Guid Id, Guid? ClassId, Guid? SchemaId, int SortOrder, TimeOnly StartTime, TimeOnly EndTime, string? Label, bool IsBreak);
 	private sealed record BackupSchemaSlot(
-		Guid Id, Guid SchemaId, Guid TimeSlotId, DayOfWeek Weekday, Guid CourseId, Guid TeacherId, Guid? RoomId, Guid? AideId);
+		Guid Id, Guid SchemaId, Guid TimeSlotId, DayOfWeek Weekday, Guid CourseId, Guid TeacherId, Guid? RoomId, Guid? AideId,
+		string? ExternalKey = null);
 	private sealed record BackupBreak(Guid Id, TimeOnly StartTime, int DurationMinutes);
 	private sealed record BackupTemplate(
 		int LessonDurationMinutes, TimeOnly DayStartTime, TimeOnly DayEndTime, string ActiveDays, IReadOnlyList<BackupBreak> Breaks);
@@ -223,6 +224,7 @@ public sealed class TimeSlotService(
 				TeacherId = s.TeacherId,
 				RoomId = s.RoomId,
 				AideId = s.AideId,
+				ExternalKey = s.ExternalKey,
 			}));
 		Sync(
 			await db.TimeSlots.Where(s => s.ClassId == null || s.SchemaId != null).ToDictionaryAsync(s => s.Id, cancellationToken),
@@ -360,7 +362,7 @@ public sealed class TimeSlotService(
 			.ToListAsync(cancellationToken);
 		var lessons = await db.SchemaSlots
 			.AsNoTracking()
-			.Select(s => new BackupSchemaSlot(s.Id, s.SchemaId, s.TimeSlotId, s.Weekday, s.CourseId, s.TeacherId, s.RoomId, s.AideId))
+			.Select(s => new BackupSchemaSlot(s.Id, s.SchemaId, s.TimeSlotId, s.Weekday, s.CourseId, s.TeacherId, s.RoomId, s.AideId, s.ExternalKey))
 			.ToListAsync(cancellationToken);
 
 		var backup = new Backup(

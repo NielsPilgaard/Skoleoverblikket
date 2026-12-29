@@ -51,7 +51,7 @@ export const pageKeywords: Partial<Record<SidebarRoute | FooterRoute, readonly s
   '/elever': ['børn', 'barn', 'skolebørn'],
   '/foraeldre': ['mor', 'far', 'værge', 'familie'],
   '/bestyrelsesmedlemmer': ['bestyrelsen', 'formand', 'generalforsamling'],
-  '/import': ['indlæs', 'upload', 'excel', 'csv', 'regneark'],
+  '/import': ['indlæs', 'upload', 'excel', 'csv', 'regneark', 'untis', 'skemaprogram'],
   '/filer': ['dokumenter', 'mapper', 'upload', 'pdf'],
   '/eksporter': ['download', 'udtræk', 'excel', 'csv'],
   '/links': ['genveje', 'hjemmesider', 'bogmærker'],

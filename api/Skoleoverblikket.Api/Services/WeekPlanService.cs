@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Skoleoverblikket.Api.Data;
 using Skoleoverblikket.Api.Models;
@@ -75,6 +76,26 @@ public sealed class WeekPlanService(AppDbContext db, ITenantContext tenant, IObj
 		}
 
 		return slot;
+	}
+
+	/// <summary>
+	/// Lets what the ugeplan says from the date on follow its lektioner into a new skema, saved by the caller.
+	/// Earlier days stay with the old skema's lektioner.
+	/// </summary>
+	public async Task MoveToNewLessonsAsync(
+		IReadOnlyDictionary<Guid, Guid> newIdByOldId, DateOnly from, CancellationToken cancellationToken)
+	{
+		var oldIds = newIdByOldId.Keys.ToList();
+		var slots = await db.WeekPlanSlots
+			.Include(s => s.WeekPlan)
+			.Include(s => s.SchemaSlot)
+			.Where(s => oldIds.Contains(s.SchemaSlotId))
+			.ToListAsync(cancellationToken);
+		foreach (var slot in slots.Where(s =>
+			DateOnly.FromDateTime(ISOWeek.ToDateTime(s.WeekPlan.IsoYear, s.WeekPlan.IsoWeek, s.SchemaSlot.Weekday)) >= from))
+		{
+			slot.SchemaSlotId = newIdByOldId[slot.SchemaSlotId];
+		}
 	}
 
 	/// <summary>

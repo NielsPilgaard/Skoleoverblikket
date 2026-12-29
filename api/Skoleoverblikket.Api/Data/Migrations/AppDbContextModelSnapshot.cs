@@ -1328,6 +1328,34 @@ namespace Skoleoverblikket.Api.Data.Migrations
                     b.ToTable("Rooms");
                 });
 
+            modelBuilder.Entity("Skoleoverblikket.Api.Models.ScheduleImportMatch", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid?>("TargetId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "Kind", "Key")
+                        .IsUnique();
+
+                    b.ToTable("ScheduleImportMatches");
+                });
+
             modelBuilder.Entity("Skoleoverblikket.Api.Models.Schema", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1372,6 +1400,10 @@ namespace Skoleoverblikket.Api.Data.Migrations
 
                     b.Property<Guid>("CourseId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("ExternalKey")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
 
                     b.Property<Guid?>("RoomId")
                         .HasColumnType("uuid");

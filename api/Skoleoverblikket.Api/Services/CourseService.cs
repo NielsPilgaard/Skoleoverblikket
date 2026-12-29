@@ -30,16 +30,7 @@ public sealed class CourseService(AppDbContext db, ITenantContext tenant)
 
 	public async Task<CourseDto> CreateCourseAsync(UpsertCourseRequest req, CancellationToken cancellationToken)
 	{
-		var course = new Course
-		{
-			Id = Guid.NewGuid(),
-			TenantId = tenant.TenantId,
-			Name = req.Name,
-			Description = req.Description,
-			Color = req.Color,
-			Category = req.Category,
-		};
-		db.Courses.Add(course);
+		var course = Add(Guid.NewGuid(), req);
 		await db.SaveChangesAsync(cancellationToken);
 		return new CourseDto(course.Id, course.Name, course.Description, course.Color, course.Category);
 	}
@@ -60,6 +51,17 @@ public sealed class CourseService(AppDbContext db, ITenantContext tenant)
 		return new CourseDto(course.Id, course.Name, course.Description, course.Color, course.Category);
 	}
 
+	/// <summary>Creates many fag in one save, with ids the caller picked, so lektioner can point at them.</summary>
+	public async Task ImportAsync(IReadOnlyList<(Guid Id, string Name)> rows, CancellationToken cancellationToken)
+	{
+		foreach (var (id, name) in rows)
+		{
+			Add(id, new UpsertCourseRequest(name, null, null, null));
+		}
+
+		await db.SaveChangesAsync(cancellationToken);
+	}
+
 	/// <summary>Deletes a fag. Returns false when it doesn't exist.</summary>
 	public async Task<bool> DeleteCourseAsync(Guid id, CancellationToken cancellationToken)
 	{
@@ -72,5 +74,20 @@ public sealed class CourseService(AppDbContext db, ITenantContext tenant)
 		db.Courses.Remove(course);
 		await db.SaveChangesAsync(cancellationToken);
 		return true;
+	}
+
+	private Course Add(Guid id, UpsertCourseRequest req)
+	{
+		var course = new Course
+		{
+			Id = id,
+			TenantId = tenant.TenantId,
+			Name = req.Name,
+			Description = req.Description,
+			Color = req.Color,
+			Category = req.Category,
+		};
+		db.Courses.Add(course);
+		return course;
 	}
 }
