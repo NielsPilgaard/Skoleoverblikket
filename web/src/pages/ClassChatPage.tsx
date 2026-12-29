@@ -283,6 +283,13 @@ export default function ClassChatPage() {
     }
   }, [oldestMessageId])
 
+  // Runs after the restore above. A failed or empty load must not move the view on a later refresh.
+  useLayoutEffect(() => {
+    if (!olderMessagesLoading) {
+      distanceFromBottomRef.current = null
+    }
+  }, [olderMessagesLoading])
+
   // Follows the newest post only, so showing older ones doesn't jump back to the bottom.
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
