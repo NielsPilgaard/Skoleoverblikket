@@ -505,11 +505,15 @@ public sealed class ClassChatTests(ApiFactory factory)
 			.Distinct()
 			.ToListAsync();
 
+		var timeline = new SchemaTimeline(await db.Schemas
+			.IgnoreQueryFilters()
+			.Where(s => s.TenantId == _tenantId && s.ClassId == classId)
+			.Select(s => new SchemaTimeline.Entry(s.Id, s.ClassId, s.StartDate, s.EndDate, s.CreatedAt))
+			.ToListAsync());
+		var schemaId = timeline.ForClassOn(classId, SchoolDayCalendar.Today());
 		var slots = await db.SchemaSlots
 			.IgnoreQueryFilters()
-			.Where(s => s.TenantId == _tenantId
-					 && s.Schema.ClassId == classId)
-			.RunningOn(SchoolDayCalendar.Today())
+			.Where(s => s.TenantId == _tenantId && s.SchemaId == schemaId)
 			.Select(s => new { s.TeacherId, s.AideId })
 			.ToListAsync();
 

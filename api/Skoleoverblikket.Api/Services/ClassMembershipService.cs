@@ -16,14 +16,14 @@ public sealed class ClassMembershipService(AppDbContext db)
 {
 	/// <summary>
 	/// Distinct staff ids teaching or assisting in <paramref name="classId"/>, taken from the
-	/// klasse's schema(s) running today, see <see cref="ActiveSchemas"/>.
+	/// klasse's skema today, see <see cref="ActiveSchemas"/>.
 	/// </summary>
 	public async Task<List<Guid>> GetStaffIdsAsync(Guid classId, CancellationToken cancellationToken)
 	{
+		var schemaId = await ActiveSchemas.ForClassOnAsync(db, classId, SchoolDayCalendar.Today(), cancellationToken);
 		var slots = await db.SchemaSlots
 			.AsNoTracking()
-			.RunningOn(SchoolDayCalendar.Today())
-			.Where(s => s.Schema.ClassId == classId)
+			.Where(s => s.SchemaId == schemaId)
 			.Select(s => new { s.TeacherId, s.AideId })
 			.ToListAsync(cancellationToken);
 
@@ -36,10 +36,10 @@ public sealed class ClassMembershipService(AppDbContext db)
 	/// <summary>Class ids <paramref name="staffId"/> is on the roster for.</summary>
 	public async Task<List<Guid>> GetClassIdsForStaffAsync(Guid staffId, CancellationToken cancellationToken)
 	{
+		var inUse = await ActiveSchemas.InUseOnAsync(db, SchoolDayCalendar.Today(), cancellationToken);
 		return await db.SchemaSlots
 			.AsNoTracking()
-			.RunningOn(SchoolDayCalendar.Today())
-			.Where(s => s.TeacherId == staffId || s.AideId == staffId)
+			.Where(s => inUse.Contains(s.SchemaId) && (s.TeacherId == staffId || s.AideId == staffId))
 			.Select(s => s.Schema.ClassId)
 			.Distinct()
 			.ToListAsync(cancellationToken);

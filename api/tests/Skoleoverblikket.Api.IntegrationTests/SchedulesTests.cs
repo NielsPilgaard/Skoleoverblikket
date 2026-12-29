@@ -125,6 +125,46 @@ public sealed class SchedulesTests(ApiFactory factory)
 		await Assert.That(slots!.Count).IsEqualTo(0);
 	}
 
+	/// <summary>A class follows one skema a day, so a copy waiting for its period doesn't count twice.</summary>
+	[Test]
+	public async Task CopyOfTheSkema_DoesNotCountUntilItsPeriodStarts()
+	{
+		var timeSlot = await TestDataBuilder.CreateTimeSlotAsync(
+			_factory.Services, _tenantId, new TimeOnly(8, 0), new TimeOnly(8, 45));
+		var course = await TestDataBuilder.CreateCourseAsync(_factory.Services, _tenantId, "Dansk");
+		var teacher = await TestDataBuilder.CreateStaffAsync(_factory.Services, _tenantId, "Kim Kopi");
+		var (klass, schema) = await TestDataBuilder.CreateClassWithSchemaAsync(_factory.Services, _tenantId, "7.a");
+		await TestDataBuilder.CreateSchemaSlotAsync(
+			_factory.Services, _tenantId, schema.Id, timeSlot.Id, course.Id, teacher.Id, DayOfWeek.Monday);
+		var copyPath = $"/api/v1/classes/{klass.Id}/schemas/{schema.Id}/copy";
+
+		var nextYear = new CopySchemaRequest("Næste år", schema.EndDate!.Value.AddDays(1), schema.EndDate.Value.AddYears(1));
+		var copy = await (await _client.PostAsJsonAsync(copyPath, nextYear)).Content.ReadFromJsonAsync<SchemaDto>(JsonOpts);
+		var sameStart = new CopySchemaRequest("Samme start", schema.StartDate, null);
+		(await _client.PostAsJsonAsync(copyPath, sameStart)).EnsureSuccessStatusCode();
+		(await _client.PostAsJsonAsync(copyPath, new CopySchemaRequest("Uden datoer"))).EnsureSuccessStatusCode();
+
+		await Assert.That(copy!.StartDate).IsEqualTo(nextYear.StartDate);
+		await Assert.That(copy.ActiveToday).IsFalse();
+		var schedule = await _client.GetFromJsonAsync<List<SchedulesController.ScheduleSlotDto>>(
+			$"/api/v1/staff/{teacher.Id}/schedule", JsonOpts);
+		await Assert.That(schedule!.Select(s => s.SchemaId)).IsEquivalentTo([schema.Id]);
+		var list = await _client.GetFromJsonAsync<List<SchemaDto>>($"/api/v1/classes/{klass.Id}/schemas", JsonOpts);
+		await Assert.That(list!.Where(s => s.ActiveToday).Select(s => s.Id)).IsEquivalentTo([schema.Id]);
+	}
+
+	[Test]
+	public async Task Copy_StartAfterEnd_Returns422()
+	{
+		var (klass, schema) = await TestDataBuilder.CreateClassWithSchemaAsync(_factory.Services, _tenantId, "7.b");
+		var start = DateOnly.FromDateTime(DateTime.UtcNow);
+
+		var response = await _client.PostAsJsonAsync(
+			$"/api/v1/classes/{klass.Id}/schemas/{schema.Id}/copy", new CopySchemaRequest("Kopi", start, start.AddDays(-1)));
+
+		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.UnprocessableEntity);
+	}
+
 	[Test]
 	public async Task SkemaWithoutDates_RunsEverywhere()
 	{

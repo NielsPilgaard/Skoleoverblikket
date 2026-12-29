@@ -551,6 +551,8 @@ export type ContactThreadsControllerPagedResult1 = {
 
 export type CopySchemaRequest = {
     name: string;
+    startDate?: string | null;
+    endDate?: string | null;
 };
 
 export type CoursesControllerCourseDto = {
@@ -1289,6 +1291,7 @@ export type SchemaDto = {
     name: string;
     startDate?: string | null;
     endDate?: string | null;
+    activeToday: boolean;
 };
 
 export type SchemaImportSuggestionResponse = {

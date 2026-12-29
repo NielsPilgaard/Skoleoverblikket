@@ -88,7 +88,7 @@ public sealed class StaffAbsenceService(
 
 	private sealed record LessonRow(
 		Guid SchemaSlotId, Guid ClassId, string ClassName, string CourseName,
-		DayOfWeek Weekday, TimeOnly StartTime, TimeOnly EndTime, DateOnly? SchemaStart, DateOnly? SchemaEnd,
+		DayOfWeek Weekday, TimeOnly StartTime, TimeOnly EndTime, Guid SchemaId,
 		SubstituteSeat Seat);
 
 	/// <summary>A validated range: <see cref="EndDate"/> null for one day, times only on a single day.</summary>
@@ -646,13 +646,14 @@ public sealed class StaffAbsenceService(
 	{
 		var from = range.Date;
 		var last = range.Last;
+		var timeline = await ActiveSchemas.LoadAsync(db, cancellationToken);
+		var inUse = timeline.Between(from, last);
 		var lessons = await db.SchemaSlots
 			.AsNoTracking()
-			.RunningBetween(from, last)
-			.Where(s => s.TeacherId == staffId || s.AideId == staffId)
+			.Where(s => inUse.Contains(s.SchemaId) && (s.TeacherId == staffId || s.AideId == staffId))
 			.Select(s => new LessonRow(
 				s.Id, s.Schema.ClassId, s.Schema.Class.Name, s.Course.Name,
-				s.Weekday, s.TimeSlot.StartTime, s.TimeSlot.EndTime, s.Schema.StartDate, s.Schema.EndDate,
+				s.Weekday, s.TimeSlot.StartTime, s.TimeSlot.EndTime, s.SchemaId,
 				s.TeacherId == staffId ? SubstituteSeat.Teacher : SubstituteSeat.Aide))
 			.ToListAsync(cancellationToken);
 
@@ -672,7 +673,7 @@ public sealed class StaffAbsenceService(
 
 			result.AddRange(lessons
 				.Where(l => l.Weekday == date.DayOfWeek
-						 && ActiveSchemas.Runs(l.SchemaStart, l.SchemaEnd, date)
+						 && timeline.InUse(l.SchemaId, date)
 						 && InWindow(l, range))
 				.OrderBy(l => l.StartTime)
 				.Select(l => (date, l)));

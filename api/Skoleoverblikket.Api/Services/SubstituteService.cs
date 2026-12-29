@@ -220,10 +220,10 @@ public sealed class SubstituteService(AppDbContext db, WeekPlanService weekPlans
 		DateOnly date, Guid schemaSlotId, SubstituteSeat seat, Guid? staffId, bool notify, CancellationToken cancellationToken,
 		bool onlyIfEmpty = false)
 	{
+		var inUse = await ActiveSchemas.InUseOnAsync(db, date, cancellationToken);
 		var lesson = await db.SchemaSlots
 			.AsNoTracking()
-			.Where(s => s.Id == schemaSlotId && s.Weekday == date.DayOfWeek)
-			.RunningOn(date)
+			.Where(s => s.Id == schemaSlotId && s.Weekday == date.DayOfWeek && inUse.Contains(s.SchemaId))
 			.Select(s => new { s.Id, s.Schema.ClassId, s.TimeSlot.StartTime, s.TimeSlot.EndTime })
 			.FirstOrDefaultAsync(cancellationToken);
 
@@ -550,12 +550,13 @@ public sealed class SubstituteService(AppDbContext db, WeekPlanService weekPlans
 			.Select(a => new AbsenceBooking(a.StaffId, a.Date, a.EndDate ?? a.Date, a.StartTime, a.EndTime))
 			.ToListAsync(cancellationToken);
 
+		var timeline = await ActiveSchemas.LoadAsync(db, cancellationToken);
+		var inUse = timeline.Between(first, last);
 		var lessons = await db.SchemaSlots
 			.AsNoTracking()
-			.RunningBetween(first, last)
-			.Where(s => weekdays.Contains(s.Weekday))
+			.Where(s => inUse.Contains(s.SchemaId) && weekdays.Contains(s.Weekday))
 			.Select(s => new ScheduledLesson(
-				s.Weekday, s.Schema.StartDate, s.Schema.EndDate,
+				s.Weekday, s.SchemaId,
 				new LessonBooking(s.Id, s.TimeSlot.StartTime, s.TimeSlot.EndTime, s.TeacherId, s.AideId, s.Schema.Class.Name, s.Course.Name)))
 			.ToListAsync(cancellationToken);
 
@@ -571,7 +572,7 @@ public sealed class SubstituteService(AppDbContext db, WeekPlanService weekPlans
 					s.SubstituteTeacherId, s.SubstituteAideId, s.WeekPlan.Class.Name, s.SchemaSlot.Course.Name)))
 			.ToListAsync(cancellationToken);
 
-		return new Bookings(absences, lessons, covering);
+		return new Bookings(absences, lessons, covering, timeline);
 	}
 
 	/// <summary>ISO year and week as one comparable number (2026 week 41 → 202641), so a set of weeks filters in SQL.</summary>
@@ -588,12 +589,13 @@ public sealed class SubstituteService(AppDbContext db, WeekPlanService weekPlans
 		Guid SchemaSlotId, TimeOnly StartTime, TimeOnly EndTime, Guid? FirstStaffId, Guid? SecondStaffId, string ClassName, string CourseName);
 
 	/// <summary>A recurring lektion, held on its weekday while its schema is active.</summary>
-	private sealed record ScheduledLesson(DayOfWeek Weekday, DateOnly? SchemaStart, DateOnly? SchemaEnd, LessonBooking Booking);
+	private sealed record ScheduledLesson(DayOfWeek Weekday, Guid SchemaId, LessonBooking Booking);
 
 	/// <summary>Vikar cover booked on one weekday of one ISO week (<see cref="WeekKey"/>).</summary>
 	private sealed record CoverBooking(int WeekKey, DayOfWeek Weekday, LessonBooking Booking);
 
-	private sealed record Bookings(List<AbsenceBooking> Absences, List<ScheduledLesson> Lessons, List<CoverBooking> Covering)
+	private sealed record Bookings(
+		List<AbsenceBooking> Absences, List<ScheduledLesson> Lessons, List<CoverBooking> Covering, SchemaTimeline Timeline)
 	{
 		public DayBookings On(DateOnly date)
 		{
@@ -601,7 +603,7 @@ public sealed class SubstituteService(AppDbContext db, WeekPlanService weekPlans
 			return new DayBookings(
 				Absences.Where(a => a.Date <= date && a.LastDate >= date).ToList(),
 				Lessons
-					.Where(l => l.Weekday == date.DayOfWeek && ActiveSchemas.Runs(l.SchemaStart, l.SchemaEnd, date))
+					.Where(l => l.Weekday == date.DayOfWeek && Timeline.InUse(l.SchemaId, date))
 					.Select(l => l.Booking)
 					.ToList(),
 				Covering.Where(c => c.WeekKey == weekKey && c.Weekday == date.DayOfWeek).Select(c => c.Booking).ToList());

@@ -77,9 +77,10 @@ public sealed class StatsController(
 
 		// Hours per course per class (active schemas only). One row per lektion with just the
 		// columns the sums need, instead of six split queries loading whole entities.
+		var inUse = await ActiveSchemas.InUseOnAsync(db, today, cancellationToken);
 		var activeSlots = await db.SchemaSlots
 			.AsNoTracking()
-			.RunningOn(today)
+			.Where(s => inUse.Contains(s.SchemaId))
 			.Select(s => new
 			{
 				s.CourseId,
@@ -183,9 +184,10 @@ public sealed class StatsController(
 		var today = SchoolDayCalendar.Today();
 		var weekday = today.DayOfWeek;
 
+		var inUse = await ActiveSchemas.InUseOnAsync(db, today, cancellationToken);
 		var mySlots = await db.SchemaSlots
 			.AsNoTracking()
-			.RunningOn(today)
+			.Where(s => inUse.Contains(s.SchemaId))
 			.Where(s => s.Weekday == weekday)
 			.Where(s => s.TeacherId == staff.Id || s.AideId == staff.Id)
 			.OrderBy(s => s.TimeSlot.StartTime)

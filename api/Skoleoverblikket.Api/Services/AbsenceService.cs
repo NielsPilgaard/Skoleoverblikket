@@ -734,9 +734,10 @@ public sealed class AbsenceService(
 
 		// Every lektion today across the school: a few hundred rows at most, and the class's last
 		// lektion is needed for the end-of-day check anyway.
+		var inUse = await ActiveSchemas.InUseOnAsync(db, today, cancellationToken);
 		var lessons = await db.SchemaSlots
 			.AsNoTracking()
-			.RunningOn(today)
+			.Where(s => inUse.Contains(s.SchemaId))
 			.Where(s => s.Weekday == today.DayOfWeek)
 			.Select(s => new
 			{
@@ -1160,9 +1161,9 @@ public sealed class AbsenceService(
 		var day = date.ToDateTime(TimeOnly.MinValue);
 		var isoYear = ISOWeek.GetYear(day);
 		var isoWeek = ISOWeek.GetWeekOfYear(day);
+		var schemaId = await ActiveSchemas.ForClassOnAsync(db, classId, date, cancellationToken);
 		var lessonIds = db.SchemaSlots
-			.RunningOn(date)
-			.Where(s => s.Weekday == date.DayOfWeek && s.Schema.ClassId == classId)
+			.Where(s => s.SchemaId == schemaId && s.Weekday == date.DayOfWeek)
 			.Select(s => s.Id);
 		return await db.WeekPlanSlots.AnyAsync(w =>
 			w.WeekPlan.IsoYear == isoYear
