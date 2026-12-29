@@ -129,7 +129,7 @@ public sealed class WeekPlanController(AppDbContext db, ITenantContext tenant, I
 			}
 		}
 
-		var activeSchemaId = schemaId ?? await ActiveSchemas.ForClassOnAsync(db, classId, SchoolDayCalendar.Today(), cancellationToken);
+		var activeSchemaId = schemaId ?? await ActiveSchemas.ForClassInWeekAsync(db, classId, weekStart, cancellationToken);
 		var activeSchema = await db.Schemas.AsNoTracking().FirstOrDefaultAsync(s => s.ClassId == classId && s.Id == activeSchemaId, cancellationToken);
 
 		if (activeSchema is null)
@@ -253,7 +253,8 @@ public sealed class WeekPlanController(AppDbContext db, ITenantContext tenant, I
 			return NotFound();
 		}
 
-		var activeSchemaId = schemaId ?? await ActiveSchemas.ForClassOnAsync(db, classId, SchoolDayCalendar.Today(), cancellationToken);
+		var weekStart = DateOnly.FromDateTime(ISOWeek.ToDateTime(isoYear.Value, isoWeek.Value, DayOfWeek.Monday));
+		var activeSchemaId = schemaId ?? await ActiveSchemas.ForClassInWeekAsync(db, classId, weekStart, cancellationToken);
 		var activeSchema = await db.Schemas.FirstOrDefaultAsync(s => s.ClassId == classId && s.Id == activeSchemaId, cancellationToken);
 
 		var schemaSlot = activeSchema is null

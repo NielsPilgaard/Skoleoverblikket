@@ -41,6 +41,19 @@ public static class ActiveSchemas
 		(await LoadAsync(db, cancellationToken, [classId])).ForClassOn(classId, date);
 
 	/// <summary>
+	/// The skema the ugeplan shows for a week: today's, and for a week to come the one the class follows that Monday,
+	/// or by Friday when it starts during the week. A week without any shows today's.
+	/// </summary>
+	public static async Task<Guid?> ForClassInWeekAsync(
+		AppDbContext db, Guid classId, DateOnly monday, CancellationToken cancellationToken)
+	{
+		var timeline = await LoadAsync(db, cancellationToken, [classId]);
+		var today = SchoolDayCalendar.Today();
+		return (monday > today ? timeline.ForClassOn(classId, monday) ?? timeline.ForClassOn(classId, monday.AddDays(4)) : null)
+			?? timeline.ForClassOn(classId, today);
+	}
+
+	/// <summary>
 	/// The skema a link to "the class's skema" opens: the one the class follows today (Danish date), else the one
 	/// it would follow first of the rest. Classes without a skema are missing from the result.
 	/// </summary>
