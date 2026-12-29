@@ -1,5 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
+using System.Security.Cryptography;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Skoleoverblikket.Api.Data;
 using Skoleoverblikket.Api.Models;
@@ -22,8 +24,8 @@ public sealed record ScheduleImportRequest(
 	DateOnly StartDate,
 	[Required, MaxLength(7000)] IReadOnlyList<ScheduleImportChoice> Choices);
 
-/// <param name="ConfirmedLosses">How many entries of <see cref="ScheduleImportPreview.Lost"/> the admin has seen and accepted.</param>
-public sealed record ApplyScheduleImportRequest([Required] ScheduleImportRequest Import, int ConfirmedLosses);
+/// <param name="ConfirmedLosses">The <see cref="ScheduleImportPreview.LostVersion"/> of the list the admin has seen and accepted.</param>
+public sealed record ApplyScheduleImportRequest([Required] ScheduleImportRequest Import, [StringLength(100)] string? ConfirmedLosses);
 
 /// <param name="Action">Null when we can't tell what it is, and the admin has to answer.</param>
 public sealed record ScheduleImportItemDto(
@@ -62,6 +64,7 @@ public sealed record LostContentDto(
 	string ClassName, DayOfWeek Weekday, TimeOnly StartTime, string CourseName, IReadOnlyList<LostDateDto> Dates, int EarlierWeeks);
 
 /// <summary>Everything after <paramref name="TimeSlots"/> is empty until every item has an answer.</summary>
+/// <param name="LostVersion">Stands for exactly what <paramref name="Lost"/> says. Null when nothing is lost.</param>
 public sealed record ScheduleImportPreview(
 	IReadOnlyList<ScheduleImportItemDto> Items,
 	IReadOnlyList<TimeSlotDto> TimeSlots,
@@ -69,7 +72,8 @@ public sealed record ScheduleImportPreview(
 	IReadOnlyList<ConflictInfo> Conflicts,
 	IReadOnlyList<SharedLessonDto> Shared,
 	IReadOnlyList<LeftOutLessonDto> LeftOut,
-	IReadOnlyList<LostContentDto> Lost);
+	IReadOnlyList<LostContentDto> Lost,
+	string? LostVersion);
 
 public sealed record ScheduleImportResult(int ClassCount, int LessonCount);
 
@@ -83,6 +87,7 @@ public sealed class ScheduleImportService(
 	AppDbContext db,
 	ITenantContext tenant,
 	SchemaService schemas,
+	WeekPlanService weekPlans,
 	TimeSlotService timeSlots,
 	ConflictDetectionService conflicts,
 	ClassService classes,
@@ -104,7 +109,7 @@ public sealed class ScheduleImportService(
 		public Target? Find(ScheduleImportKind kind, string? key) => key is null ? null : Targets.GetValueOrDefault((kind, key));
 	}
 
-	private sealed record CurrentSchema(Guid Id, string Name, DateOnly? StartDate);
+	private sealed record CurrentSchema(Guid Id, string Name, DateOnly? StartDate, DateOnly? EndDate);
 
 	private sealed record ClassPlan(
 		Target Class, CurrentSchema? Current, bool InPlace, DateOnly StartDate, List<TimeSlot> TimeSlots, ScheduleImportPlan.Result Result);
@@ -121,12 +126,13 @@ public sealed class ScheduleImportService(
 		var lessonDtos = names.SchoolLessons.ConvertAll(s => new TimeSlotDto(s.Id, s.ClassId, s.SortOrder, s.StartTime, s.EndTime, s.Label, s.IsBreak));
 		if (names.Items.Exists(i => i.Action is null))
 		{
-			return (Status.Ok, new ScheduleImportPreview(names.Items, lessonDtos, [], [], [], [], []));
+			return (Status.Ok, new ScheduleImportPreview(names.Items, lessonDtos, [], [], [], [], [], null));
 		}
 
 		var plans = await PlanAsync(request, names, cancellationToken);
 		var labels = await LabelsAsync(names, cancellationToken);
 		var (conflictInfos, shared) = await CheckConflictsAsync(plans, labels, cancellationToken);
+		var lost = await FindLostContentAsync(plans, labels, cancellationToken);
 		return (Status.Ok, new ScheduleImportPreview(
 			names.Items,
 			lessonDtos,
@@ -137,7 +143,8 @@ public sealed class ScheduleImportService(
 				p.Class.Name, l.Row.Source.Weekday, l.Row.Source.Period,
 				l.Row.CourseId is { } courseId ? labels[courseId] : l.Row.Source.CourseKey,
 				l.Row.Teacher?.Name ?? l.Row.Source.TeacherKey, l.Reason))],
-			await FindLostContentAsync(plans, labels, cancellationToken)));
+			lost,
+			VersionOf(lost)));
 	}
 
 	/// <summary>All of the school's klasser are saved, or none.</summary>
@@ -157,9 +164,12 @@ public sealed class ScheduleImportService(
 			return (Status.Unanswered, null);
 		}
 
+		// Held from here until the commit, so nothing is written in an ugeplan after the check and deleted unseen.
+		await schemas.LockAllAsync(cancellationToken);
 		var plans = await PlanAsync(request.Import, names, cancellationToken);
+		await weekPlans.LockContentAsync(FindAffected(plans).ConvertAll(a => a.Slot.Id), cancellationToken);
 		var lost = await FindLostContentAsync(plans, await LabelsAsync(names, cancellationToken), cancellationToken);
-		if (lost.Count > request.ConfirmedLosses)
+		if (lost.Count > 0 && VersionOf(lost) != request.ConfirmedLosses)
 		{
 			return (Status.LosesContent, null);
 		}
@@ -307,7 +317,7 @@ public sealed class ScheduleImportService(
 		var timeline = await ActiveSchemas.LoadAsync(db, cancellationToken, classIds);
 		var schemaById = await db.Schemas.AsNoTracking()
 			.Where(s => classIds.Contains(s.ClassId))
-			.ToDictionaryAsync(s => s.Id, s => new CurrentSchema(s.Id, s.Name, s.StartDate), cancellationToken);
+			.ToDictionaryAsync(s => s.Id, s => new CurrentSchema(s.Id, s.Name, s.StartDate, s.EndDate), cancellationToken);
 		var currentByClass = classIds.ToDictionary(
 			id => id,
 			id => timeline.ForClassOn(id, request.StartDate > today ? request.StartDate : today) is { } schemaId ? schemaById[schemaId] : null);
@@ -405,7 +415,7 @@ public sealed class ScheduleImportService(
 			.Where(g => g.Count() > 1)
 			.ToList();
 
-		var own = new List<ConflictLesson>();
+		var own = new List<(ConflictLesson Lesson, DateOnly? Until)>();
 		var sourceById = new Dictionary<Guid, (string? Key, DayOfWeek Weekday, int Period)>();
 		foreach (var (plan, planned) in lessons)
 		{
@@ -413,24 +423,39 @@ public sealed class ScheduleImportService(
 			var time = plan.TimeSlots.Find(s => s.Id == lesson.TimeSlotId)!;
 			var id = Guid.NewGuid();
 			sourceById.Add(id, (lesson.ExternalKey, lesson.Weekday, planned.Period));
-			own.Add(new ConflictLesson(
+			own.Add((new ConflictLesson(
 				id, lesson.Weekday, time.StartTime, time.EndTime,
 				lesson.TeacherId, labels[lesson.TeacherId],
 				lesson.RoomId, Label(labels, lesson.RoomId),
 				lesson.AideId, Label(labels, lesson.AideId),
-				labels[lesson.CourseId], plan.Class.Name));
+				labels[lesson.CourseId], plan.Class.Name), plan.Current?.EndDate));
 		}
 
 		var from = plans.Select(p => p.StartDate).Append(SchoolDayCalendar.Today()).Max();
-		var others = await conflicts.GetLessonsOfOthersAsync(plans.ConvertAll(p => p.Class.Id), from, cancellationToken);
+		var found = ConflictDetectionService.Find(own.ConvertAll(l => l.Lesson), []).ToList();
+		// Changed or replaced, a skema keeps its end date. Another klasse's skema after that doesn't meet it.
+		foreach (var period in own.GroupBy(l => l.Until, l => l.Lesson))
+		{
+			var others = await conflicts.GetLessonsOfOthersAsync(plans.ConvertAll(p => p.Class.Id), from, period.Key, cancellationToken);
+			found.AddRange(ConflictDetectionService.FindBetween([.. period], others));
+		}
+
 		bool IsShared(ConflictInfo c) =>
 			sourceById.TryGetValue(c.SlotAId, out var a) && sourceById.TryGetValue(c.SlotBId, out var b) && a.Key is not null && a == b;
 
 		return (
-			[.. ConflictDetectionService.Find(own, others).Where(c => !IsShared(c))],
+			[.. found.Where(c => !IsShared(c))],
 			[.. together.Select(g => new SharedLessonDto(
 				g.Key.Weekday, g.Key.Period, labels[g.First().Planned.Lesson.CourseId], [.. g.Select(l => l.Plan.Class.Name)]))]);
 	}
+
+	/// <summary>Lektioner that go away, and those that get a new time.</summary>
+	private static List<(ClassPlan Plan, ScheduleImportPlan.Existing Slot, bool IsRemoved)> FindAffected(List<ClassPlan> plans) =>
+		[.. plans.SelectMany(p => p.Result.Removed.Select(e => (p, e, true))
+			.Concat(p.Result.Lessons.Where(l => l.IsMoved).Select(l => (p, l.Current!, false))))];
+
+	private static string? VersionOf(IReadOnlyList<LostContentDto> lost) =>
+		lost.Count == 0 ? null : Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(lost)));
 
 	/// <summary>
 	/// Ugeplan content and vikarer the import takes away. A lektion removed from a skema takes all its weeks with it.
@@ -440,8 +465,8 @@ public sealed class ScheduleImportService(
 		List<ClassPlan> plans, Dictionary<Guid, string> labels, CancellationToken cancellationToken)
 	{
 		var today = SchoolDayCalendar.Today();
-		var affected = plans.SelectMany(p => p.Result.Removed.Select(e => (Plan: p, Slot: e, IsRemoved: true))
-			.Concat(p.Result.Lessons.Where(l => l.IsMoved).Select(l => (Plan: p, Slot: l.Current!, IsRemoved: false)))).ToList();
+		var monday = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
+		var affected = FindAffected(plans);
 		var ids = affected.ConvertAll(a => a.Slot.Id);
 		var content = (await db.WeekPlanSlots.AsNoTracking()
 			.Where(s => ids.Contains(s.SchemaSlotId))
@@ -469,7 +494,8 @@ public sealed class ScheduleImportService(
 				.Where(d => d.HasWeekPlan || d.Substitutes.Count > 0)
 				.OrderBy(d => d.Date)
 				.ToList();
-			var from = plan.InPlace ? today : plan.StartDate;
+			// A moved lektion loses this week's vikarer from Monday on, see SubstituteService.ClearFromThisWeekAsync.
+			var from = !plan.InPlace ? plan.StartDate : isRemoved ? today : monday;
 			var dates = days.Where(d => d.Date >= from).ToList();
 			var earlier = isRemoved && plan.InPlace ? days.Count - dates.Count : 0;
 			if (dates.Count > 0 || earlier > 0)

@@ -5,10 +5,14 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Skoleoverblikket.Api.Controllers;
+using Skoleoverblikket.Api.Data;
 using Skoleoverblikket.Api.IntegrationTests.Infrastructure;
 using Skoleoverblikket.Api.Models;
 using Skoleoverblikket.Api.Services;
+using Skoleoverblikket.Api.Tenancy;
 
 namespace Skoleoverblikket.Api.IntegrationTests;
 
@@ -98,6 +102,27 @@ public sealed class ScheduleImportTests(ApiFactory factory)
 
 		await Assert.That(schedule.Classes.Select(c => c.Name)).IsEquivalentTo(new[] { "2A", "2B", "3. klasse" });
 		await Assert.That(schedule.Rooms.Select(r => r.Name)).IsEquivalentTo(new[] { "L1", "L2", "Musik" });
+	}
+
+	[Test]
+	[Arguments("Hansen", "Hans", "Hans Hansen")]
+	[Arguments("Hansen, Hans", "Hans", "Hansen, Hans")]
+	[Arguments("Anne Marie Holm", "Anne Marie", "Anne Marie Holm")]
+	public async Task Read_AddsTheFirstName_OnlyWhenItIsMissing(string fullName, string firstName, string expected)
+	{
+		var schedule = await ReadAsync(
+			("GPU001.TXT", Latin1("1,\"3A\",\"HH\",\"DA\",\"\",1,1")),
+			("GPU004.TXT", Latin1($"\"HH\",\"{fullName}\"{new string(',', 27)}\"{firstName}\"")));
+
+		await Assert.That(schedule.Teachers.Single().Name).IsEqualTo(expected);
+	}
+
+	[Test]
+	public async Task Read_RefusesALessonNumberTooLongToCompare()
+	{
+		var response = await PostFilesAsync(_admin, ("GPU001.TXT", Latin1($"{new string('1', 95)},\"3A\",\"MHJ\",\"DA\",\"\",1,1")));
+
+		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.UnsupportedMediaType);
 	}
 
 	[Test]
@@ -211,6 +236,19 @@ public sealed class ScheduleImportTests(ApiFactory factory)
 	}
 
 	[Test]
+	public async Task Import_TwoLessonsOfTheSameFagSwapTimes_AndEachKeepsItsUgeplan()
+	{
+		await ApplyAsync(new(Schedule(["12;3A;LK;MA;;1;1", "13;3A;LK;MA;;2;1"]), Today, []));
+		var monday = (await ActiveLessonsAsync(_class3A)).Single(l => l.Weekday == DayOfWeek.Monday);
+		await WriteWeekPlanAsync(_class3A, monday.Id, LaterMonday, "Brøker");
+
+		await ApplyAsync(new(Schedule(["12;3A;LK;MA;;2;1", "13;3A;LK;MA;;1;1"]), Today, []));
+
+		await Assert.That((await WeekPlanAsync(_class3A, LaterMonday)).Slots.Single(s => s.Description == "Brøker").Weekday)
+			.IsEqualTo(DayOfWeek.Tuesday);
+	}
+
+	[Test]
 	public async Task Import_ThatDeletesUgeplanOrVikar_SaysSo_AndNeedsAConfirmation()
 	{
 		await ApplyAsync(new(Schedule(["12;3A;MHJ;DA;;1;1", "13;3A;LK;MA;;2;1", "14;3A;LK;MA;;3;1"]), Today, []));
@@ -235,13 +273,86 @@ public sealed class ScheduleImportTests(ApiFactory factory)
 		await Assert.That((lostVikar.Date, lostVikar.HasWeekPlan, lostVikar.Substitutes.Single()))
 			.IsEqualTo((LaterMonday.AddDays(1), false, "Vera Vikar"));
 
-		await Assert.That((await ApplyRawAsync(request, confirmedLosses: 1)).StatusCode).IsEqualTo(HttpStatusCode.Conflict);
+		await Assert.That((await ApplyRawAsync(request)).StatusCode).IsEqualTo(HttpStatusCode.Conflict);
+
+		// Another week of the same lektion is written after the admin saw the list: still two lektioner, but not the same loss.
+		var seen = (await PreviewAsync(request)).LostVersion;
+		await WriteWeekPlanAsync(_class3A, removed.Id, LaterMonday.AddDays(7), "Læs kapitel 4");
+		await Assert.That((await ApplyRawAsync(request, seen)).StatusCode).IsEqualTo(HttpStatusCode.Conflict);
 		await Assert.That(await ActiveLessonsAsync(_class3A)).IsEquivalentTo(before);
 
-		await ApplyAsync(request, confirmedLosses: 2);
+		await ApplyAsync(request, (await PreviewAsync(request)).LostVersion);
 		await Assert.That((await ActiveLessonsAsync(_class3A)).Select(l => l.Id)).DoesNotContain(removed.Id);
 		var movedPlan = (await WeekPlanAsync(_class3A, LaterMonday)).Slots.Single(s => s.SchemaSlotId == moved.Id);
 		await Assert.That((movedPlan.Description, movedPlan.SubstituteTeacherId)).IsEqualTo(("Brøker", (Guid?)null));
+	}
+
+	[Test]
+	public async Task Import_WaitsForAnUgeplanBeingSaved_AndDoesNotDeleteItUnseen()
+	{
+		await ApplyAsync(new(Schedule(["12;3A;MHJ;DA;;1;1", "13;3A;LK;MA;;2;1"]), Today, []));
+		var removed = (await ActiveLessonsAsync(_class3A)).Single(l => l.CourseId == _dansk);
+		var written = await WriteWeekPlanAsync(_class3A, removed.Id, LaterMonday, "");
+		var request = new ScheduleImportRequest(Schedule(["13;3A;LK;MA;;2;1"]), Today, []);
+		await Assert.That((await PreviewAsync(request)).Lost).IsEmpty();
+
+		await using var scope = factory.Services.CreateAsyncScope();
+		scope.ServiceProvider.GetRequiredService<HttpTenantContext>().UseBackgroundTenant(_tenantId);
+		var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+		await using var transaction = await db.Database.BeginTransactionAsync();
+		await db.WeekPlanSlots.Where(s => s.Id == written.Id).ExecuteUpdateAsync(set => set.SetProperty(s => s.Description, "Læs kapitel 3"));
+		var import = ApplyRawAsync(request);
+		var deadline = DateTime.UtcNow.AddSeconds(15);
+		while (await db.Database.SqlQuery<int>(
+			$"SELECT count(*)::int AS \"Value\" FROM pg_stat_activity WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid))").SingleAsync() == 0)
+		{
+			await Assert.That(import.IsCompleted || DateTime.UtcNow > deadline).IsFalse().Because("the import should wait for the save");
+			await Task.Delay(20);
+		}
+
+		await transaction.CommitAsync();
+
+		await Assert.That((await import).StatusCode).IsEqualTo(HttpStatusCode.Conflict);
+		await Assert.That((await WeekPlanAsync(_class3A, LaterMonday)).Slots.Single(s => s.SchemaSlotId == removed.Id).Description)
+			.IsEqualTo("Læs kapitel 3");
+	}
+
+	[Test]
+	public async Task Preview_SaysThatAMovedLessonLosesItsVikarFromThisMondayOn()
+	{
+		await ApplyAsync(new(Schedule(["12;3A;MHJ;DA;;1;1"]), Today, []));
+		var thisMonday = Today.AddDays(-(((int)Today.DayOfWeek + 6) % 7));
+		var vikar = await TestDataBuilder.CreateStaffAsync(factory.Services, _tenantId, "Vera Vikar", StaffRole.Substitute);
+		var slot = await WriteWeekPlanAsync(_class3A, (await ActiveLessonsAsync(_class3A)).Single().Id, thisMonday, "Diktat");
+		(await _admin.PutAsJsonAsync($"/api/v1/week-plans/{slot.WeekPlanId}/slots/{slot.Id}/substitute", new AssignSubstituteRequest(vikar.Id, null)))
+			.EnsureSuccessStatusCode();
+
+		var lost = (await PreviewAsync(new(Schedule(["12;3A;MHJ;DA;;5;1"]), Today, []))).Lost.Single();
+
+		await Assert.That((lost.Dates.Single().Date, lost.Dates.Single().Substitutes.Single())).IsEqualTo((thisMonday, "Vera Vikar"));
+	}
+
+	[Test]
+	public async Task Import_FromAWednesday_ShowsBothSkemaerInThatWeeksUgeplan()
+	{
+		await ApplyAsync(new(Schedule(["12;3A;MHJ;DA;;1;1", "13;3A;LK;MA;;4;1"]), Today, []));
+		var thursday = (await ActiveLessonsAsync(_class3A)).Single(l => l.Weekday == DayOfWeek.Thursday);
+		await WriteWeekPlanAsync(_class3A, thursday.Id, LaterMonday, "Brøker");
+
+		await ApplyAsync(new(Schedule(["12;3A;LK;DA;;1;1", "13;3A;LK;MA;;4;1"]), LaterMonday.AddDays(2), []));
+
+		var week = (await WeekPlanAsync(_class3A, LaterMonday)).Slots;
+		var newSchema = (await SchemasAsync(_class3A)).Single(s => !s.ActiveToday);
+		var newThursday = (await LessonsAsync(_class3A, newSchema.Id)).Single(l => l.Weekday == DayOfWeek.Thursday);
+		var oldMonday = (await ActiveLessonsAsync(_class3A)).Single(l => l.Weekday == DayOfWeek.Monday);
+		await Assert.That(week.Select(s => (s.SchemaSlotId, s.Description)))
+			.IsEquivalentTo([(oldMonday.Id, (string?)null), (newThursday.Id, "Brøker")]);
+
+		// And what is written for the new days is saved on the new skema.
+		await WriteWeekPlanAsync(_class3A, newThursday.Id, LaterMonday, "Procent");
+		var toOld = await _admin.PutAsJsonAsync(WeekPlanUrl(_class3A, LaterMonday, "/slots"),
+			new WeekPlanController.UpsertWeekPlanSlotRequest(thursday.Id, "Væk", null, null), Json);
+		await Assert.That(toOld.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
 	}
 
 	[Test]
@@ -258,7 +369,7 @@ public sealed class ScheduleImportTests(ApiFactory factory)
 		var preview = await PreviewAsync(request);
 		await Assert.That(preview.Classes.Single().NewSchemaFrom).IsEqualTo(LaterMonday);
 		await Assert.That(preview.Lost.Single().CourseName).IsEqualTo("Matematik");
-		await ApplyAsync(request, confirmedLosses: 1);
+		await ApplyAsync(request, preview.LostVersion);
 
 		var schemas = await SchemasAsync(_class3A);
 		await Assert.That(schemas.Count).IsEqualTo(2);
@@ -316,6 +427,23 @@ public sealed class ScheduleImportTests(ApiFactory factory)
 		await Assert.That(shared.ClassNames).IsEquivalentTo(["3.a", "3B"]);
 		await Assert.That(preview.Conflicts.Select(c => (c.ResourceName, c.Weekday, c.SlotAClassName, c.SlotBClassName))).IsEquivalentTo(
 			[("Lars Krog", DayOfWeek.Tuesday, "3.a", "3B"), ("Mette Holm Jensen", DayOfWeek.Wednesday, "3.a", "5.c")]);
+	}
+
+	[Test]
+	public async Task Preview_IgnoresSkemaerThatStartAfterThisOneEnds()
+	{
+		var end = Today.AddDays(30);
+		await TestDataBuilder.CreateSchemaAsync(factory.Services, _tenantId, _class3A, "I år", null, end);
+		var other = await TestDataBuilder.CreateClassAsync(factory.Services, _tenantId, "5.c");
+		foreach (var (from, weekday) in new[] { (end, DayOfWeek.Monday), (end.AddDays(1), DayOfWeek.Tuesday) })
+		{
+			var schema = await TestDataBuilder.CreateSchemaAsync(factory.Services, _tenantId, other.Id, $"Fra {from}", from, null);
+			await TestDataBuilder.CreateSchemaSlotAsync(factory.Services, _tenantId, schema.Id, _times[0].Id, _dansk, _mette, weekday);
+		}
+
+		var preview = await PreviewAsync(new(Schedule(["12;3A;MHJ;DA;;1;1", "13;3A;MHJ;DA;;2;1"]), Today, []));
+
+		await Assert.That(preview.Conflicts.Select(c => c.Weekday)).IsEquivalentTo([DayOfWeek.Monday]);
 	}
 
 	[Test]
@@ -483,10 +611,10 @@ public sealed class ScheduleImportTests(ApiFactory factory)
 		return (await response.Content.ReadFromJsonAsync<ScheduleImportPreview>(Json))!;
 	}
 
-	private Task<HttpResponseMessage> ApplyRawAsync(ScheduleImportRequest request, int confirmedLosses = 0, HttpClient? client = null) =>
+	private Task<HttpResponseMessage> ApplyRawAsync(ScheduleImportRequest request, string? confirmedLosses = null, HttpClient? client = null) =>
 		(client ?? _admin).PostAsJsonAsync($"{Url}/apply", new ApplyScheduleImportRequest(request, confirmedLosses), Json);
 
-	private async Task<ScheduleImportResult> ApplyAsync(ScheduleImportRequest request, int confirmedLosses = 0)
+	private async Task<ScheduleImportResult> ApplyAsync(ScheduleImportRequest request, string? confirmedLosses = null)
 	{
 		var response = await ApplyRawAsync(request, confirmedLosses);
 		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);

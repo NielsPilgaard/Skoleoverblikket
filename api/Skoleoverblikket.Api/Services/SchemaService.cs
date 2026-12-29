@@ -395,6 +395,18 @@ public sealed class SchemaService(
 		db.Schemas.AnyAsync(s => s.Id == schemaId && s.ClassId == classId, cancellationToken);
 
 	/// <summary>
+	/// Holds every skema of the school and its lektioner until the transaction ends: nobody can change them, or write
+	/// in the ugeplan for a lektion that has nothing yet, while an import works out what to delete.
+	/// </summary>
+	public async Task LockAllAsync(CancellationToken cancellationToken)
+	{
+		await db.Database.ExecuteSqlAsync(
+			$"SELECT 1 FROM \"Schemas\" WHERE \"TenantId\" = {tenant.TenantId} ORDER BY \"Id\" FOR NO KEY UPDATE", cancellationToken);
+		await db.Database.ExecuteSqlAsync(
+			$"SELECT 1 FROM \"SchemaSlots\" WHERE \"TenantId\" = {tenant.TenantId} ORDER BY \"Id\" FOR UPDATE", cancellationToken);
+	}
+
+	/// <summary>
 	/// Holds the schema until the transaction ends, so two people can't put a lektion in the same cell at once.
 	/// One of them would be hidden. False when the class has no such schema.
 	/// </summary>

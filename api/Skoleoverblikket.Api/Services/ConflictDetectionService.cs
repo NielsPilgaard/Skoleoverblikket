@@ -84,13 +84,13 @@ public sealed class ConflictDetectionService(AppDbContext db)
 	}
 
 	/// <summary>
-	/// The lektioner of every klasse but these, in skemaer followed on some day from the date on. For
-	/// comparing with lektioner that aren't saved yet.
+	/// The lektioner of every klasse but these, in skemaer followed on some day of the period. For comparing with
+	/// lektioner that aren't saved yet. No end date is open-ended.
 	/// </summary>
 	public async Task<IReadOnlyList<ConflictLesson>> GetLessonsOfOthersAsync(
-		IReadOnlyCollection<Guid> exceptClassIds, DateOnly from, CancellationToken cancellationToken)
+		IReadOnlyCollection<Guid> exceptClassIds, DateOnly from, DateOnly? to, CancellationToken cancellationToken)
 	{
-		var inUse = (await ActiveSchemas.LoadAsync(db, cancellationToken)).Between(from, null);
+		var inUse = (await ActiveSchemas.LoadAsync(db, cancellationToken)).Between(from, to);
 		return await db.SchemaSlots
 			.AsNoTracking()
 			.Where(s => inUse.Contains(s.SchemaId) && !exceptClassIds.Contains(s.Schema.ClassId))
@@ -104,10 +104,20 @@ public sealed class ConflictDetectionService(AppDbContext db)
 		var conflicts = new List<ConflictInfo>();
 		for (var i = 0; i < own.Count; i++)
 		{
-			var a = own[i];
-
 			// Only the later ones of its own, so each pair is found once.
-			foreach (var b in own.Skip(i + 1).Concat(others))
+			conflicts.AddRange(FindBetween([own[i]], [.. own.Skip(i + 1), .. others]));
+		}
+
+		return conflicts;
+	}
+
+	/// <summary>Double bookings between the two lists, not those within one of them.</summary>
+	public static IReadOnlyList<ConflictInfo> FindBetween(IReadOnlyList<ConflictLesson> own, IReadOnlyList<ConflictLesson> others)
+	{
+		var conflicts = new List<ConflictInfo>();
+		foreach (var a in own)
+		{
+			foreach (var b in others)
 			{
 				if (a.Weekday != b.Weekday || a.StartTime >= b.EndTime || b.StartTime >= a.EndTime)
 				{

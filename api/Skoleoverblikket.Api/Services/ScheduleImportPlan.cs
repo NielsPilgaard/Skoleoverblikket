@@ -109,8 +109,9 @@ public static class ScheduleImportPlan
 	}
 
 	/// <summary>
-	/// Finds the lektion each one already is, best evidence first: same lesson in the same cell, same fag in the same
-	/// cell (a skema built by hand, or a new school year's lesson numbers), then the same lesson at another time.
+	/// Finds the lektion each one already is, best evidence first: same lesson in the same cell, the same lesson at
+	/// another time, then same fag in the same cell (a skema built by hand, or a new school year's lesson numbers).
+	/// In that order, two lektioner of the same fag that swap times each keep their own ugeplan.
 	/// </summary>
 	private static (List<Planned> Planned, List<Existing> Removed) Match(
 		List<(SchemaImportLesson Lesson, int Period)> lessons, IReadOnlyList<Existing> existing)
@@ -120,8 +121,8 @@ public static class ScheduleImportPlan
 		foreach (var isSame in new Func<SchemaImportLesson, Existing, bool>[]
 		{
 			(l, e) => IsSameCell(l, e) && l.ExternalKey is not null && l.ExternalKey == e.ExternalKey,
-			(l, e) => IsSameCell(l, e) && l.CourseId == e.CourseId,
 			(l, e) => l.CourseId == e.CourseId && l.ExternalKey is not null && l.ExternalKey == e.ExternalKey,
+			(l, e) => IsSameCell(l, e) && l.CourseId == e.CourseId,
 		})
 		{
 			for (var i = 0; i < lessons.Count; i++)

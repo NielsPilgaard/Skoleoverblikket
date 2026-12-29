@@ -12777,17 +12777,14 @@
         "additionalProperties": false
       },
       "ApplyScheduleImportRequest": {
-        "required": [
-          "confirmedLosses"
-        ],
         "type": "object",
         "properties": {
           "import": {
             "$ref": "#/components/schemas/ScheduleImportRequest"
           },
           "confirmedLosses": {
-            "type": "integer",
-            "format": "int32"
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -17612,6 +17609,10 @@
             "items": {
               "$ref": "#/components/schemas/LostContentDto"
             }
+          },
+          "lostVersion": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false

@@ -104,7 +104,7 @@ export type AffectedLessonDto = {
 
 export type ApplyScheduleImportRequest = {
     import?: ScheduleImportRequest;
-    confirmedLosses: number;
+    confirmedLosses?: string | null;
 };
 
 export type AssignAbsenceSubstituteRequest = {
@@ -1363,6 +1363,7 @@ export type ScheduleImportPreview = {
     shared?: Array<SharedLessonDto>;
     leftOut?: Array<LeftOutLessonDto>;
     lost?: Array<LostContentDto>;
+    lostVersion?: string | null;
 };
 
 export type ScheduleImportRequest = {

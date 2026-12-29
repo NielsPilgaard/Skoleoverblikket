@@ -79,6 +79,36 @@ public sealed class WeekPlanService(AppDbContext db, ITenantContext tenant, IObj
 	}
 
 	/// <summary>
+	/// The lektioner the klasse's ugeplan shows for the week that starts on <paramref name="monday"/>, with their time
+	/// slot and fag: each day from the skema the klasse follows that day, or all from <paramref name="schemaId"/>.
+	/// </summary>
+	public async Task<List<SchemaSlot>> GetLessonsAsync(
+		Guid classId, DateOnly monday, Guid? schemaId, CancellationToken cancellationToken)
+	{
+		var byDay = schemaId is null ? await ActiveSchemas.ForClassInWeekAsync(db, classId, monday, cancellationToken) : [];
+		var schemaIds = schemaId is { } chosen ? [chosen] : byDay.Values.Distinct().ToList();
+		var lessons = await db.SchemaSlots
+			.AsNoTracking()
+			.Include(s => s.TimeSlot)
+			.Include(s => s.Course)
+			.Where(s => s.Schema.ClassId == classId && schemaIds.Contains(s.SchemaId))
+			.ToListAsync(cancellationToken);
+		return lessons.FindAll(s => s.SchemaId == (schemaId ?? byDay[s.Weekday]));
+	}
+
+	/// <summary>
+	/// Holds what the ugeplan says about the lektioner until the transaction ends. A save under way finishes first,
+	/// and a later one waits.
+	/// </summary>
+	public Task LockContentAsync(IReadOnlyCollection<Guid> schemaSlotIds, CancellationToken cancellationToken)
+	{
+		var ids = schemaSlotIds.ToArray();
+		return db.Database.ExecuteSqlAsync(
+			$"SELECT 1 FROM \"WeekPlanSlots\" WHERE \"SchemaSlotId\" = ANY({ids}) AND \"TenantId\" = {tenant.TenantId} ORDER BY \"Id\" FOR UPDATE",
+			cancellationToken);
+	}
+
+	/// <summary>
 	/// Lets what the ugeplan says from the date on follow its lektioner into a new skema, saved by the caller.
 	/// Earlier days stay with the old skema's lektioner.
 	/// </summary>

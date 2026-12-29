@@ -14,6 +14,8 @@ roles: admin
 
 Ændrer I skemaet i Untis, så gør det samme igen. Lektionerne bliver opdateret, og ugeplanen følger med. Fjerner I en lektion, der står noget i ugeplanen for, viser vi det, før det bliver slettet.
 
+Filen fra Untis har numre på lektionerne, men ingen klokkeslæt. 1. lektion i Untis bliver den første lektion i jeres skoledag, og så videre. Se derfor efter under [**Indstillinger**](/indstillinger), at **Skoledag** passer med Untis, før du begynder, og tjek tiderne, når du ser ændringerne igennem.
+
 Filen fra Untis viser ikke, om en lektion kun ligger hver anden uge. Den kommer med i skemaet hver uge.
 
 Bruger I et andet skemaprogram, så tryk **få hjælp** øverst på [**Importer data**](/import), og skriv til os. Så sørger vi for, at jeres fil kan indlæses. Indtil da kan du indlæse én klasse ad gangen: Gå til [**Klasser**](/klasser), åbn klassens skema, og tryk **Importer skema**.

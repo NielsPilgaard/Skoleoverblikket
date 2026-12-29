@@ -14,13 +14,16 @@ public sealed record ScheduleItem(
 /// <summary>One line of the timetable. A lektion with two klasser or two lærere is on two lines with the same lesson key.</summary>
 /// <param name="LessonKey">Which lektion it is in the skemaprogram, the same from one export to the next.</param>
 public sealed record ScheduleRow(
-	[StringLength(100)] string? LessonKey,
+	[StringLength(ScheduleRow.MaxLessonKeyLength)] string? LessonKey,
 	[Required, StringLength(200, MinimumLength = 1)] string ClassKey,
 	[StringLength(200)] string? TeacherKey,
 	[StringLength(200)] string? CourseKey,
 	[StringLength(200)] string? RoomKey,
 	[EnumDataType(typeof(DayOfWeek))] DayOfWeek Weekday,
-	[Range(0, 99)] int Period);
+	[Range(0, 99)] int Period)
+{
+	public const int MaxLessonKeyLength = 100;
+}
 
 /// <summary>A whole school's skema, whatever program it comes from. Only what the lektioner use is listed.</summary>
 /// <param name="SkippedRows">Lines without a klasse or a time, such as meetings and lektioner not placed yet.</param>
@@ -105,7 +108,8 @@ public static partial class UntisReader
 			return (Status.TooLarge, null);
 		}
 
-		return lessons.Count == 0
+		// A lesson number that long is something else. Cut short, two could become the same lektion.
+		return lessons.Count == 0 || lessons.Exists(l => l.LessonKey?.Length > ScheduleRow.MaxLessonKeyLength)
 			? (Status.UnknownFormat, null)
 			: (Status.Ok, new ImportedSchedule(
 				WithOwnNames(Items(lessons.Select(l => l.ClassKey), tables.GetValueOrDefault(3), NameField)),
@@ -146,8 +150,11 @@ public static partial class UntisReader
 		{
 			(null, var full) => full,
 			(var first, null) => first,
-			var (first, full) => full.Contains(first, StringComparison.OrdinalIgnoreCase) ? full : $"{first} {full}",
+			// Whole words: "Hansen" doesn't have the first name of Hans Hansen.
+			var (first, full) => Words(first).Except(Words(full), StringComparer.OrdinalIgnoreCase).Any() ? $"{first} {full}" : full,
 		};
+
+	private static string[] Words(string name) => name.Split([' ', ','], StringSplitOptions.RemoveEmptyEntries);
 
 	private static (DayOfWeek Weekday, int Period)? TimeOf(string[] row) =>
 		int.TryParse(Field(row, 6), NumberStyles.None, CultureInfo.InvariantCulture, out var day) && day is >= 1 and <= 7

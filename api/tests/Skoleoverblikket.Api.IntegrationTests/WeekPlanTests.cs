@@ -95,6 +95,31 @@ public sealed class WeekPlanTests(ApiFactory factory)
 	}
 
 	[Test]
+	public async Task GetWeekPlan_AnEarlierWeek_ShowsTheSchemaFollowedThen()
+	{
+		var timeSlot = await TestDataBuilder.CreateTimeSlotAsync(_factory.Services, _tenantId,
+			new TimeOnly(8, 0), new TimeOnly(8, 45), sortOrder: 1);
+		var teacher = await TestDataBuilder.CreateStaffAsync(_factory.Services, _tenantId);
+		var before = await TestDataBuilder.CreateCourseAsync(_factory.Services, _tenantId, "Dansk");
+		var now = await TestDataBuilder.CreateCourseAsync(_factory.Services, _tenantId, "Tysk");
+		var klass = await TestDataBuilder.CreateClassAsync(_factory.Services, _tenantId);
+		// Followed until the Tuesday of the test week, Mon = 2025-03-03.
+		var old = await TestDataBuilder.CreateSchemaAsync(_factory.Services, _tenantId, klass.Id, "Før", null, new DateOnly(2025, 3, 4));
+		var current = await TestDataBuilder.CreateSchemaAsync(_factory.Services, _tenantId, klass.Id, "Nu", new DateOnly(2025, 3, 5), null);
+		foreach (var weekday in new[] { DayOfWeek.Tuesday, DayOfWeek.Wednesday })
+		{
+			await TestDataBuilder.CreateSchemaSlotAsync(_factory.Services, _tenantId, old.Id, timeSlot.Id, before.Id, teacher.Id, weekday);
+			await TestDataBuilder.CreateSchemaSlotAsync(_factory.Services, _tenantId, current.Id, timeSlot.Id, now.Id, teacher.Id, weekday);
+		}
+
+		var dto = await _client.GetFromJsonAsync<WeekPlanController.WeekPlanDto>(
+			$"/api/v1/classes/{klass.Id}/week-plan?isoYear={TestYear}&isoWeek={TestWeek}", JsonOpts);
+
+		await Assert.That(dto!.Slots.Select(s => (s.Weekday, s.CourseName)))
+			.IsEquivalentTo([(DayOfWeek.Tuesday, "Dansk"), (DayOfWeek.Wednesday, "Tysk")]);
+	}
+
+	[Test]
 	public async Task GetWeekPlan_HolidayWeek_IsHolidayWeekTrue()
 	{
 		var (klass, _) = await TestDataBuilder.CreateClassWithSchemaAsync(_factory.Services, _tenantId);

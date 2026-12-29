@@ -10,6 +10,7 @@ import type {
   ImportedSchedule,
   ScheduleImportChoice,
   ScheduleImportPreview,
+  ScheduleImportRequest,
 } from '../../api/generated/types.gen'
 import { SITE_URL } from '../../constants/site'
 import { pluralize } from '../../lib/pluralize'
@@ -58,20 +59,18 @@ export function ScheduleImportTab() {
   const [schedule, setSchedule] = useState<ImportedSchedule | null>(null)
   const [choices, setChoices] = useState<ScheduleImportChoice[]>([])
   const [preview, setPreview] = useState<ScheduleImportPreview | null>(null)
+  /** What the preview was made from. That is what gets saved, whatever is edited meanwhile. */
+  const [previewed, setPreviewed] = useState<ScheduleImportRequest | null>(null)
   const [step, setStep] = useState<'files' | 'names' | 'review'>('files')
   const queryClient = useQueryClient()
   const read = useMutation(postApiV1ScheduleImportReadMutation())
   const check = useMutation(postApiV1ScheduleImportPreviewMutation())
   const apply = useMutation(postApiV1ScheduleImportApplyMutation())
 
-  const loadPreview = async (
-    nextSchedule: ImportedSchedule,
-    nextChoices: ScheduleImportChoice[]
-  ) => {
-    const result = await check.mutateAsync({
-      body: { schedule: nextSchedule, startDate, choices: nextChoices },
-    })
+  const loadPreview = async (request: ScheduleImportRequest) => {
+    const result = await check.mutateAsync({ body: request })
     setPreview(result)
+    setPreviewed(request)
     setStep(result.items?.some((i) => !i.action) ? 'names' : 'review')
   }
 
@@ -116,14 +115,14 @@ export function ScheduleImportTab() {
         choices={choices}
         onChange={setChoices}
         onBack={() => setStep('files')}
-        onNext={() => run(() => loadPreview(schedule, choices))}
+        onNext={() => run(() => loadPreview({ schedule, startDate, choices }))}
         isPending={check.isPending}
         error={check.error ? (problemDetail(check.error) ?? 'Noget gik galt. Prøv igen.') : null}
       />
     )
   }
 
-  if (step === 'review' && schedule && preview) {
+  if (step === 'review' && schedule && previewed && preview) {
     return (
       <ScheduleImportReview
         preview={preview}
@@ -142,14 +141,11 @@ export function ScheduleImportTab() {
           run(async () => {
             try {
               await apply.mutateAsync({
-                body: {
-                  import: { schedule, startDate, choices },
-                  confirmedLosses: preview.lost?.length ?? 0,
-                },
+                body: { import: previewed, confirmedLosses: preview.lostVersion },
               })
             } catch (e) {
               // Someone wrote in an ugeplan meanwhile: show what would be lost now.
-              if (problemStatus(e) === 409) await loadPreview(schedule, choices)
+              if (problemStatus(e) === 409) await loadPreview(previewed)
               throw e
             }
             // Klasser, fag, medarbejdere, lokaler and every skema can have changed.
@@ -170,7 +166,7 @@ export function ScheduleImportTab() {
         run(async () => {
           const result = await read.mutateAsync({ body: { files } })
           setSchedule(result)
-          await loadPreview(result, choices)
+          await loadPreview({ schedule: result, startDate, choices })
         })
       }}
     >
@@ -248,11 +244,7 @@ export function ScheduleImportTab() {
         <p className="text-sm text-gray-600" data-testid="schedule-import-date-hint">
           {startDate <= today
             ? 'Klassernes nuværende skemaer bliver ændret.'
-            : `Klasserne får et nyt skema fra den dag, og det gamle slutter dagen før.${
-                new Date(`${startDate}T00:00:00`).getDay() === 1
-                  ? ''
-                  : ' Vælg helst en mandag, for ugeplanen viser ét skema om ugen.'
-              }`}
+            : 'Klasserne får et nyt skema fra den dag, og det gamle slutter dagen før.'}
         </p>
       </div>
 

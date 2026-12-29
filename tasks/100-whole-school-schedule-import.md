@@ -72,8 +72,8 @@ This is as much a sales promise as a feature. **Any school, whatever tool it use
 - **Answers are remembered** (`ScheduleImportMatch`), so the second import asks nothing. For a klasse only "Tag ikke med" is remembered, because 3A is another klasse after årsrul. "Tag ikke med" is an extra answer next to Opret and Vælg eksisterende.
 - **A lektion holds one lærer and one pædagog, and a klasse one lektion at a time.** Extra lærere and parallel lektioner are listed as left out. [106](106-project-lessons.md) and [94](94-hold-across-classes.md) make room for them.
 - **Shared lektioner** are listed apart in the preview. The skemabygger still shows them as double bookings until 94.
-- **Past ugeplan weeks** that disappear with a lektion are part of the warning too, not only future ones.
-- **Later start date**: ugeplan content and vikarer from that day follow into the new skema. The ugeplan showed today's skema for every week, so it now shows a coming week with the skema the klasse follows then. It holds one skema per week, so the page recommends a Monday.
+- **Past ugeplan weeks** that disappear with a lektion are part of the warning too, not only future ones. The confirmation covers exactly the list shown: if an ugeplan changes what is lost, the admin sees the new list first.
+- **Later start date**: ugeplan content and vikarer from that day follow into the new skema. The ugeplan showed today's skema for every week, so each day now shows the skema the klasse follows that day. A new skema can start on any weekday.
 - **Empty lokale or pædagog in the file** keeps what the lektion has, as in the other imports.
 
 Still open:

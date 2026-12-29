@@ -41,16 +41,20 @@ public static class ActiveSchemas
 		(await LoadAsync(db, cancellationToken, [classId])).ForClassOn(classId, date);
 
 	/// <summary>
-	/// The skema the ugeplan shows for a week: today's, and for a week to come the one the class follows that Monday,
-	/// or by Friday when it starts during the week. A week without any shows today's.
+	/// The skema the ugeplan shows for each day of a week: the one the class follows that day. A day without one
+	/// shows the first of the week's, and a week without any shows today's. Empty when there is none today either.
+	/// A skema without dates is often a draft, so it doesn't count for the days before today.
 	/// </summary>
-	public static async Task<Guid?> ForClassInWeekAsync(
+	public static async Task<Dictionary<DayOfWeek, Guid>> ForClassInWeekAsync(
 		AppDbContext db, Guid classId, DateOnly monday, CancellationToken cancellationToken)
 	{
 		var timeline = await LoadAsync(db, cancellationToken, [classId]);
 		var today = SchoolDayCalendar.Today();
-		return (monday > today ? timeline.ForClassOn(classId, monday) ?? timeline.ForClassOn(classId, monday.AddDays(4)) : null)
-			?? timeline.ForClassOn(classId, today);
+		var days = Enumerable.Range(0, 7).Select(monday.AddDays)
+			.Select(date => (date.DayOfWeek, SchemaId: timeline.ForClassOn(classId, date, onlyDated: date < today))).ToList();
+		return (days.Find(d => d.SchemaId is not null).SchemaId ?? timeline.ForClassOn(classId, today)) is { } other
+			? days.ToDictionary(d => d.DayOfWeek, d => d.SchemaId ?? other)
+			: [];
 	}
 
 	/// <summary>
@@ -100,9 +104,10 @@ public sealed class SchemaTimeline
 		classOf = schemas.ToDictionary(s => s.Id, s => s.ClassId);
 	}
 
-	public Guid? ForClassOn(Guid classId, DateOnly date) =>
+	/// <param name="onlyDated">Leaves out a skema with neither a start nor an end date.</param>
+	public Guid? ForClassOn(Guid classId, DateOnly date, bool onlyDated = false) =>
 		byClass.TryGetValue(classId, out var schemas)
-			? schemas.FirstOrDefault(s => Runs(s, date))?.Id
+			? schemas.FirstOrDefault(s => Runs(s, date) && !(onlyDated && s.StartDate is null && s.EndDate is null))?.Id
 			: null;
 
 	/// <summary>The class's skema the rule prefers, running or not. Null when it has none.</summary>

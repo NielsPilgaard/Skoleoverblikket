@@ -86,6 +86,10 @@ interface CourseDto {
 
 // ─── Course colors (matches SchemaBuilderPage) ────────────────────────────────
 
+type LessonTime = { startTime: string; endTime: string }
+const isSameTime = (a: LessonTime, b: LessonTime) =>
+  a.startTime === b.startTime && a.endTime === b.endTime
+
 const COURSE_COLORS = [
   'bg-blue-100 text-blue-800 border-blue-200',
   'bg-purple-100 text-purple-800 border-purple-200',
@@ -290,7 +294,8 @@ export default function WeekPlanPage() {
   const uniqueTimeSlots: GridRow[] = (() => {
     if (!weekPlanData) return []
     const lessonRows: GridRow[] = weekPlanData.slots
-      .filter((s, i, a) => a.findIndex((x) => x.timeSlotId === s.timeSlotId) === i)
+      // By clock time: when a new skema starts midweek, the same lektion has two time slots.
+      .filter((s, i, a) => a.findIndex((x) => isSameTime(x, s)) === i)
       .map((s) => ({
         kind: 'slot' as const,
         timeSlotId: s.timeSlotId,
@@ -467,7 +472,7 @@ export default function WeekPlanPage() {
                 {ts.kind === 'slot' &&
                   WEEKDAY_KEYS.map((dayKey, dayIdx) => {
                     const slot = weekPlanData.slots.find(
-                      (s) => s.timeSlotId === ts.timeSlotId && s.weekday === dayKey
+                      (s) => isSameTime(s, ts) && s.weekday === dayKey
                     )
                     const isHolidayCol = (weekPlanData.holidayDays ?? []).some(
                       (h) => h.weekday === dayKey

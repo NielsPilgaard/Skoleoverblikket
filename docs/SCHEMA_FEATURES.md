@@ -105,7 +105,7 @@ Conflicts are shown visually on the grid (highlight the conflicting cell) and in
 
 A skema runs from its start date to its end date, both included, and a missing date is open-ended. A class follows **one** skema a day, everywhere (schedules, hours, vikardækning, ugeplan, faglig dækning, reports, conflicts, "Aktiv nu"): of those running, the one that starts latest, and one without a start date comes last. When two start on the same day, or neither has a start date, the older one wins, so a new copy or draft never takes over by itself. Kopiér asks for the copy's period: next school year for the same class, the source's period for another class.
 
-Use `ActiveSchemas.InUseOnAsync`, `RunningByClassAsync` or `ForClassOnAsync` for one date, and `LoadAsync` for a `SchemaTimeline` when checking several dates or a period.
+Use `ActiveSchemas.InUseOnAsync`, `RunningByClassAsync` or `ForClassOnAsync` for one date, and `LoadAsync` for a `SchemaTimeline` when checking several dates or a period. The ugeplan uses `ForClassInWeekAsync`: each day shows the skema the class follows that day, so a new skema can start midweek.
 
 ---
 

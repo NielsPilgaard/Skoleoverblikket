@@ -16,7 +16,7 @@ namespace Skoleoverblikket.Api.Controllers;
 [ApiController]
 [Route("api/v1/classes/{classId:guid}/week-plan")]
 [Authorize]
-public sealed class WeekPlanController(AppDbContext db, ITenantContext tenant, IAuthorizationService authz, WeekPlanService weekPlans, IObjectStorage storage) : ControllerBase
+public sealed class WeekPlanController(AppDbContext db, IAuthorizationService authz, WeekPlanService weekPlans, IObjectStorage storage) : ControllerBase
 {
 	public record WeekPlanSlotDto(
 		Guid Id,
@@ -129,27 +129,7 @@ public sealed class WeekPlanController(AppDbContext db, ITenantContext tenant, I
 			}
 		}
 
-		var activeSchemaId = schemaId ?? await ActiveSchemas.ForClassInWeekAsync(db, classId, weekStart, cancellationToken);
-		var activeSchema = await db.Schemas.AsNoTracking().FirstOrDefaultAsync(s => s.ClassId == classId && s.Id == activeSchemaId, cancellationToken);
-
-		if (activeSchema is null)
-		{
-			var weekPlanNoSchema = await db.WeekPlans
-				.AsNoTracking()
-				.FirstOrDefaultAsync(w => w.ClassId == classId && w.IsoYear == isoYear.Value && w.IsoWeek == isoWeek.Value, cancellationToken);
-
-			return Ok(new WeekPlanDto(
-				weekPlanNoSchema?.Id ?? Guid.Empty, classId, isoYear.Value, isoWeek.Value,
-				weekStart, weekEnd, isHolidayWeek, holidayTitle, holidayDays, [], [],
-				weekPlanNoSchema?.Notes, weekPlanNoSchema?.NotesUpdatedBy, weekPlanNoSchema?.NotesUpdatedAt));
-		}
-
-		var schemaSlots = await db.SchemaSlots
-			.AsNoTracking()
-			.Include(s => s.TimeSlot)
-			.Include(s => s.Course)
-			.Where(s => s.SchemaId == activeSchema.Id)
-			.ToListAsync(cancellationToken);
+		var lessons = await weekPlans.GetLessonsAsync(classId, weekStart, schemaId, cancellationToken);
 
 		var weekPlan = await db.WeekPlans
 			.Include(w => w.Slots)
@@ -164,9 +144,9 @@ public sealed class WeekPlanController(AppDbContext db, ITenantContext tenant, I
 			.AsSplitQuery()
 			.FirstOrDefaultAsync(w => w.ClassId == classId && w.IsoYear == isoYear.Value && w.IsoWeek == isoWeek.Value, cancellationToken);
 
-		var breakSlots = schemaSlots
+		var breakSlots = lessons
 			.Where(ss => ss.TimeSlot.IsBreak)
-			.GroupBy(ss => ss.TimeSlotId)
+			.GroupBy(ss => (ss.TimeSlot.StartTime, ss.TimeSlot.EndTime))
 			.Select(g =>
 			{
 				var ts = g.First().TimeSlot;
@@ -177,7 +157,7 @@ public sealed class WeekPlanController(AppDbContext db, ITenantContext tenant, I
 
 		var holidayWeekdays = holidayDays.Select(h => h.Weekday).ToHashSet();
 
-		var slotDtos = schemaSlots
+		var slotDtos = lessons
 			.Where(ss => !ss.TimeSlot.IsBreak && !holidayWeekdays.Contains(ss.Weekday))
 			.Select(ss =>
 		{
@@ -254,15 +234,8 @@ public sealed class WeekPlanController(AppDbContext db, ITenantContext tenant, I
 		}
 
 		var weekStart = DateOnly.FromDateTime(ISOWeek.ToDateTime(isoYear.Value, isoWeek.Value, DayOfWeek.Monday));
-		var activeSchemaId = schemaId ?? await ActiveSchemas.ForClassInWeekAsync(db, classId, weekStart, cancellationToken);
-		var activeSchema = await db.Schemas.FirstOrDefaultAsync(s => s.ClassId == classId && s.Id == activeSchemaId, cancellationToken);
-
-		var schemaSlot = activeSchema is null
-			? null
-			: await db.SchemaSlots
-				.Include(s => s.TimeSlot)
-				.Include(s => s.Course)
-				.FirstOrDefaultAsync(s => s.SchemaId == activeSchema.Id && s.Id == req.SchemaSlotId, cancellationToken);
+		var schemaSlot = (await weekPlans.GetLessonsAsync(classId, weekStart, schemaId, cancellationToken))
+			.Find(s => s.Id == req.SchemaSlotId);
 
 		if (schemaSlot is null)
 		{
