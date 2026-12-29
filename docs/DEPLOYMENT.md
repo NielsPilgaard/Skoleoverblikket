@@ -154,7 +154,16 @@ A restore that brings back the Keycloak database needs none of this. Without it,
 
 Both scripts can run again at any time: a second run reports everything as `ok`. Rehearse on the local fake prod ([`prod-db.ps1 local-up`](#moving-prod-onto-it-scriptsprod-dbps1)): Keycloak on `http://localhost:18180` with master admin `admin` (`PRODTEST_KC_ADMIN_PASSWORD` in the env file it writes), the site on `http://localhost:18081`, and `Keycloak_AdminClientSecret` = `prodtest`.
 
-The SQL below runs with `ssh <vps> "docker exec -i <postgres container> psql -U postgres -d skoleoverblikket"`.
+#### Running SQL on production
+
+Pipe the SQL into the second command. The first finds the container's name. Both work in Bash and PowerShell 7:
+
+```bash
+ssh <vps> 'docker ps --format {{.Names}}={{.Image}} | grep skoleoverblikket-postgres'
+ssh <vps> 'docker exec -i <postgres container> sh -c "PGPASSWORD=\$POSTGRES_PASSWORD psql -X -v ON_ERROR_STOP=1 -U postgres -d skoleoverblikket"'
+```
+
+Postgres asks for a password on the socket too, so the command uses the container's own `POSTGRES_PASSWORD`, which is never printed. If that fails, the superuser password was changed after the first start: use the current one from the password manager. The login is a superuser, so run a `SELECT` before any `UPDATE` or `DELETE`.
 
 #### The smoke school exists but its login doesn't
 
