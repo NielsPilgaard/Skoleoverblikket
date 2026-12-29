@@ -263,6 +263,31 @@ public sealed class ClassChatTests(ApiFactory factory)
 		await Assert.That(page.Items[0].SenderType).IsEqualTo(SenderType.Parent);
 	}
 
+	/// <summary>A thread longer than one page must open on the newest posts, not the oldest.</summary>
+	[Test]
+	public async Task GetMessages_ThreadLongerThanOnePage_FirstPageHoldsNewest()
+	{
+		const string parentSubject = "cc-msg-paging";
+		var (klass, _) = await TestDataBuilder.CreateClassWithSchemaAsync(_factory.Services, _tenantId, "1.e");
+		var student = await CreateStudentAsync(klass.Id, "Side Elev");
+		await CreateParentAsync(parentSubject, "Side Forælder", null, student.Id);
+
+		using var client = CreateParentClient(parentSubject);
+		for (var i = 1; i <= 5; i++)
+		{
+			await PostMessageAsync(client, klass.Id, $"Besked {i}");
+		}
+
+		var newest = await client.GetFromJsonAsync<PagedResult<MessageDto>>(
+			$"/api/v1/class-chats/{klass.Id}/messages?pageSize=3", JsonOpts);
+		var older = await client.GetFromJsonAsync<PagedResult<MessageDto>>(
+			$"/api/v1/class-chats/{klass.Id}/messages?pageSize=3&page=2", JsonOpts);
+
+		await Assert.That(string.Join(", ", newest!.Items.Select(m => m.Body))).IsEqualTo("Besked 3, Besked 4, Besked 5");
+		await Assert.That(string.Join(", ", older!.Items.Select(m => m.Body))).IsEqualTo("Besked 1, Besked 2");
+		await Assert.That(newest.Total).IsEqualTo(5);
+	}
+
 	[Test]
 	public async Task PostMessage_EmptyBody_Returns400()
 	{
