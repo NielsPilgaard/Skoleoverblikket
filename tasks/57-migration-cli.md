@@ -9,7 +9,7 @@ description: >-
   deletes, never touches students or parents. Phase 2 adds `migrate draft`
   using the EU LLM, run locally against an offline state snapshot, with only
   the human able to run apply.
-status: 'Proposed'
+status: 'Ready'
 ---
 
 # Migration CLI og agent-drevet flytning
@@ -31,7 +31,7 @@ status: 'Proposed'
 
 - **D1 — TypeScript in `web/scripts/migrate/`, on the generated client.** Not PowerShell. An API change then becomes a `tsc` error in CI instead of a failed migration at a customer. New `tsconfig.scripts.json`, included in `npm run build`. Run with `npm run migrate -- <command>` (via `tsx`).
 - **D2 — `migration.json` is the contract.** A JSON Schema (`manifest.schema.json`) in the repo, with TS types generated from it. Everything that drafts (human, converter, agent) writes this file. Everything that applies reads it. Records are matched by **natural keys**, not IDs: room/course/class by name, staff by e-mail, time slots by start time, schema by class + name, slot by class + schema + weekday + start time. A staff record without an e-mail is matched by name only when that name is unique both in the manifest and among the school's staff. If a name is ambiguous (two "Anne Hansen" in either place), `validate` and `plan` stop and list it, and `apply` refuses to run until the operator maps it by hand (adds the e-mail in the manifest).
-- **D3 — Contents follow task 56 D2, enforced by the schema.** `timeSlotTemplate`, `rooms`, `courses`, `staff`, `classes`, `schemas[] { class, name, startDate?, endDate?, slots[] { weekday, start, course, teacher, room?, aide? } }`. No fields for students, parents, CPR or addresses, and `additionalProperties: false` everywhere. The tool can't carry child data even by mistake.
+- **D3 — Contents follow task 56 D2, enforced by the schema.** `timeSlotTemplate`, `rooms`, `courses`, `staff`, `classes`, `schemas[] { class, name, startDate?, endDate?, slots[] { weekday, start, course, teachers[], room?, aide? } }`. No fields for students, parents, CPR or addresses, and `additionalProperties: false` everywhere. The tool can't carry child data even by mistake.
 - **D4 — Login with Keycloak device grant, per command.** New public client `skoleoverblikket-cli` with only *OAuth 2.0 Device Authorization Grant* enabled. There is no separate `login` command: every command that calls the API (`plan`, `apply`) starts the device grant itself, prints a code, the operator approves it in the browser as `support+<slug>@skoleoverblikket.dk`, and the token lives only in that process's memory until it exits. The browser keeps the Keycloak session, so approving the next command is one click. Nothing is written to disk (no passwords, no tokens), no password grant, and it still works if Keycloak MFA comes later. `validate` checks references against the school only when given `--state` (phase 2) or when it can log in the same way.
 - **D5 — Wrong-school guard.** `plan` and `apply` print the school's name and slug from the API. `apply` requires `--school <slug>`, which must match the logged-in tenant and the manifest's `school` field. If any of the three differ, it stops.
 - **D6 — Plan/apply, idempotent, never deletes.** `plan` reads current state and prints `+ opret`, `~ ret`, `= uændret` per record. `apply` runs the plan in dependency order (template → rooms → courses → staff → classes → schemas → slots) and stops at the first error. Running it again after a fix continues safely. Done means `plan` shows 0 changes. Deleting is done in the UI by a human, never by the tool.
@@ -82,7 +82,10 @@ status: 'Proposed'
   - Only the human runs `apply`.
 - **Converge with [task 25](25-schema-import.md)**: if the drafting prompt and schema live server-side as an admin endpoint (`POST /api/v1/imports/schema-draft`, EU LLM, returns a manifest), the same code serves the CLI now and the school's own self-service import later. At that point "free help" costs us almost nothing. Decide when phase 2 starts.
 
-## Open questions
+## Decided (Niels, 2026-12-29)
 
-1. Is `tsx` acceptable as a devDependency, or do we rely on Node's built-in type stripping (Node ≥ 23.6)? Check the Node version in CI.
-2. Lessons with two teachers: `UpsertSlotRequest` has one teacher + one aide. Does a second teacher map to `aide`, or do we report it as "manuel" in `validate`? Look at how real exports do it before deciding.
+- **Build [106](106-project-lessons.md) part 1 (several teachers per lektion) before using the CLI.** The manifest has `teachers[]`, main teacher first. No guessing that a second teacher is an aide, and no manual list.
+
+## Defaults (not discussed with Niels)
+
+- Use Node's built-in type stripping if CI and the operator's machine run Node 23.6 or newer. Otherwise `tsx` as a devDependency.

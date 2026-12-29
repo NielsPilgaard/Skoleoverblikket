@@ -28,18 +28,16 @@ public sealed class RoomService(AppDbContext db, ITenantContext tenant, IFusionC
 			.Select(r => new RoomDto(r.Id, r.Name, r.Capacity, r.Description))
 			.FirstOrDefaultAsync(cancellationToken);
 
+	/// <summary>
+	/// One lokale from an import. The caller picks the id of a new one, so later rows can point at it.
+	/// Null leaves a field as it is, and an existing lokale keeps its name.
+	/// </summary>
+	public sealed record RoomImport(Guid Id, bool IsNew, string Name, string? Description, int? Capacity);
+
 	/// <summary>Creates a lokale and clears the onboarding checklist cache, which counts rooms.</summary>
 	public async Task<RoomDto> CreateRoomAsync(UpsertRoomRequest req, CancellationToken cancellationToken)
 	{
-		var room = new Room
-		{
-			Id = Guid.NewGuid(),
-			TenantId = tenant.TenantId,
-			Name = req.Name,
-			Capacity = req.Capacity,
-			Description = req.Description,
-		};
-		db.Rooms.Add(room);
+		var room = Add(Guid.NewGuid(), req.Name, req.Capacity, req.Description);
 		await db.SaveChangesAsync(cancellationToken);
 		await cache.RemoveAsync(SchoolsController.OnboardingCacheKey(tenant.TenantId), token: cancellationToken);
 		return new RoomDto(room.Id, room.Name, room.Capacity, room.Description);
@@ -60,6 +58,28 @@ public sealed class RoomService(AppDbContext db, ITenantContext tenant, IFusionC
 		return new RoomDto(room.Id, room.Name, room.Capacity, room.Description);
 	}
 
+	/// <summary>Creates and updates many lokaler in one save. The caller refreshes the onboarding checklist, once per import.</summary>
+	public async Task ImportAsync(IReadOnlyList<RoomImport> rows, CancellationToken cancellationToken)
+	{
+		var ids = rows.Where(r => !r.IsNew).Select(r => r.Id).ToList();
+		var rooms = await db.Rooms.Where(r => ids.Contains(r.Id)).ToDictionaryAsync(r => r.Id, cancellationToken);
+
+		foreach (var row in rows)
+		{
+			if (row.IsNew)
+			{
+				rooms[row.Id] = Add(row.Id, row.Name, row.Capacity, row.Description);
+				continue;
+			}
+
+			var room = rooms[row.Id];
+			room.Description = row.Description ?? room.Description;
+			room.Capacity = row.Capacity ?? room.Capacity;
+		}
+
+		await db.SaveChangesAsync(cancellationToken);
+	}
+
 	/// <summary>Deletes a lokale and clears the onboarding checklist cache. Returns false when it doesn't exist.</summary>
 	public async Task<bool> DeleteRoomAsync(Guid id, CancellationToken cancellationToken)
 	{
@@ -73,5 +93,19 @@ public sealed class RoomService(AppDbContext db, ITenantContext tenant, IFusionC
 		await db.SaveChangesAsync(cancellationToken);
 		await cache.RemoveAsync(SchoolsController.OnboardingCacheKey(tenant.TenantId), token: cancellationToken);
 		return true;
+	}
+
+	private Room Add(Guid id, string name, int? capacity, string? description)
+	{
+		var room = new Room
+		{
+			Id = id,
+			TenantId = tenant.TenantId,
+			Name = name,
+			Capacity = capacity,
+			Description = description,
+		};
+		db.Rooms.Add(room);
+		return room;
 	}
 }

@@ -43,13 +43,7 @@ public sealed class WeekPlanTests(ApiFactory factory)
 	{
 		// A class with no schema at all
 		_ = await TestDataBuilder.CreateClassWithSchemaAsync(_factory.Services, _tenantId, "1.a", "Skema");
-		// Deactivate the schema by re-creating without IsActive=true — actually CreateClassWithSchemaAsync creates it active.
-		// We create a class without a schema instead by using the DB directly.
-		using var scope = _factory.Services.CreateScope();
-		var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-		var noSchemaClass = new Class { Id = Guid.NewGuid(), TenantId = _tenantId, Name = "NoSchema" };
-		db.Classes.Add(noSchemaClass);
-		await db.SaveChangesAsync();
+		var noSchemaClass = await TestDataBuilder.CreateClassAsync(_factory.Services, _tenantId, "NoSchema");
 
 		var response = await _client.GetAsync($"/api/v1/classes/{noSchemaClass.Id}/week-plan?isoYear={TestYear}&isoWeek={TestWeek}");
 

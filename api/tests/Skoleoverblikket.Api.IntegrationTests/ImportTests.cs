@@ -140,8 +140,230 @@ public sealed class ImportTests(ApiFactory factory)
 			new ImportsController.ImportStaffRow("Hanne Sekretær", null, null, null, "nej"));
 
 		await Assert.That(result.StaffUpdated).IsEqualTo(1);
+		await Assert.That(result.Warnings.Single().Message).Contains("din egen administratoradgang");
 		var hanne = (await GetStaffAsync()).Single();
 		await Assert.That(hanne.IsAdmin).IsTrue();
+	}
+
+	[Test]
+	public async Task StudentsAndParents_ParentWithoutEmail_IsNotAddedAgainOnReimport()
+	{
+		var row = new ImportsController.ImportStudentRow("1.a", "Emma Hansen",
+			new ImportsController.ImportParentRow("Jens Hansen", null, "12345678", null, null, null), null);
+		var first = await ImportStudentsAsync(row);
+		await Assert.That(first.ParentsCreated).IsEqualTo(1);
+
+		var second = await ImportStudentsAsync(row);
+		await Assert.That(second.ParentsCreated).IsEqualTo(0);
+		await Assert.That(second.ParentsUpdated).IsEqualTo(1);
+		await Assert.That(second.ParentStudentLinksCreated).IsEqualTo(0);
+
+		// Another child's father with the same name may be someone else, so he gets his own row.
+		var other = await ImportStudentsAsync(row with { StudentName = "Noah Hansen" });
+		await Assert.That(other.ParentsCreated).IsEqualTo(1);
+		await Assert.That((await GetParentsAsync()).Count).IsEqualTo(2);
+	}
+
+	[Test]
+	public async Task StudentsAndParents_ParentRenamedEarlierInTheSheet_IsMatchedByTheNewName()
+	{
+		var row = new ImportsController.ImportStudentRow("1.a", "Emma Hansen",
+			new ImportsController.ImportParentRow("Mette Hansen", "mette@example.dk", null, null, null, null), null);
+		await ImportStudentsAsync(row with
+		{
+			Parent2 = new ImportsController.ImportParentRow("Mette Holm", "holm@example.dk", null, null, null, null),
+		});
+		await ImportStudentsAsync(row with
+		{
+			StudentName = "Oskar Hansen",
+			Parent1 = new ImportsController.ImportParentRow("Jens Hansen", "jens@example.dk", null, null, null, null),
+		});
+
+		var result = await ImportStudentsAsync(
+			// Emma now has two parents called Mette Holm, so the phone number could belong to either.
+			row with
+			{
+				Parent1 = new ImportsController.ImportParentRow("Mette Holm", "mette@example.dk", null, null, null, null),
+				Parent2 = new ImportsController.ImportParentRow("Mette Holm", null, "12345678", null, null, null),
+			},
+			// Oskar has one Jens Holm, so he isn't added again.
+			row with
+			{
+				StudentName = "Oskar Hansen",
+				Parent1 = new ImportsController.ImportParentRow("Jens Holm", "jens@example.dk", null, null, null, null),
+				Parent2 = new ImportsController.ImportParentRow("Jens Holm", null, "87654321", null, null, null),
+			});
+
+		await Assert.That(result.ParentsCreated).IsEqualTo(0);
+		await Assert.That(result.Warnings.Count(w => w.Message.Contains("matcher flere forældre"))).IsEqualTo(1);
+		var parents = await GetParentsAsync();
+		await Assert.That(parents.Count).IsEqualTo(3);
+		await Assert.That(parents.Where(p => p.Name == "Mette Holm").All(p => p.Phone is null)).IsTrue();
+		await Assert.That(parents.Single(p => p.Name == "Jens Holm").Phone).IsNotNull();
+	}
+
+	[Test]
+	public async Task StudentsAndParents_TwoStudentsWithTheSameName_SkipsTheRowInsteadOfGuessing()
+	{
+		var klass = await TestDataBuilder.CreateClassAsync(_factory.Services, _tenantId, "1.a");
+		await TestDataBuilder.CreateStudentAsync(_factory.Services, _tenantId, klass.Id, "Emma Hansen");
+		await TestDataBuilder.CreateStudentAsync(_factory.Services, _tenantId, klass.Id, "Emma Hansen");
+
+		var result = await ImportStudentsAsync(new ImportsController.ImportStudentRow("1.a", "Emma Hansen",
+			new ImportsController.ImportParentRow("Mette Hansen", "mette@example.dk", null, null, null, null), null));
+
+		await Assert.That(result.StudentsSkipped).IsEqualTo(1);
+		await Assert.That(result.Warnings.Single().Message).Contains("findes flere gange");
+		await Assert.That((await GetParentsAsync()).Count).IsEqualTo(0);
+	}
+
+	[Test]
+	public async Task StudentsAndParents_BadPhoneAndPostalCode_WarnAndAreLeftOut()
+	{
+		await ImportStudentsAsync(new ImportsController.ImportStudentRow("1.a", "Emma Hansen",
+			new ImportsController.ImportParentRow("Mette Hansen", "mette@example.dk", "+45 12 34 56 78", "Skolevej 1", " 8000 ", "Aarhus"), null));
+		var mette = (await GetParentsAsync()).Single();
+		await Assert.That(mette.Phone).IsEqualTo("+4512345678");
+		await Assert.That(mette.PostalCode).IsEqualTo("8000");
+
+		var result = await ImportStudentsAsync(new ImportsController.ImportStudentRow("1.b", "Oskar Hansen",
+			new ImportsController.ImportParentRow("Mette Hansen", "mette@example.dk", "1234", null, "800", null),
+			new ImportsController.ImportParentRow("Jens Hansen", "jens@example.dk", "ring til mor", null, "Aarhus", null)));
+
+		await Assert.That(result.StudentsCreated).IsEqualTo(1);
+		await Assert.That(result.Warnings.Count(w => w.Message.Contains("telefonnummer"))).IsEqualTo(2);
+		await Assert.That(result.Warnings.Count(w => w.Message.Contains("postnummer"))).IsEqualTo(2);
+		var parents = await GetParentsAsync();
+		// A bad cell doesn't wipe the number we already have.
+		await Assert.That(parents.Single(p => p.Name == "Mette Hansen").Phone).IsEqualTo("+4512345678");
+		var jens = parents.Single(p => p.Name == "Jens Hansen");
+		await Assert.That(jens.Phone).IsNull();
+		await Assert.That(jens.PostalCode).IsNull();
+	}
+
+	[Test]
+	public async Task Staff_ImportingSameSheetTwice_ChangesNothing()
+	{
+		ImportsController.ImportStaffRow[] rows =
+		[
+			new("Karen Pædagog", "karen@skole.dk", "+45 87 65 43 21", "Pædagog", "nej"),
+			new("Ole Lærer", null, null, "lærer", "ja"),
+		];
+		await ImportStaffAsync(rows);
+		var before = await GetStaffAsync();
+
+		var second = await ImportStaffAsync(rows);
+
+		await Assert.That(second.StaffCreated).IsEqualTo(0);
+		await Assert.That(second.StaffUpdated).IsEqualTo(2);
+		await Assert.That(await GetStaffAsync()).IsEquivalentTo(before);
+	}
+
+	[Test]
+	public async Task Staff_NameWithoutEmail_MatchingTwoPeople_IsSkippedWithWarning()
+	{
+		await TestDataBuilder.CreateStaffAsync(_factory.Services, _tenantId, "Mette Hansen");
+		await TestDataBuilder.CreateStaffAsync(_factory.Services, _tenantId, "Mette Hansen");
+
+		var result = await ImportStaffAsync(new ImportsController.ImportStaffRow("mette hansen", null, "87654321", null, null));
+
+		await Assert.That(result.StaffSkipped).IsEqualTo(1);
+		await Assert.That(result.Warnings.Single().Message).Contains("matcher flere medarbejdere");
+		await Assert.That((await GetStaffAsync()).Any(s => s.Phone is not null)).IsFalse();
+	}
+
+	[Test]
+	public async Task Staff_KnownNameWithNewEmail_CreatesNewPersonAndLeavesTheOtherAlone()
+	{
+		await ImportStaffAsync(new ImportsController.ImportStaffRow("Mette Hansen", "mette1@skole.dk", "11111111", "Pædagog", null));
+
+		var result = await ImportStaffAsync(new ImportsController.ImportStaffRow("Mette Hansen", "mette2@skole.dk", "22222222", "Lærer", null));
+
+		await Assert.That(result.StaffCreated).IsEqualTo(1);
+		var staff = await GetStaffAsync();
+		var first = staff.Single(s => s.Email == "mette1@skole.dk");
+		await Assert.That(first.Phone).IsEqualTo("11111111");
+		await Assert.That(first.Role).IsEqualTo(StaffRole.Aide);
+		await Assert.That(staff.Single(s => s.Email == "mette2@skole.dk").Phone).IsEqualTo("22222222");
+	}
+
+	[Test]
+	public async Task Staff_BadPhoneWarns_AndEmptyCellsLeaveAnExistingPersonAsTheyWere()
+	{
+		await ImportStaffAsync(new ImportsController.ImportStaffRow("Karen Pædagog", "karen@skole.dk", "87654321", "Pædagog", "ja"));
+
+		var result = await ImportStaffAsync(
+			new ImportsController.ImportStaffRow(null, "karen@skole.dk", "8765", null, null),
+			new ImportsController.ImportStaffRow("Ole Lærer", "ole@skole.dk", "ukendt", null, null));
+
+		await Assert.That(result.Warnings.Select(w => w.Row)).IsEquivalentTo([1, 2]);
+		await Assert.That(result.Warnings.All(w => w.Message.Contains("telefonnummer"))).IsTrue();
+		var staff = await GetStaffAsync();
+		var karen = staff.Single(s => s.Email == "karen@skole.dk");
+		await Assert.That(karen.Name).IsEqualTo("Karen Pædagog");
+		await Assert.That(karen.Phone).IsEqualTo("87654321");
+		await Assert.That(karen.Role).IsEqualTo(StaffRole.Aide);
+		await Assert.That(karen.IsAdmin).IsTrue();
+		await Assert.That(staff.Single(s => s.Email == "ole@skole.dk").Phone).IsNull();
+	}
+
+	[Test]
+	public async Task Onboarding_ShowsStepsAsDoneRightAfterImport()
+	{
+		// Loads the checklist into the cache first; without a refresh the import wouldn't show.
+		var before = await GetOnboardingAsync();
+		await Assert.That((before.StaffCount, before.ClassCount, before.RoomCount)).IsEqualTo((1, 0, 0));
+
+		await ImportStaffAsync(new ImportsController.ImportStaffRow("Ole Lærer", null, null, null, null));
+		await Assert.That((await GetOnboardingAsync()).StaffCount).IsEqualTo(2);
+
+		await ImportClassesAsync(new ImportsController.ImportClassRow("5.a", null, "5"));
+		await Assert.That((await GetOnboardingAsync()).ClassCount).IsEqualTo(1);
+
+		(await _adminClient.PostAsJsonAsync("/api/v1/imports/rooms",
+			new ImportsController.ImportRoomsRequest([new ImportsController.ImportRoomRow("Musiklokale", null, null)]))).EnsureSuccessStatusCode();
+		await Assert.That((await GetOnboardingAsync()).RoomCount).IsEqualTo(1);
+
+		await ImportStudentsAsync(new ImportsController.ImportStudentRow("6.a", "Emma Hansen", null, null));
+		await Assert.That((await GetOnboardingAsync()).ClassCount).IsEqualTo(2);
+	}
+
+	[Test]
+	public async Task BoardMembers_CreatesThenUpdatesByEmail_AndDoesNotTouchAnotherSchool()
+	{
+		var otherTenantId = Guid.NewGuid();
+		await TestDataBuilder.CreateSchoolAsync(_factory.Services, otherTenantId, "Anden Skole");
+		await TestDataBuilder.CreateTrialSubscriptionAsync(_factory.Services, otherTenantId);
+		await ImportBoardMembersAsync(_adminClient, new ImportsController.ImportBoardMemberRow("Bente Bestyrelse", "Bente@Skole.dk", "ja"));
+
+		var second = await ImportBoardMembersAsync(_adminClient,
+			new ImportsController.ImportBoardMemberRow("Bente Nielsen", "bente@skole.dk", null),
+			new ImportsController.ImportBoardMemberRow("Uden Mail", "ikke-en-mail", null));
+		var other = await ImportBoardMembersAsync(CreateClient(otherTenantId, TestDataBuilder.DefaultSubject),
+			new ImportsController.ImportBoardMemberRow("En Anden", "bente@skole.dk", "nej"));
+
+		await Assert.That((second.BoardMembersCreated, second.BoardMembersUpdated, second.BoardMembersSkipped)).IsEqualTo((0, 1, 1));
+		await Assert.That(other.BoardMembersCreated).IsEqualTo(1);
+		var members = await _adminClient.GetFromJsonAsync<List<BoardMembersController.BoardMemberDto>>("/api/v1/board-members");
+		var bente = members!.Single();
+		await Assert.That(bente.Name).IsEqualTo("Bente Nielsen");
+		await Assert.That(bente.CanAccessTeacherData).IsTrue();
+		// Lower case is how an invitation finds the member again instead of adding a second one.
+		await Assert.That(bente.Email).IsEqualTo("bente@skole.dk");
+	}
+
+	[Test]
+	public async Task Rooms_NameThatExistsTwice_IsSkippedWithWarning()
+	{
+		await TestDataBuilder.CreateRoomAsync(_factory.Services, _tenantId, "Musiklokale");
+		await TestDataBuilder.CreateRoomAsync(_factory.Services, _tenantId, "Musiklokale");
+
+		var response = await _adminClient.PostAsJsonAsync("/api/v1/imports/rooms",
+			new ImportsController.ImportRoomsRequest([new ImportsController.ImportRoomRow("musiklokale", null, "30")]));
+		var result = await response.Content.ReadFromJsonAsync<ImportsController.ImportRoomsResponse>(JsonOpts);
+
+		await Assert.That((result!.RoomsCreated, result.RoomsUpdated, result.RoomsSkipped)).IsEqualTo((0, 0, 1));
+		await Assert.That(result.Warnings.Single().Message).Contains("findes flere gange");
 	}
 
 	[Test]
@@ -228,6 +450,20 @@ public sealed class ImportTests(ApiFactory factory)
 		response.EnsureSuccessStatusCode();
 		return (await response.Content.ReadFromJsonAsync<ImportsController.ImportClassesResponse>(JsonOpts))!;
 	}
+
+	private static async Task<ImportsController.ImportBoardMembersResponse> ImportBoardMembersAsync(
+		HttpClient client, params ImportsController.ImportBoardMemberRow[] rows)
+	{
+		var response = await client.PostAsJsonAsync("/api/v1/imports/board-members", new ImportsController.ImportBoardMembersRequest(rows));
+		response.EnsureSuccessStatusCode();
+		return (await response.Content.ReadFromJsonAsync<ImportsController.ImportBoardMembersResponse>(JsonOpts))!;
+	}
+
+	private async Task<List<ParentsController.ParentSummaryDto>> GetParentsAsync() =>
+		(await _adminClient.GetFromJsonAsync<List<ParentsController.ParentSummaryDto>>("/api/v1/parents"))!;
+
+	private async Task<SchoolsController.OnboardingStatusDto> GetOnboardingAsync() =>
+		(await _adminClient.GetFromJsonAsync<SchoolsController.OnboardingStatusDto>("/api/v1/schools/onboarding-status"))!;
 
 	private async Task<List<StaffController.StaffDto>> GetStaffAsync() =>
 		(await _adminClient.GetFromJsonAsync<List<StaffController.StaffDto>>("/api/v1/staff", JsonOpts))!;

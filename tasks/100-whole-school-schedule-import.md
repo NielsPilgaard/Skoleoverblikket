@@ -9,7 +9,7 @@ description: >-
   duplicating. Untis (documented GPU/XML) first, Tabulex CSV second, the
   others (Lexon, tplan, GAS skema, PC-tavlen/Emos, Iterna) once a school
   sends a sample file. Follows the Lectio comparison 2026-12-22.
-status: 'Proposed'
+status: 'Ready'
 ---
 
 # Hele skolens skema fra skemaprogrammer
@@ -33,7 +33,7 @@ This is as much a sales promise as a feature. **Any school, whatever tool it use
 
 - `SchemaImportService.SuggestAsync` (via `POST /api/v1/.../schemas/{schemaId}/import`): one schema, file is .csv/.xlsx/.pdf (`ScheduleFileReader`), LLM extracts lessons, `ScheduleMatcher` matches names to time slots, courses and staff, result is `ImportedSlotSuggestion`s the admin accepts in the schema builder. Reuse `ScheduleMatcher`; don't reuse the LLM step.
 - [57 Migration CLI](57-migration-cli.md) plans a draft → plan → apply flow for one-time moves done by us. This task is the self-serve, repeatable version for one data type (the schema). Share the plan/diff idea; keep them separate tools.
-- Shared lektioner (samlæsning, valgfag) are common in these exports. Until [94 Hold](94-hold-across-classes.md) is built they would show as teacher and room conflicts. Decide 94's model before building phase 2.
+- Shared lektioner (samlæsning, valgfag) are common in these exports. Until [94 Hold](94-hold-across-classes.md) is built they would show as teacher and room conflicts. 94's model is decided (linked lektioner). Build 94 before phase 2, and until then list shared lektioner in the preview instead of reporting them as conflicts.
 - Formats known so far (researched 2026-12-22):
   - **gp-Untis**: documented. Plain-text DIF/GPU files (GPU002 = lessons, others for teachers, klasser, rooms, fag) and an XML interface with a published XSD. Field order is in the Untis web help.
   - **Tabulex**: **Filer → Eksporter til CSV-fil** (per the SkoleIntra import guide). Column layout undocumented publicly; need a sample.
@@ -46,14 +46,15 @@ This is as much a sales promise as a feature. **Any school, whatever tool it use
 
 - `ScheduleImportService` (new, owns the whole-school flow) with one parser per format behind a small `IScheduleFormatReader` only if a second format exists in the same PR; otherwise a plain static `UntisReader`. Parsers return a neutral model: time slots, klasser, fag, lærere (initials + name), lokaler, lektioner (klasse(r), fag, lærer, lokale, weekday, period).
 - Matching: existing klasser, courses, staff and rooms by name or initials (`ScheduleMatcher`). Unmatched items are listed in the preview with **Opret** (create through the owning services: `StaffService`, `CourseService`, `RoomService`, klasse service) or **Vælg eksisterende**.
+- Before the preview, one question: **Fra hvilken dato?** See Decided.
 - Preview per klasse: lektioner to add, change and remove compared with the klasse's active schema, and conflicts. Nothing is written until **Indlæs skema**.
 - Apply: one transaction, through the schema services' write methods (no direct `AppDbContext` writes from the controller). Remember each lektion's source key (Untis lesson number + period) so the next import updates it in place: `SchemaSlot.ExternalKey` (nullable), new migration.
 - Time slots: Untis periods map to the school's `TimeSlotTemplate`. A mismatch (different period times) is shown and must be confirmed.
 - Admin-only, `[Authorize(Roles = Roles.Admin)]`. Help article "Indlæs skema fra Untis" with where to find the export in Untis.
 
-### Phase 2: Tabulex CSV
+### Phase 2: the first other format a school sends
 
-- Get a sample export from a pilot or prospect school, write `TabulexReader` against it, same preview and apply.
+- We don't know yet which tools our schools use, so the first real export decides the format. Tabulex CSV is the likely one. Write its reader against the sample, same preview and apply.
 
 ### Phase 3: the others, one per sample file
 
@@ -65,10 +66,12 @@ This is as much a sales promise as a feature. **Any school, whatever tool it use
 - Students, hold memberships and parents from these files (CSV import and [23 STIL](23-stil-userdata-import.md) cover people).
 - Automatic sync or scheduled imports; always a manual upload with preview.
 
-## Open questions
+## Decided (Niels, 2026-12-29)
 
-- Which tools do our pilot schools and prospects actually use? Ask before phase 2; skip formats nobody uses.
-- Untis: GPU text files or XML? XML has a schema and one file, but older Untis versions may only offer GPU. Ask a school which it can produce.
-- When the import removes a lektion that has ugeplan content or a vikar on future dates, what happens: keep the `WeekPlanSlot`, warn, or block?
-- Does a re-import replace the active schema or create a new one with a start date (for a mid-year change)?
-- Paid feature, or part of Basis as a selling point against Lectio and Skoleintra ([PRICING.md](../docs/PRICING.md))?
+- **Re-import asks for a start date.** Today or earlier updates the klasse's current skema in place. A later date creates a new skema from that date and ends the old one the day before, so a klasse still follows one skema at a time.
+- **Lektioner with content are removed after a warning.** When the import removes a lektion with ugeplan content or a vikar on future dates, the preview lists it with the dates and what is lost. **Indlæs skema** confirms once. No block, and no lektioner left behind.
+- **Part of Basis**, not an add-on. Say so on the landing page card and in [PRICING.md](../docs/PRICING.md) when phase 1 ships.
+
+## Defaults (change if a school's file says otherwise)
+
+- Untis: read the GPU text files first, because older versions may not offer XML. Add XML only if a school can't produce GPU files.

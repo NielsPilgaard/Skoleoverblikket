@@ -23,7 +23,10 @@ public static class ServicesExtensions
 		services.AddScoped<ClassMembershipService>();
 		services.AddScoped<ClassChatService>();
 		services.AddScoped<ClassPermissionService>();
+		services.AddScoped<ClassService>();
 		services.AddScoped<StudentService>();
+		services.AddScoped<ParentService>();
+		services.AddScoped<ImportService>();
 		services.AddScoped<SearchService>();
 		services.AddScoped<ComplianceCoverageService>();
 		services.AddSingleton(TimeProvider.System);

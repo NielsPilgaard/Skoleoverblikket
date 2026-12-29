@@ -57,7 +57,7 @@ Done when: no controller or other service writes `WeekPlanSlot` or `WeekPlanSlot
 
 The rule "a holiday is `Ferie` or `Lukkedag`" is written out in [SchoolDayCalendar.cs](../api/Skoleoverblikket.Api/Services/SchoolDayCalendar.cs), [SchoolWeekCalculator.cs](../api/Skoleoverblikket.Api/Services/SchoolWeekCalculator.cs), WeekPlanController (moved by Phase 1), [ReportsController.cs](../api/Skoleoverblikket.Api/Controllers/ReportsController.cs) and [ComplianceCoverageService.cs](../api/Skoleoverblikket.Api/Services/ComplianceCoverageService.cs). "Today" is `SchoolDayCalendar.Today()` (Danish date) in some places and `DateOnly.FromDateTime(DateTime.UtcNow)` in about ten others, so from 00:00 to 01:00/02:00 Danish time they disagree by a day.
 
-- [ ] **Niels decides:** does the school year start on 1 August (API, `SchoolDayCalendar.SchoolYearFirstDay`) or on the Monday of the week containing 1 August (web, [useWeekNavigation.ts](../web/src/hooks/useWeekNavigation.ts))?
+- [x] **Decided (Niels, 2026-12-29):** the school year starts on 1 August, the legal start of the skoleår, as `SchoolDayCalendar.SchoolYearFirstDay` does in the API. The web's [useWeekNavigation.ts](../web/src/hooks/useWeekNavigation.ts) uses the Monday of that week and must change. Week pickers still show whole weeks.
 - [ ] Give `SchoolDayCalendar` the questions callers need, for example `Today`, `IsSchoolDay(date)`, `HolidayDaysAsync(from, to)`, `IsHolidayWeekAsync(week)` and `SchoolYear(date)`. Only it reads `CalendarEntryType.Ferie`/`Lukkedag` for this rule.
 - [ ] Move `IsFullWeekCovered` into it.
 - [ ] Name it for school days only. SFO opening on school holidays follows ferieindmelding, not this calendar (see Phase 4).
@@ -108,15 +108,17 @@ Web:
 
 ## Phase 5: One owner for the parent–student link (S)
 
+**Done with [111](completed/111-import-through-owning-services.md), 2026-12-29.** The problem was:
+
 `ParentsController` (`parent.Students.Add/Remove`, around lines 128 and 148), `ParentInvitationService` (around line 76) and [ImportsController.cs](../api/Skoleoverblikket.Api/Controllers/ImportsController.cs) (around line 257) all write the parent–student link. `Student` is created by StudentsController and ImportsController (around line 132).
 
-Import of staff, rooms, klasser and board members is [111](111-import-through-owning-services.md).
+Import of staff, rooms, klasser and board members is [111](completed/111-import-through-owning-services.md).
 
-- [ ] A parent service owns link and unlink. ParentsController, ParentInvitationService and ImportsController call it.
-- [ ] A student service owns creating `Student`. StudentsController and ImportsController call it.
-- [ ] ParentsController and StudentsController stop writing `AppDbContext` for these entities.
-- [ ] `TestDataBuilder` creates students and links through the services.
-- [ ] Data-level check ("is this student in this school") lives in the service.
+- [x] A parent service owns link and unlink. ParentsController, ParentInvitationService and ImportsController call it.
+- [x] A student service owns creating `Student`. StudentsController and ImportsController call it.
+- [x] ParentsController and StudentsController stop writing `AppDbContext` for these entities.
+- [x] `TestDataBuilder` creates students and links through the services.
+- [x] Data-level check ("is this student in this school") lives in the service.
 
 ## Phase 6: Web week helpers (S, with Phase 1 or 2)
 

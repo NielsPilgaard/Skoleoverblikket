@@ -12,6 +12,7 @@ namespace Skoleoverblikket.Api.Services;
 public sealed class ParentInvitationService(
 	AppDbContext db,
 	ITenantContext tenant,
+	ParentService parents,
 	IEmailSender email,
 	IOptions<ApplicationOptions> appOptions,
 	SchoolLoginService logins,
@@ -40,10 +41,8 @@ public sealed class ParentInvitationService(
 	public async Task<(InviteResult Result, Guid? ParentId)> InviteAsync(
 		string name, string email, IReadOnlyList<Guid> studentIds, CancellationToken cancellationToken)
 	{
-		var students = await db.Students
-			.Where(s => studentIds.Contains(s.Id))
-			.ToListAsync(cancellationToken);
-		if (students.Count != studentIds.Count)
+		// Checked before the login is created, so a wrong id leaves nothing behind.
+		if (await db.Students.CountAsync(s => studentIds.Contains(s.Id), cancellationToken) != studentIds.Count)
 		{
 			return (InviteResult.StudentsNotFound, null);
 		}
@@ -63,33 +62,15 @@ public sealed class ParentInvitationService(
 			return (InviteResult.EmailInOtherSchool, null);
 		}
 
-		var parent = new Parent
+		var parent = await parents.CreateAsync(name, email, subject, studentIds, cancellationToken);
+		if (parent is null)
 		{
-			Id = Guid.NewGuid(),
-			TenantId = tenant.TenantId,
-			Name = name,
-			Email = email,
-			KeycloakSubject = subject,
-		};
-		foreach (var student in students)
-		{
-			parent.Students.Add(student);
+			return (InviteResult.StudentsNotFound, null);
 		}
-
-		db.Parents.Add(parent);
-		await db.SaveChangesAsync(cancellationToken);
 
 		await SendAsync(parent, cancellationToken);
 		return (InviteResult.Invited, parent.Id);
 	}
-
-	/// <summary>Parents with an invitation not yet accepted (expired ones too). The login exists from the
-	/// moment of inviting, so this, not the login, says whether a resend is still needed.</summary>
-	public Task<HashSet<Guid>> GetPendingParentIdsAsync(CancellationToken cancellationToken) =>
-		db.ParentInvitations.AsNoTracking()
-			.Where(i => i.AcceptedAt == null)
-			.Select(i => i.ParentId)
-			.ToHashSetAsync(cancellationToken);
 
 	/// <summary>
 	/// Sends a new invitation to an existing parent, creating their login if they have none.

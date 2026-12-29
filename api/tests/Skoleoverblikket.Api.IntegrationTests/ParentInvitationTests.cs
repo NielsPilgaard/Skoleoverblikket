@@ -47,18 +47,11 @@ public sealed class ParentInvitationTests(ApiFactory factory)
 		string parentName = "Dorte Testforælder",
 		bool expired = false)
 	{
+		var parent = await TestDataBuilder.CreateParentAsync(
+			_factory.Services, _tenantId, keycloakSubject: null, parentName, "dorte@testskole.dk");
+
 		using var scope = _factory.Services.CreateScope();
 		var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-
-		var parent = new Parent
-		{
-			Id = Guid.NewGuid(),
-			TenantId = _tenantId,
-			Name = parentName,
-			Email = "dorte@testskole.dk",
-			KeycloakSubject = null,
-		};
-		db.Parents.Add(parent);
 
 		var invitation = new ParentInvitation
 		{

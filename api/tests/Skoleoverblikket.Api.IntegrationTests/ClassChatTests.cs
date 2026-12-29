@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Skoleoverblikket.Api.Controllers;
 using Skoleoverblikket.Api.Data;
 using Skoleoverblikket.Api.IntegrationTests.Infrastructure;
 using Skoleoverblikket.Api.Models;
@@ -72,51 +73,14 @@ public sealed class ClassChatTests(ApiFactory factory)
 		return client;
 	}
 
-	private async Task<Student> CreateStudentAsync(Guid classId, string name, Guid? tenantId = null)
-	{
-		using var scope = _factory.Services.CreateScope();
-		var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-		var student = new Student
-		{
-			Id = Guid.NewGuid(),
-			TenantId = tenantId ?? _tenantId,
-			Name = name,
-			ClassId = classId,
-		};
-		db.Students.Add(student);
-		await db.SaveChangesAsync();
-		return student;
-	}
+	private Task<StudentsController.StudentDto> CreateStudentAsync(Guid classId, string name, Guid? tenantId = null) =>
+		TestDataBuilder.CreateStudentAsync(_factory.Services, tenantId ?? _tenantId, classId, name);
 
 	/// <summary>Creates a parent linked to every supplied student.</summary>
-	private async Task<Parent> CreateParentAsync(
-		string keycloakSubject, string name, Guid? tenantId = null, params Guid[] studentIds)
-	{
-		using var scope = _factory.Services.CreateScope();
-		var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-
-		var parent = new Parent
-		{
-			Id = Guid.NewGuid(),
-			TenantId = tenantId ?? _tenantId,
-			Name = name,
-			Email = $"{keycloakSubject}@test.dk",
-			KeycloakSubject = keycloakSubject,
-		};
-
-		foreach (var studentId in studentIds)
-		{
-			var studentRef = await db.Students.IgnoreQueryFilters().FirstOrDefaultAsync(s => s.Id == studentId);
-			if (studentRef is not null)
-			{
-				parent.Students.Add(studentRef);
-			}
-		}
-
-		db.Parents.Add(parent);
-		await db.SaveChangesAsync();
-		return parent;
-	}
+	private Task<Parent> CreateParentAsync(
+		string keycloakSubject, string name, Guid? tenantId = null, params Guid[] studentIds) =>
+		TestDataBuilder.CreateParentAsync(
+			_factory.Services, tenantId ?? _tenantId, keycloakSubject, name, $"{keycloakSubject}@test.dk", studentIds: studentIds);
 
 	/// <summary>Puts a staff member on a klasse's roster by giving them a SchemaSlot there.</summary>
 	private async Task<Staff> CreateRosterStaffAsync(

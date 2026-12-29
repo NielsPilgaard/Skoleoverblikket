@@ -60,26 +60,12 @@ public sealed class MessagesTests(ApiFactory factory)
 		return client;
 	}
 
-	private async Task<Parent> CreateParentAsync(
+	private Task<Parent> CreateParentAsync(
 		string keycloakSubject,
 		string name = "Dorte Testsen",
-		bool shareContactInfo = false)
-	{
-		using var scope = _factory.Services.CreateScope();
-		var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-		var parent = new Parent
-		{
-			Id = Guid.NewGuid(),
-			TenantId = _tenantId,
-			Name = name,
-			Email = $"{keycloakSubject}@test.dk",
-			KeycloakSubject = keycloakSubject,
-			ShareContactInfo = shareContactInfo,
-		};
-		db.Parents.Add(parent);
-		await db.SaveChangesAsync();
-		return parent;
-	}
+		bool shareContactInfo = false) =>
+		TestDataBuilder.CreateParentAsync(
+			_factory.Services, _tenantId, keycloakSubject, name, $"{keycloakSubject}@test.dk", shareContactInfo);
 
 	private async Task<Message> CreateMessageAsync(
 		Guid senderId,

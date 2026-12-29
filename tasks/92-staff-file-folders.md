@@ -18,9 +18,9 @@ status: 'Ready'
 - Board files (`/api/v1/board-files`) are out of scope.
 - Size S–M. Owner: Agent. The migration needs Niels's `migration-reviewed` label.
 
-## Open question
+## Decided (Niels, 2026-12-29)
 
-- Deleting your own folder when it holds files someone else uploaded: block it with a message, or allow it? Recommended: block it, and say who to ask ("Mappen indeholder filer fra andre. Bed kontoret slette den.").
+- Deleting your own folder when it holds files someone else uploaded is **blocked** with a message: "Mappen indeholder filer fra andre. Bed kontoret slette den." Subfolders count too. Admins can still delete it.
 
 ## Steps
 

@@ -451,7 +451,8 @@ public sealed class SchemaImportTests(ApiFactory factory)
 		var response = await PostAsync(_admin, SchemaUrl, "skema.pdf", pdf.Build());
 
 		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
-		var prompt = factory.Llm.Prompts(_className).Single();
+		// The random klasse name can contain 2030 or 4050 itself.
+		var prompt = factory.Llm.Prompts(_className).Single().Replace(_className, "");
 		await Assert.That(prompt).Contains("0800 | Dansk");
 		await Assert.That(prompt).Contains("0845 | Musik");
 		await Assert.That(prompt).DoesNotContain("20 30 40 50");
