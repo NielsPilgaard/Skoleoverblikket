@@ -91,19 +91,8 @@ public sealed class AbsenceTestKit(ApiFactory factory)
 
 	public async Task<HttpClient> ParentOfAsync(Guid studentId, string subject)
 	{
-		using var scope = Factory.Services.CreateScope();
-		var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-		var parent = new Parent
-		{
-			Id = Guid.NewGuid(),
-			TenantId = TenantId,
-			Name = "Birgitte Forælder",
-			Email = $"{subject}@test.dk",
-			KeycloakSubject = subject,
-		};
-		parent.Students.Add(await db.Students.IgnoreQueryFilters().FirstAsync(s => s.Id == studentId));
-		db.Parents.Add(parent);
-		await db.SaveChangesAsync();
+		await TestDataBuilder.CreateParentAsync(
+			Factory.Services, TenantId, subject, "Birgitte Forælder", $"{subject}@test.dk", studentIds: studentId);
 		return Client("parent", subject);
 	}
 

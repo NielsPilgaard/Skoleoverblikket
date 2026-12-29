@@ -96,43 +96,13 @@ public sealed class StatsControllerTests(ApiFactory factory)
 		await db.SaveChangesAsync();
 	}
 
-	private async Task<Student> CreateStudentAsync(Guid tenantId, Guid classId, string name = "Elev Testsen")
-	{
-		using var scope = _factory.Services.CreateScope();
-		var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-		var student = new Student
-		{
-			Id = Guid.NewGuid(),
-			TenantId = tenantId,
-			Name = name,
-			ClassId = classId,
-		};
-		db.Students.Add(student);
-		await db.SaveChangesAsync();
-		return student;
-	}
+	private Task<StudentsController.StudentDto> CreateStudentAsync(Guid tenantId, Guid classId, string name = "Elev Testsen") =>
+		TestDataBuilder.CreateStudentAsync(_factory.Services, tenantId, classId, name);
 
-	private async Task<Parent> CreateParentAsync(Guid tenantId, string keycloakSubject, Guid? studentId = null)
-	{
-		using var scope = _factory.Services.CreateScope();
-		var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-		var parent = new Parent
-		{
-			Id = Guid.NewGuid(),
-			TenantId = tenantId,
-			Name = "Forælder Testsen",
-			Email = $"{keycloakSubject}@test.dk",
-			KeycloakSubject = keycloakSubject,
-		};
-		if (studentId is not null)
-		{
-			parent.Students.Add(await db.Students.IgnoreQueryFilters().FirstAsync(s => s.Id == studentId));
-		}
-
-		db.Parents.Add(parent);
-		await db.SaveChangesAsync();
-		return parent;
-	}
+	private Task<Parent> CreateParentAsync(Guid tenantId, string keycloakSubject, Guid? studentId = null) =>
+		TestDataBuilder.CreateParentAsync(
+			_factory.Services, tenantId, keycloakSubject, "Forælder Testsen", $"{keycloakSubject}@test.dk",
+			studentIds: studentId is { } id ? [id] : []);
 
 	private static async Task ReportAbsenceAsync(
 		HttpClient parentClient, Guid studentId, AbsenceCategory category, DateOnly date)
@@ -353,7 +323,7 @@ public sealed class StatsControllerTests(ApiFactory factory)
 		await Assert.That(gap.Shortfalls.Any(s => s.Category == nameof(SubjectCategory.Dansk))).IsTrue();
 	}
 
-	private async Task<(Class klass, SchemaDto schema)> CreateGradedClassWithSchemaAsync(Guid tenantId, string name, int gradeLevel)
+	private async Task<(ClassesController.ClassDto klass, SchemaDto schema)> CreateGradedClassWithSchemaAsync(Guid tenantId, string name, int gradeLevel)
 	{
 		var (klass, schema) = await TestDataBuilder.CreateClassWithSchemaAsync(_factory.Services, tenantId, name);
 		using var admin = CreateClient(tenantId, "admin", TestDataBuilder.DefaultSubject);

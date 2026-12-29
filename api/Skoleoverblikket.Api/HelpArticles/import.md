@@ -9,6 +9,7 @@ roles: admin
 2. Kopiér rækkerne fra Excel eller Google Sheets, og sæt dem ind i gitteret.
 3. Ret de felter, der er markeret.
 4. Tryk **Importér**.
-5. Bagefter kan du sende invitationer til dem, der ikke har en konto, med **Send invitationer**.
+5. Se listen **Advarsler**, hvis den kommer frem. Den viser fx telefonnumre og postnumre, der ikke kunne bruges.
+6. Bagefter kan du sende invitationer til dem, der ikke har en konto, med **Send invitationer**.
 
 Kommer I fra et andet system, sætter vi jeres skema op gratis. Øverst på siden kan I trykke **Se hvordan** for at se, hvad I skal sende, eller **få hjælp** for at skrive til os.

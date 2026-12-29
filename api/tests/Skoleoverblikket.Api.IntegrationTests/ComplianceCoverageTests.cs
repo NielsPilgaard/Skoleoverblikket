@@ -44,21 +44,9 @@ public sealed class ComplianceCoverageTests(ApiFactory factory)
 
 	// ── Private helpers ──────────────────────────────────────────────────────────
 
-	private async Task<(Class klass, SchemaDto schema)> CreateGradedClassWithActiveSchemaAsync(int gradeLevel, string name)
+	private async Task<(ClassesController.ClassDto klass, SchemaDto schema)> CreateGradedClassWithActiveSchemaAsync(int gradeLevel, string name)
 	{
-		using var scope = _factory.Services.CreateScope();
-		var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-
-		var klass = new Class
-		{
-			Id = Guid.NewGuid(),
-			TenantId = _tenantId,
-			Name = name,
-			GradeLevel = gradeLevel,
-		};
-		db.Classes.Add(klass);
-
-		await db.SaveChangesAsync();
+		var klass = await TestDataBuilder.CreateClassAsync(_factory.Services, _tenantId, name, gradeLevel);
 
 		var today = DateOnly.FromDateTime(DateTime.UtcNow);
 		var schema = await TestDataBuilder.CreateSchemaAsync(
@@ -101,17 +89,7 @@ public sealed class ComplianceCoverageTests(ApiFactory factory)
 	public async Task GetCoverage_ClassWithNoSlots_AllSubjectsMissing()
 	{
 		// Class with GradeLevel but no schema slots → all subjects "missing"
-		using var scope = _factory.Services.CreateScope();
-		var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-		var klass = new Class
-		{
-			Id = Guid.NewGuid(),
-			TenantId = _tenantId,
-			Name = "0.a-noschema",
-			GradeLevel = 0,
-		};
-		db.Classes.Add(klass);
-		await db.SaveChangesAsync();
+		var klass = await TestDataBuilder.CreateClassAsync(_factory.Services, _tenantId, "0.a-noschema", gradeLevel: 0);
 
 		var response = await _adminClient.GetAsync("/api/v1/compliance-coverage/coverage");
 
@@ -128,17 +106,7 @@ public sealed class ComplianceCoverageTests(ApiFactory factory)
 	public async Task GetCoverage_ClassWithoutGradeLevel_Excluded()
 	{
 		// Class with no GradeLevel should not appear in coverage at all
-		using var scope = _factory.Services.CreateScope();
-		var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-		var klass = new Class
-		{
-			Id = Guid.NewGuid(),
-			TenantId = _tenantId,
-			Name = "no-grade-class",
-			GradeLevel = null,
-		};
-		db.Classes.Add(klass);
-		await db.SaveChangesAsync();
+		var klass = await TestDataBuilder.CreateClassAsync(_factory.Services, _tenantId, "no-grade-class", gradeLevel: null);
 
 		var response = await _adminClient.GetAsync("/api/v1/compliance-coverage/coverage");
 

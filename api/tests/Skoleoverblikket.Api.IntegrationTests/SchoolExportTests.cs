@@ -42,11 +42,12 @@ public sealed class SchoolExportTests(ApiFactory factory)
 		var admin = await TestDataBuilder.CreateStaffAsync(services, schoolId, "Hanne Kontor", isAdmin: true);
 		var teacher = await TestDataBuilder.CreateStaffAsync(services, schoolId, "Thomas Lærer");
 		var (klass, _) = await TestDataBuilder.CreateClassWithSchemaAsync(services, schoolId, className: "3.a");
+		var archived = await TestDataBuilder.CreateClassAsync(services, schoolId, "Gammel 9.x");
+		await TestDataBuilder.ArchiveClassAsync(services, schoolId, archived.Id);
+		await TestDataBuilder.CreateStudentAsync(services, schoolId, klass.Id, studentName);
 
 		using var scope = services.CreateScope();
 		var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-		db.Classes.Add(new Class { Id = Guid.NewGuid(), TenantId = schoolId, Name = "Gammel 9.x", ArchivedAt = DateTimeOffset.UtcNow });
-		db.Students.Add(new Student { Id = Guid.NewGuid(), TenantId = schoolId, Name = studentName, ClassId = klass.Id });
 		db.Messages.Add(new Message
 		{
 			Id = Guid.NewGuid(),

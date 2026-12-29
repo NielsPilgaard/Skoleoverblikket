@@ -45,6 +45,8 @@ public sealed class SchoolRetentionTests(ApiFactory factory)
 		var timeSlot = await TestDataBuilder.CreateTimeSlotAsync(services, schoolId, new TimeOnly(8, 0), new TimeOnly(8, 45));
 		var (klass, schema) = await TestDataBuilder.CreateClassWithSchemaAsync(services, schoolId);
 		await TestDataBuilder.CreateSchemaSlotAsync(services, schoolId, schema.Id, timeSlot.Id, course.Id, teacher.Id);
+		// Student references its class with ON DELETE RESTRICT, a reply references its message.
+		await TestDataBuilder.CreateStudentAsync(services, schoolId, klass.Id);
 		await TestDataBuilder.CreateRoomAsync(services, schoolId);
 		await TestDataBuilder.CreateCalendarEntryAsync(services, schoolId, CalendarEntryType.Ferie, "Vinterferie",
 			new DateOnly(2026, 2, 9), new DateOnly(2026, 2, 13));
@@ -54,9 +56,6 @@ public sealed class SchoolRetentionTests(ApiFactory factory)
 		{
 			var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 			db.Staff.Attach(admin).Entity.Email = adminEmail;
-
-			// Student references its class with ON DELETE RESTRICT, a reply references its message.
-			db.Students.Add(new Student { Id = Guid.NewGuid(), TenantId = schoolId, Name = "Mikkel Elev", ClassId = klass.Id });
 			var first = NewMessage(schoolId, admin.Id, teacher.Id, null);
 			db.Messages.AddRange(first, NewMessage(schoolId, teacher.Id, admin.Id, first.Id));
 			await db.SaveChangesAsync();

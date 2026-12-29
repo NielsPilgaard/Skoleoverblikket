@@ -57,46 +57,12 @@ public sealed class ContactThreadsTests(ApiFactory factory)
 		return client;
 	}
 
-	private async Task<Student> CreateStudentAsync(Guid classId, string name = "Mikkel Testsen")
-	{
-		using var scope = _factory.Services.CreateScope();
-		var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-		var student = new Student
-		{
-			Id = Guid.NewGuid(),
-			TenantId = _tenantId,
-			Name = name,
-			ClassId = classId,
-		};
-		db.Students.Add(student);
-		await db.SaveChangesAsync();
-		return student;
-	}
+	private Task<StudentsController.StudentDto> CreateStudentAsync(Guid classId, string name = "Mikkel Testsen") =>
+		TestDataBuilder.CreateStudentAsync(_factory.Services, _tenantId, classId, name);
 
-	private async Task<Parent> CreateParentAsync(string keycloakSubject, Guid studentId, string name = "Dorte Testsen")
-	{
-		using var scope = _factory.Services.CreateScope();
-		var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-
-		var parent = new Parent
-		{
-			Id = Guid.NewGuid(),
-			TenantId = _tenantId,
-			Name = name,
-			Email = $"{keycloakSubject}@test.dk",
-			KeycloakSubject = keycloakSubject,
-		};
-
-		var studentRef = await db.Students.IgnoreQueryFilters().FirstOrDefaultAsync(s => s.Id == studentId);
-		if (studentRef is not null)
-		{
-			parent.Students.Add(studentRef);
-		}
-
-		db.Parents.Add(parent);
-		await db.SaveChangesAsync();
-		return parent;
-	}
+	private Task<Parent> CreateParentAsync(string keycloakSubject, Guid studentId, string name = "Dorte Testsen") =>
+		TestDataBuilder.CreateParentAsync(
+			_factory.Services, _tenantId, keycloakSubject, name, $"{keycloakSubject}@test.dk", studentIds: studentId);
 
 	// ── POST /api/v1/contact-threads ─────────────────────────────────────────
 
@@ -473,7 +439,7 @@ public sealed class ContactThreadsTests(ApiFactory factory)
 		await Assert.That(notified.Contains(oldTeacher.Id)).IsFalse();
 	}
 
-	private async Task<(Student Student, Staff OldTeacher)> CreateStudentWhoseSkemaHasEndedAsync(string parentSubject)
+	private async Task<(StudentsController.StudentDto Student, Staff OldTeacher)> CreateStudentWhoseSkemaHasEndedAsync(string parentSubject)
 	{
 		var (klass, schema) = await TestDataBuilder.CreateClassWithSchemaAsync(_factory.Services, _tenantId, "5.b");
 		var teacher = await TestDataBuilder.CreateStaffAsync(_factory.Services, _tenantId, "Gamle Lærer");
