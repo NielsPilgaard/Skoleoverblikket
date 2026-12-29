@@ -12,6 +12,7 @@ import type {
   VacationRegistrationGranularity,
 } from '../api/generated/types.gen'
 import { getISOWeek } from '../utils/isoWeek'
+import { LoadError } from '../components/LoadError'
 
 function formatDate(d: string | undefined) {
   if (!d) return ''
@@ -59,24 +60,6 @@ function exportCsv(entries: EntryDto[], granularity: VacationRegistrationGranula
   a.download = 'ferietilmelding.csv'
   a.click()
   URL.revokeObjectURL(url)
-}
-
-function LoadError({ message, onRetry }: { message: string; onRetry: () => void }) {
-  return (
-    <div
-      role="alert"
-      className="bg-red-50 border border-red-200 rounded-xl p-5 flex items-center justify-between gap-3"
-    >
-      <p className="text-red-700 text-sm font-medium">{message}</p>
-      <button
-        type="button"
-        onClick={onRetry}
-        className="text-sm px-3 py-1.5 bg-red-100 text-red-700 rounded-lg"
-      >
-        Prøv igen
-      </button>
-    </div>
-  )
 }
 
 export default function VacationRegistrationDetailPage() {
