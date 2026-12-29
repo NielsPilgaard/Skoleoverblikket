@@ -60,9 +60,9 @@ public sealed class ImportService(
 			.ToListAsync(cancellationToken);
 		var knownParents = existingParents.Select(p => new Known(p.Id, p.Name, p.Email)).ToList();
 		var parentsByStudent = existingParents
-			.SelectMany(p => p.StudentIds, (p, studentId) => (StudentId: studentId, Parent: new Known(p.Id, p.Name, p.Email)))
+			.SelectMany(p => p.StudentIds, (p, studentId) => (StudentId: studentId, ParentId: p.Id))
 			.GroupBy(l => l.StudentId)
-			.ToDictionary(g => g.Key, g => g.Select(l => l.Parent).ToList());
+			.ToDictionary(g => g.Key, g => g.Select(l => l.ParentId).ToList());
 
 		foreach (var row in rows)
 		{
@@ -110,23 +110,29 @@ public sealed class ImportService(
 				classmates.Add(new Known(studentId, studentName));
 			}
 
-			var ownParents = ListFor(parentsByStudent, studentId);
+			var ownParentIds = ListFor(parentsByStudent, studentId);
 			foreach (var (parentRow, label) in new[] { (row.Parent1, "Forælder 1"), (row.Parent2, "Forælder 2") })
 			{
-				if (parentRow is null || ReadParent(parentRow, label, studentId, knownParents, ownParents, warnings) is not { } parent)
+				if (parentRow is null || ReadParent(parentRow, label, studentId, knownParents, ownParentIds, warnings) is not { } parent)
 				{
 					continue;
 				}
 
 				parentRows.Add(parent);
+
+				// Later rows see this one as already imported, also under a new name.
 				if (parent.IsNew)
 				{
 					knownParents.Add(new Known(parent.Id, parent.Name!, parent.Email));
 				}
-
-				if (ownParents.All(p => p.Id != parent.Id))
+				else if (parent.Name is not null)
 				{
-					ownParents.Add(knownParents.First(p => p.Id == parent.Id));
+					Rename(knownParents, parent.Id, parent.Name);
+				}
+
+				if (!ownParentIds.Contains(parent.Id))
+				{
+					ownParentIds.Add(parent.Id);
 					linksCreated++;
 				}
 			}
@@ -222,8 +228,7 @@ public sealed class ImportService(
 			}
 			else if (name is not null)
 			{
-				var index = known.FindIndex(k => k.Id == staffRow.Id);
-				known[index] = known[index] with { Name = name };
+				Rename(known, staffRow.Id, name);
 			}
 		}
 
@@ -413,7 +418,7 @@ public sealed class ImportService(
 		string label,
 		Guid studentId,
 		IReadOnlyList<Known> allParents,
-		IReadOnlyList<Known> ownParents,
+		IReadOnlyList<Guid> ownParentIds,
 		RowWarnings warnings)
 	{
 		var name = Text(row.Name);
@@ -429,7 +434,7 @@ public sealed class ImportService(
 			return null;
 		}
 
-		var match = ByEmailOrName(email, displayName, email is null ? ownParents : allParents);
+		var match = ByEmailOrName(email, displayName, email is null ? allParents.Where(p => ownParentIds.Contains(p.Id)) : allParents);
 		if (match.IsAmbiguous)
 		{
 			warnings.Add($"{label} '{displayName}' matcher flere forældre — forælder sprunget over");
@@ -470,7 +475,13 @@ public sealed class ImportService(
 			.Select(c => new Known(c.Id, c.Name, null))
 			.ToListAsync(cancellationToken);
 
-	private static List<Known> ListFor(Dictionary<Guid, List<Known>> lists, Guid id)
+	private static void Rename(List<Known> known, Guid id, string name)
+	{
+		var index = known.FindIndex(k => k.Id == id);
+		known[index] = known[index] with { Name = name };
+	}
+
+	private static List<T> ListFor<T>(Dictionary<Guid, List<T>> lists, Guid id)
 	{
 		if (!lists.TryGetValue(id, out var list))
 		{

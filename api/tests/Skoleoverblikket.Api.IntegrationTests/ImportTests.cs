@@ -165,6 +165,44 @@ public sealed class ImportTests(ApiFactory factory)
 	}
 
 	[Test]
+	public async Task StudentsAndParents_ParentRenamedEarlierInTheSheet_IsMatchedByTheNewName()
+	{
+		var row = new ImportsController.ImportStudentRow("1.a", "Emma Hansen",
+			new ImportsController.ImportParentRow("Mette Hansen", "mette@example.dk", null, null, null, null), null);
+		await ImportStudentsAsync(row with
+		{
+			Parent2 = new ImportsController.ImportParentRow("Mette Holm", "holm@example.dk", null, null, null, null),
+		});
+		await ImportStudentsAsync(row with
+		{
+			StudentName = "Oskar Hansen",
+			Parent1 = new ImportsController.ImportParentRow("Jens Hansen", "jens@example.dk", null, null, null, null),
+		});
+
+		var result = await ImportStudentsAsync(
+			// Emma now has two parents called Mette Holm, so the phone number could belong to either.
+			row with
+			{
+				Parent1 = new ImportsController.ImportParentRow("Mette Holm", "mette@example.dk", null, null, null, null),
+				Parent2 = new ImportsController.ImportParentRow("Mette Holm", null, "12345678", null, null, null),
+			},
+			// Oskar has one Jens Holm, so he isn't added again.
+			row with
+			{
+				StudentName = "Oskar Hansen",
+				Parent1 = new ImportsController.ImportParentRow("Jens Holm", "jens@example.dk", null, null, null, null),
+				Parent2 = new ImportsController.ImportParentRow("Jens Holm", null, "87654321", null, null, null),
+			});
+
+		await Assert.That(result.ParentsCreated).IsEqualTo(0);
+		await Assert.That(result.Warnings.Count(w => w.Message.Contains("matcher flere forældre"))).IsEqualTo(1);
+		var parents = await GetParentsAsync();
+		await Assert.That(parents.Count).IsEqualTo(3);
+		await Assert.That(parents.Where(p => p.Name == "Mette Holm").All(p => p.Phone is null)).IsTrue();
+		await Assert.That(parents.Single(p => p.Name == "Jens Holm").Phone).IsNotNull();
+	}
+
+	[Test]
 	public async Task StudentsAndParents_TwoStudentsWithTheSameName_SkipsTheRowInsteadOfGuessing()
 	{
 		var klass = await TestDataBuilder.CreateClassAsync(_factory.Services, _tenantId, "1.a");
