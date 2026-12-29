@@ -1,5 +1,7 @@
+using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using Skoleoverblikket.Api.Data;
+using Skoleoverblikket.Api.Models;
 
 namespace Skoleoverblikket.Api.Services;
 
@@ -28,140 +30,94 @@ public record ConflictInfo(
 public sealed class ConflictDetectionService(AppDbContext db)
 {
 	/// <summary>
-	/// Detects all conflicts in the schema identified by <paramref name="schemaId"/>.
-	/// Compares clock-time overlap across ALL active schemas in the tenant,
-	/// so teacher/room/aide double-bookings across different classes are caught.
+	/// Every double-booked teacher, room or aide in the schema: two lektioner on the same weekday that overlap in
+	/// clock time. Compares with the skemaer of other classes that run in the same period, not with those running
+	/// today, so next year can be planned. The class's other skemaer don't count: they are drafts or versions, and
+	/// the class only follows one at a time.
 	/// </summary>
 	public async Task<IReadOnlyList<ConflictInfo>> DetectAsync(Guid schemaId, CancellationToken cancellationToken = default)
 	{
-		// Load the target schema's slots with time information
-		var targetSlots = await db.SchemaSlots
-								  .Where(s => s.SchemaId == schemaId)
-								  .Include(s => s.TimeSlot)
-								  .Include(s => s.Course)
-								  .Include(s => s.Teacher)
-								  .Include(s => s.Room)
-								  .Include(s => s.Aide)
-								  .Include(s => s.Schema).ThenInclude(sc => sc.Class)
-								  .ToListAsync(cancellationToken);
-
-		if (targetSlots.Count == 0)
+		var schema = await db.Schemas
+			.AsNoTracking()
+			.Where(s => s.Id == schemaId)
+			.Select(s => new { s.ClassId, s.StartDate, s.EndDate })
+			.FirstOrDefaultAsync(cancellationToken);
+		if (schema is null)
 		{
 			return [];
 		}
 
-		// Load all other active schema slots for the same tenant (for cross-class conflict detection)
-		var today = DateOnly.FromDateTime(DateTime.UtcNow);
-		var otherSlots = await db.SchemaSlots
-								 .Where(s => s.SchemaId != schemaId && s.Schema.StartDate <= today && s.Schema.EndDate >= today)
-								 .Include(s => s.TimeSlot)
-								 .Include(s => s.Course)
-								 .Include(s => s.Teacher)
-								 .Include(s => s.Room)
-								 .Include(s => s.Aide)
-								 .Include(s => s.Schema).ThenInclude(sc => sc.Class)
-								 .ToListAsync(cancellationToken);
+		var own = await db.SchemaSlots
+			.AsNoTracking()
+			.Where(s => s.SchemaId == schemaId)
+			.Select(ToLesson)
+			.ToListAsync(cancellationToken);
+		if (own.Count == 0)
+		{
+			return [];
+		}
 
-		// All slots to check against = target + other active schemas
-		var allSlots = targetSlots.Concat(otherSlots).ToList();
+		var weekdays = own.Select(l => l.Weekday).Distinct().ToList();
+		var teacherIds = own.Select(l => l.TeacherId).Distinct().ToList();
+		var roomIds = own.Select(l => l.RoomId).OfType<Guid>().Distinct().ToList();
+		var aideIds = own.Select(l => l.AideId).OfType<Guid>().Distinct().ToList();
+		var others = await db.SchemaSlots
+			.AsNoTracking()
+			.RunningBetween(schema.StartDate, schema.EndDate)
+			.Where(s => s.Schema.ClassId != schema.ClassId
+					 && weekdays.Contains(s.Weekday)
+					 && (teacherIds.Contains(s.TeacherId)
+						 || (s.RoomId != null && roomIds.Contains(s.RoomId.Value))
+						 || (s.AideId != null && aideIds.Contains(s.AideId.Value))))
+			.Select(ToLesson)
+			.ToListAsync(cancellationToken);
 
 		var conflicts = new List<ConflictInfo>();
-
-		foreach (var a in targetSlots)
+		for (var i = 0; i < own.Count; i++)
 		{
-			foreach (var b in allSlots)
+			var a = own[i];
+
+			// Only the schema's later lektioner, so each pair is found once.
+			foreach (var b in own.Skip(i + 1).Concat(others))
 			{
-				// Don't compare a slot with itself
-				if (a.Id == b.Id)
+				if (a.Weekday != b.Weekday || a.StartTime >= b.EndTime || b.StartTime >= a.EndTime)
 				{
 					continue;
 				}
 
-				// Must be on the same weekday and have overlapping clock time
-				if (a.Weekday != b.Weekday)
-				{
-					continue;
-				}
-
-				if (!Overlaps(a.TimeSlot.StartTime, a.TimeSlot.EndTime, b.TimeSlot.StartTime, b.TimeSlot.EndTime))
-				{
-					continue;
-				}
-
-				// Teacher double-booking
 				if (a.TeacherId == b.TeacherId)
 				{
-					conflicts.Add(new ConflictInfo(
-									  ConflictType.TeacherDoubleBooked,
-									  a.Id,
-									  b.Id,
-									  a.TeacherId,
-									  a.Teacher?.Name ?? string.Empty,
-									  a.Weekday,
-									  a.TimeSlot.StartTime,
-									  a.TimeSlot.EndTime,
-									  a.Course?.Name ?? string.Empty,
-									  b.Course?.Name ?? string.Empty,
-									  a.Schema?.Class?.Name ?? string.Empty,
-									  b.Schema?.Class?.Name ?? string.Empty));
+					conflicts.Add(Conflict(ConflictType.TeacherDoubleBooked, a, b, a.TeacherId, a.TeacherName));
 				}
 
-				// Room double-booking
-				if (a.RoomId.HasValue && a.RoomId == b.RoomId)
+				if (a.RoomId is { } roomId && roomId == b.RoomId)
 				{
-					conflicts.Add(new ConflictInfo(
-									  ConflictType.RoomDoubleBooked,
-									  a.Id,
-									  b.Id,
-									  a.RoomId.Value,
-									  a.Room?.Name ?? $"Room #{a.RoomId}",
-									  a.Weekday,
-									  a.TimeSlot.StartTime,
-									  a.TimeSlot.EndTime,
-									  a.Course?.Name ?? string.Empty,
-									  b.Course?.Name ?? string.Empty,
-									  a.Schema?.Class?.Name ?? string.Empty,
-									  b.Schema?.Class?.Name ?? string.Empty));
+					conflicts.Add(Conflict(ConflictType.RoomDoubleBooked, a, b, roomId, a.RoomName));
 				}
 
-				// Aide double-booking
-				if (a.AideId.HasValue && a.AideId == b.AideId)
+				if (a.AideId is { } aideId && aideId == b.AideId)
 				{
-					conflicts.Add(new ConflictInfo(
-									  ConflictType.AideDoubleBooked,
-									  a.Id,
-									  b.Id,
-									  a.AideId.Value,
-									  a.Aide?.Name ?? $"Aide #{a.AideId}",
-									  a.Weekday,
-									  a.TimeSlot.StartTime,
-									  a.TimeSlot.EndTime,
-									  a.Course?.Name ?? string.Empty,
-									  b.Course?.Name ?? string.Empty,
-									  a.Schema?.Class?.Name ?? string.Empty,
-									  b.Schema?.Class?.Name ?? string.Empty));
+					conflicts.Add(Conflict(ConflictType.AideDoubleBooked, a, b, aideId, a.AideName));
 				}
 			}
 		}
 
-		// Deduplicate: (A,B) and (B,A) with the same ConflictType are the same conflict
-		var seen = new HashSet<(Guid, Guid, ConflictType)>();
-		var deduped = new List<ConflictInfo>();
-		foreach (var c in conflicts)
-		{
-			var (slot1, slot2) = c.SlotAId.CompareTo(c.SlotBId) <= 0
-									 ? (c.SlotAId, c.SlotBId)
-									 : (c.SlotBId, c.SlotAId);
-
-			if (seen.Add((slot1, slot2, c.Type)))
-			{
-				deduped.Add(c);
-			}
-		}
-
-		return deduped;
+		return conflicts;
 	}
 
-	private static bool Overlaps(TimeOnly aStart, TimeOnly aEnd, TimeOnly bStart, TimeOnly bEnd) =>
-		aStart < bEnd && bStart < aEnd;
+	private static ConflictInfo Conflict(ConflictType type, Lesson a, Lesson b, Guid resourceId, string? resourceName) =>
+		new(type, a.Id, b.Id, resourceId, resourceName ?? string.Empty, a.Weekday, a.StartTime, a.EndTime,
+			a.CourseName, b.CourseName, a.ClassName, b.ClassName);
+
+	private static readonly Expression<Func<SchemaSlot, Lesson>> ToLesson = s => new Lesson(
+		s.Id, s.Weekday, s.TimeSlot.StartTime, s.TimeSlot.EndTime,
+		s.TeacherId, s.Teacher.Name,
+		s.RoomId, s.Room != null ? s.Room.Name : null,
+		s.AideId, s.Aide != null ? s.Aide.Name : null,
+		s.Course.Name, s.Schema.Class.Name);
+
+	private sealed record Lesson(
+		Guid Id, DayOfWeek Weekday, TimeOnly StartTime, TimeOnly EndTime,
+		Guid TeacherId, string TeacherName, Guid? RoomId, string? RoomName, Guid? AideId, string? AideName,
+		string CourseName, string ClassName);
 }

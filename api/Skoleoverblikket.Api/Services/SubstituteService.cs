@@ -223,8 +223,7 @@ public sealed class SubstituteService(AppDbContext db, WeekPlanService weekPlans
 		var lesson = await db.SchemaSlots
 			.AsNoTracking()
 			.Where(s => s.Id == schemaSlotId && s.Weekday == date.DayOfWeek)
-			.Where(s => (s.Schema.StartDate == null || s.Schema.StartDate <= date)
-					 && (s.Schema.EndDate == null || s.Schema.EndDate >= date))
+			.RunningOn(date)
 			.Select(s => new { s.Id, s.Schema.ClassId, s.TimeSlot.StartTime, s.TimeSlot.EndTime })
 			.FirstOrDefaultAsync(cancellationToken);
 
@@ -553,9 +552,8 @@ public sealed class SubstituteService(AppDbContext db, WeekPlanService weekPlans
 
 		var lessons = await db.SchemaSlots
 			.AsNoTracking()
-			.Where(s => weekdays.Contains(s.Weekday)
-					 && (s.Schema.StartDate == null || s.Schema.StartDate <= last)
-					 && (s.Schema.EndDate == null || s.Schema.EndDate >= first))
+			.RunningBetween(first, last)
+			.Where(s => weekdays.Contains(s.Weekday))
 			.Select(s => new ScheduledLesson(
 				s.Weekday, s.Schema.StartDate, s.Schema.EndDate,
 				new LessonBooking(s.Id, s.TimeSlot.StartTime, s.TimeSlot.EndTime, s.TeacherId, s.AideId, s.Schema.Class.Name, s.Course.Name)))
@@ -603,9 +601,7 @@ public sealed class SubstituteService(AppDbContext db, WeekPlanService weekPlans
 			return new DayBookings(
 				Absences.Where(a => a.Date <= date && a.LastDate >= date).ToList(),
 				Lessons
-					.Where(l => l.Weekday == date.DayOfWeek
-							 && (l.SchemaStart == null || l.SchemaStart <= date)
-							 && (l.SchemaEnd == null || l.SchemaEnd >= date))
+					.Where(l => l.Weekday == date.DayOfWeek && ActiveSchemas.Runs(l.SchemaStart, l.SchemaEnd, date))
 					.Select(l => l.Booking)
 					.ToList(),
 				Covering.Where(c => c.WeekKey == weekKey && c.Weekday == date.DayOfWeek).Select(c => c.Booking).ToList());

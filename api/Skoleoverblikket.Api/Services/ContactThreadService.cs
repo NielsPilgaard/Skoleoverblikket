@@ -7,13 +7,39 @@ using static Skoleoverblikket.Api.Controllers.ContactThreadsController;
 namespace Skoleoverblikket.Api.Services;
 
 /// <summary>
-/// Parent–school contact threads (Kontaktbog). Only the thread list lives here so far; the other
+/// Parent–school contact threads (Kontaktbog). The thread list and who to notify live here so far; the other
 /// <see cref="ContactThreadsController"/> endpoints move in when their logic changes.
 /// The response records stay nested in the controller so their OpenAPI schema names,
 /// and with them the generated web client, are unchanged.
 /// </summary>
-public sealed class ContactThreadService(AppDbContext db)
+public sealed class ContactThreadService(AppDbContext db, ClassMembershipService membership)
 {
+	/// <summary>Staff who teach or assist in the class today, plus those with a class permission.</summary>
+	public async Task<List<Guid>> GetRelevantStaffIdsAsync(Guid classId, CancellationToken cancellationToken)
+	{
+		var permitted = await db.ClassPermissions
+			.Where(p => p.ClassId == classId)
+			.Select(p => p.StaffId)
+			.ToListAsync(cancellationToken);
+		return (await membership.GetStaffIdsAsync(classId, cancellationToken)).Union(permitted).ToList();
+	}
+
+	/// <summary>
+	/// Who hears about a parent's message when the parent picked no one: the class's relevant staff, or the admins
+	/// when it has none, for example between two skoleår. A message never silently reaches nobody.
+	/// </summary>
+	public async Task<List<Guid>> GetFallbackStaffIdsAsync(Guid studentId, CancellationToken cancellationToken)
+	{
+		var classId = await db.Students
+			.Where(s => s.Id == studentId)
+			.Select(s => (Guid?)s.ClassId)
+			.FirstOrDefaultAsync(cancellationToken);
+		var relevant = classId is null ? [] : await GetRelevantStaffIdsAsync(classId.Value, cancellationToken);
+		return relevant.Count > 0
+			? relevant
+			: await db.Staff.Where(s => s.IsAdmin).Select(s => s.Id).ToListAsync(cancellationToken);
+	}
+
 	/// <summary>
 	/// Every thread the caller can see, with its latest message and the number of messages from
 	/// the other side the caller hasn't read. Staff see all threads; a parent sees only threads

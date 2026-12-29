@@ -82,6 +82,25 @@ public sealed class WeekPlanTests(ApiFactory factory)
 	}
 
 	[Test]
+	public async Task GetWeekPlan_DraftWithoutDates_DoesNotReplaceTheDatedSchema()
+	{
+		var timeSlot = await TestDataBuilder.CreateTimeSlotAsync(_factory.Services, _tenantId,
+			new TimeOnly(8, 0), new TimeOnly(8, 45), sortOrder: 1);
+		var teacher = await TestDataBuilder.CreateStaffAsync(_factory.Services, _tenantId);
+		var real = await TestDataBuilder.CreateCourseAsync(_factory.Services, _tenantId, "Dansk");
+		var drafted = await TestDataBuilder.CreateCourseAsync(_factory.Services, _tenantId, "Tysk");
+		var (klass, schema) = await TestDataBuilder.CreateClassWithSchemaAsync(_factory.Services, _tenantId);
+		var draft = await TestDataBuilder.CreateSchemaAsync(_factory.Services, _tenantId, klass.Id, "Kladde", null, null);
+		await TestDataBuilder.CreateSchemaSlotAsync(_factory.Services, _tenantId, schema.Id, timeSlot.Id, real.Id, teacher.Id);
+		await TestDataBuilder.CreateSchemaSlotAsync(_factory.Services, _tenantId, draft.Id, timeSlot.Id, drafted.Id, teacher.Id);
+
+		var dto = await _client.GetFromJsonAsync<WeekPlanController.WeekPlanDto>(
+			$"/api/v1/classes/{klass.Id}/week-plan?isoYear={TestYear}&isoWeek={TestWeek}", JsonOpts);
+
+		await Assert.That(dto!.Slots.Select(s => s.CourseName)).IsEquivalentTo(["Dansk"]);
+	}
+
+	[Test]
 	public async Task GetWeekPlan_HolidayWeek_IsHolidayWeekTrue()
 	{
 		var (klass, _) = await TestDataBuilder.CreateClassWithSchemaAsync(_factory.Services, _tenantId);

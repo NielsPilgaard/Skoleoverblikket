@@ -148,7 +148,7 @@ public sealed class ContactThreadsController(
 			return Problem(statusCode: StatusCodes.Status404NotFound);
 		}
 
-		var relevantStaffIds = await GetRelevantStaffIdsAsync(classId.Value, cancellationToken);
+		var relevantStaffIds = await contactThreads.GetRelevantStaffIdsAsync(classId.Value, cancellationToken);
 
 		var relevantSet = relevantStaffIds.ToHashSet();
 
@@ -163,40 +163,6 @@ public sealed class ContactThreadsController(
 			.ToList();
 
 		return Ok(result);
-	}
-
-	// Falls back to "staff relevant to the student's class" (same set GetNotifyStaffOptions
-	// offers) when a parent sends a message without picking anyone in the notify-staff
-	// picker — e.g. it failed to load. Prevents a message from silently reaching zero staff.
-	private async Task<List<Guid>> GetFallbackStaffIdsAsync(Guid studentId, CancellationToken cancellationToken)
-	{
-		var classId = await db.Students
-			.Where(s => s.Id == studentId)
-			.Select(s => (Guid?)s.ClassId)
-			.FirstOrDefaultAsync(cancellationToken);
-
-		return classId is null ? [] : await GetRelevantStaffIdsAsync(classId.Value, cancellationToken);
-	}
-
-	private async Task<List<Guid>> GetRelevantStaffIdsAsync(Guid classId, CancellationToken cancellationToken)
-	{
-		var slotTeacherIds = db.SchemaSlots
-			.Where(sl => sl.Schema.ClassId == classId)
-			.Select(sl => sl.TeacherId);
-
-		var slotAideIds = db.SchemaSlots
-			.Where(sl => sl.Schema.ClassId == classId && sl.AideId.HasValue)
-			.Select(sl => sl.AideId!.Value);
-
-		var permissionStaffIds = db.ClassPermissions
-			.Where(cp => cp.ClassId == classId)
-			.Select(cp => cp.StaffId);
-
-		return await slotTeacherIds
-			.Union(slotAideIds)
-			.Union(permissionStaffIds)
-			.Distinct()
-			.ToListAsync(cancellationToken);
 	}
 
 	[HttpPost]
@@ -450,7 +416,7 @@ public sealed class ContactThreadsController(
 		{
 			var staffIdsToNotify = notifyStaffIds is { Count: > 0 }
 				? notifyStaffIds
-				: await GetFallbackStaffIdsAsync(studentId, cancellationToken);
+				: await contactThreads.GetFallbackStaffIdsAsync(studentId, cancellationToken);
 
 			if (staffIdsToNotify.Count == 0)
 			{

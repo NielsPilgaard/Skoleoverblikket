@@ -67,10 +67,11 @@ public sealed class ComplianceCoverageService(AppDbContext db, UvmTimetableServi
 	{
 		var timetal = timetable.Load();
 
-		var today = DateOnly.FromDateTime(DateTime.UtcNow);
+		var runningByClass = await ActiveSchemas.RunningByClassAsync(db, SchoolDayCalendar.Today(), cancellationToken);
+		var runningIds = runningByClass.Values.ToList();
 		var activeSlots = await db.SchemaSlots
 			.AsNoTrackingWithIdentityResolution()
-			.Where(s => s.Schema.StartDate <= today && s.Schema.EndDate >= today)
+			.Where(s => runningIds.Contains(s.SchemaId))
 			.Include(s => s.Course)
 			.Include(s => s.Schema).ThenInclude(sc => sc.Class)
 			.Include(s => s.TimeSlot)
@@ -199,11 +200,8 @@ public sealed class ComplianceCoverageService(AppDbContext db, UvmTimetableServi
 		var classesMissingGradeLevel = await db.Classes
 			.AsNoTracking()
 			.CountAsync(c => c.GradeLevel == null, cancellationToken);
-		var activeSchemaCount = await db.Schemas
-			.AsNoTracking()
-			.CountAsync(s => s.StartDate <= today && s.EndDate >= today, cancellationToken);
 
-		return new CoverageResponseDto(classes, classesMissingGradeLevel, activeSchemaCount);
+		return new CoverageResponseDto(classes, classesMissingGradeLevel, runningByClass.Count);
 	}
 
 	/// <summary>
@@ -213,25 +211,17 @@ public sealed class ComplianceCoverageService(AppDbContext db, UvmTimetableServi
 	/// </summary>
 	public async Task<List<ClassGapDto>> GetClassGapsAsync(CancellationToken cancellationToken)
 	{
-		var today = DateOnly.FromDateTime(DateTime.UtcNow);
 		var classes = await db.Classes
 			.AsNoTracking()
 			.Select(c => new { c.Id, c.Name, c.GradeLevel })
 			.ToListAsync(cancellationToken);
 
-		var activeSchemas = await db.Schemas
-			.AsNoTracking()
-			.Where(s => s.StartDate <= today && s.EndDate >= today)
-			.OrderBy(s => s.StartDate)
-			.Select(s => new { s.Id, s.ClassId })
-			.ToListAsync(cancellationToken);
-		var schemaByClass = activeSchemas
-			.GroupBy(s => s.ClassId)
-			.ToDictionary(g => g.Key, g => g.First().Id);
+		var schemaByClass = await ActiveSchemas.RunningByClassAsync(db, SchoolDayCalendar.Today(), cancellationToken);
+		var runningIds = schemaByClass.Values.ToList();
 
 		var uncategorised = await db.SchemaSlots
 			.AsNoTracking()
-			.Where(s => s.Schema.StartDate <= today && s.Schema.EndDate >= today && s.Course.Category == null)
+			.Where(s => runningIds.Contains(s.SchemaId) && s.Course.Category == null)
 			.Select(s => new { s.Schema.ClassId, s.Course.Name })
 			.Distinct()
 			.ToListAsync(cancellationToken);

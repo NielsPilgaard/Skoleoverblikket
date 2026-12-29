@@ -36,6 +36,7 @@ Today three places write `WeekPlanSlot`: [WeekPlanController.cs](../api/Skoleove
 API:
 
 - [ ] Move `GetWeek` into `WeekPlanService.GetWeekAsync`, including the holiday-week check and active-schema pick. Build the slot DTO in one projection, used by both get and upsert.
+- [ ] Without a `schemaId`, pick the skema running in the week shown, not today ([109](completed/109-running-lektioner.md)). Today, next August shows this year's lektioner.
 - [ ] Move `UpsertSlot` into `WeekPlanService.UpsertSlotAsync`: validate schema slot and course, set fields, save once, return the DTO. Failures as a small enum (not found, invalid course, …), not ProblemDetails.
 - [ ] Move `RemoveFile` into `WeekPlanService.RemoveFileAsync` next to `AddFileToSlotAsync`.
 - [ ] Replace `GetOrAddSlotAsync` (adds without saving) with methods that save. Give SubstituteService a named method such as `WeekPlanService.AssignSubstituteAsync(...)` and stop it from setting slot fields itself.
@@ -61,7 +62,7 @@ The rule "a holiday is `Ferie` or `Lukkedag`" is written out in [SchoolDayCalend
 - [ ] Move `IsFullWeekCovered` into it.
 - [ ] Name it for school days only. SFO opening on school holidays follows ferieindmelding, not this calendar (see Phase 4).
 - [ ] Switch SchoolWeekCalculator, WeekPlanService, ReportsController and ComplianceCoverageService to it.
-- [ ] Replace every `DateOnly.FromDateTime(DateTime.UtcNow)` meant as "school today": WeekPlan, SchedulesController (×3), VacationRegistrationController (×3), StatsController, ClassMembershipService, ConflictDetectionService, ComplianceCoverageService. Find them with `grep -rn "FromDateTime(DateTime.UtcNow)" api/Skoleoverblikket.Api`.
+- [ ] Replace every `DateOnly.FromDateTime(DateTime.UtcNow)` meant as "school today": most are done with [109](completed/109-running-lektioner.md). Find them with `grep -rn "FromDateTime(DateTime.UtcNow)" api/Skoleoverblikket.Api`.
 - [ ] Use `TimeProvider` so tests can set the clock. Add an integration test at 00:30 Danish time that expects the Danish date.
 - [ ] Apply the school-year decision on both API and web.
 

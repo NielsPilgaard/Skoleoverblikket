@@ -736,9 +736,8 @@ public sealed class AbsenceService(
 		// lektion is needed for the end-of-day check anyway.
 		var lessons = await db.SchemaSlots
 			.AsNoTracking()
-			.Where(s => s.Weekday == today.DayOfWeek
-					 && (s.Schema.StartDate == null || s.Schema.StartDate <= today)
-					 && (s.Schema.EndDate == null || s.Schema.EndDate >= today))
+			.RunningOn(today)
+			.Where(s => s.Weekday == today.DayOfWeek)
 			.Select(s => new
 			{
 				s.Id,
@@ -1161,13 +1160,14 @@ public sealed class AbsenceService(
 		var day = date.ToDateTime(TimeOnly.MinValue);
 		var isoYear = ISOWeek.GetYear(day);
 		var isoWeek = ISOWeek.GetWeekOfYear(day);
+		var lessonIds = db.SchemaSlots
+			.RunningOn(date)
+			.Where(s => s.Weekday == date.DayOfWeek && s.Schema.ClassId == classId)
+			.Select(s => s.Id);
 		return await db.WeekPlanSlots.AnyAsync(w =>
 			w.WeekPlan.IsoYear == isoYear
 			&& w.WeekPlan.IsoWeek == isoWeek
-			&& w.SchemaSlot.Weekday == date.DayOfWeek
-			&& w.SchemaSlot.Schema.ClassId == classId
-			&& (w.SchemaSlot.Schema.StartDate == null || w.SchemaSlot.Schema.StartDate <= date)
-			&& (w.SchemaSlot.Schema.EndDate == null || w.SchemaSlot.Schema.EndDate >= date)
+			&& lessonIds.Contains(w.SchemaSlotId)
 			&& (w.SubstituteTeacherId == staffId || w.SubstituteAideId == staffId),
 			cancellationToken);
 	}

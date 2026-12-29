@@ -79,7 +79,7 @@ public sealed class StatsController(
 		// columns the sums need, instead of six split queries loading whole entities.
 		var activeSlots = await db.SchemaSlots
 			.AsNoTracking()
-			.Where(s => s.Schema.StartDate <= today && s.Schema.EndDate >= today)
+			.RunningOn(today)
 			.Select(s => new
 			{
 				s.CourseId,
@@ -185,8 +185,7 @@ public sealed class StatsController(
 
 		var mySlots = await db.SchemaSlots
 			.AsNoTracking()
-			.Where(s => (s.Schema.StartDate == null || s.Schema.StartDate <= today)
-					 && (s.Schema.EndDate == null || s.Schema.EndDate >= today))
+			.RunningOn(today)
 			.Where(s => s.Weekday == weekday)
 			.Where(s => s.TeacherId == staff.Id || s.AideId == staff.Id)
 			.OrderBy(s => s.TimeSlot.StartTime)

@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
+using ClosedXML.Excel;
 using Microsoft.Extensions.DependencyInjection;
+using Skoleoverblikket.Api.Controllers;
 using Skoleoverblikket.Api.Data;
 using Skoleoverblikket.Api.IntegrationTests.Infrastructure;
 using Skoleoverblikket.Api.Models;
@@ -170,6 +172,28 @@ public sealed class ReportsTests(ApiFactory factory)
 		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
 		var bytes = await response.Content.ReadAsByteArrayAsync();
 		await Assert.That(bytes.Length).IsGreaterThan(1000);
+	}
+
+	/// <summary>The same skema as the coverage page, so a draft without dates adds no rows.</summary>
+	[Test]
+	public async Task UvmMinimumstimetalXlsx_DraftWithoutDates_IsLeftOut()
+	{
+		var (klass, schema) = await TestDataBuilder.CreateClassWithSchemaAsync(_factory.Services, _tenantId, "2.uvm");
+		(await _adminClient.PutAsJsonAsync(
+			$"/api/v1/classes/{klass.Id}", new ClassesController.UpsertClassRequest("2.uvm", null, 2))).EnsureSuccessStatusCode();
+		var draft = await TestDataBuilder.CreateSchemaAsync(_factory.Services, _tenantId, klass.Id, "Kladde", null, null);
+		var staff = await TestDataBuilder.CreateStaffAsync(_factory.Services, _tenantId, "Uvm Lærer");
+		var course = await TestDataBuilder.CreateCourseAsync(_factory.Services, _tenantId, "Dansk", SubjectCategory.Dansk);
+		var timeSlot = await TestDataBuilder.CreateTimeSlotAsync(
+			_factory.Services, _tenantId, new TimeOnly(8, 0), new TimeOnly(9, 0), sortOrder: 502);
+		await TestDataBuilder.CreateSchemaSlotAsync(_factory.Services, _tenantId, schema.Id, timeSlot.Id, course.Id, staff.Id);
+		await TestDataBuilder.CreateSchemaSlotAsync(_factory.Services, _tenantId, draft.Id, timeSlot.Id, course.Id, staff.Id);
+
+		await using var file = await _adminClient.GetStreamAsync("/api/v1/reports/uvm-minimumstimetal.xlsx");
+		using var workbook = new XLWorkbook(file);
+
+		// The header and one row for dansk.
+		await Assert.That(workbook.Worksheets.First().RowsUsed().Count()).IsEqualTo(2);
 	}
 
 	[Test]

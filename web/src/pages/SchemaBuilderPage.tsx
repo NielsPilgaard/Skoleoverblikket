@@ -57,6 +57,7 @@ import type {
 import { Select } from '../components/ui/select'
 import { formatLongDate } from '../lib/absence'
 import { problemDetail } from '../lib/problem'
+import { runsToday } from '../lib/schemaDates'
 import { WEEKDAY_KEYS, WEEKDAY_LABELS, weekdayLabel } from '../lib/weekdays'
 
 const SESSION_KEY_COURSE = 'schema-last-courseId'
@@ -605,22 +606,24 @@ function SchemaBuilderPage() {
     ...putApiV1ClassesByClassIdSchemasBySchemaIdDaterangeMutation(),
     onSuccess: () => {
       setEditingDates(false)
-      qc.setQueryData(
-        getApiV1ClassesByClassIdSchemasBySchemaIdQueryKey({
-          path: { classId: classId!, schemaId: schemaId! },
-        }),
-        (old: SchemaDetailDto | undefined) =>
-          old
-            ? {
-                ...old,
-                schema: {
-                  ...old.schema,
-                  startDate: startDateValue || null,
-                  endDate: endDateValue || null,
-                },
-              }
-            : old
+      const queryKey = getApiV1ClassesByClassIdSchemasBySchemaIdQueryKey({
+        path: { classId: classId!, schemaId: schemaId! },
+      })
+      qc.setQueryData(queryKey, (old: SchemaDetailDto | undefined) =>
+        old
+          ? {
+              ...old,
+              schema: {
+                ...old.schema,
+                startDate: startDateValue || null,
+                endDate: endDateValue || null,
+              },
+            }
+          : old
       )
+      // Other skemaer can run in the new period, so the conflicts are different.
+      setLocalConflicts(null)
+      qc.invalidateQueries({ queryKey })
     },
   })
 
@@ -1046,6 +1049,7 @@ function SchemaBuilderPage() {
               ) : editingDates ? (
                 <form onSubmit={submitDates} className="flex items-center gap-1 shrink-0">
                   <DatePicker
+                    testId="schema-start-date"
                     value={startDateValue}
                     onChange={setStartDateValue}
                     placeholder="Startdato"
@@ -1061,6 +1065,7 @@ function SchemaBuilderPage() {
                     type="submit"
                     disabled={daterangeMutation.isPending}
                     aria-label="Gem datoer"
+                    data-testid="schema-dates-save"
                     className="p-1 text-brand-600 hover:text-brand-800 disabled:opacity-40"
                   >
                     <svg
@@ -1097,6 +1102,7 @@ function SchemaBuilderPage() {
                 <button
                   type="button"
                   onClick={startEditDates}
+                  data-testid="schema-dates-edit"
                   className="group shrink-0 flex items-center gap-1 text-xs text-gray-400 hover:text-brand-600 transition-colors"
                 >
                   {schema?.startDate || schema?.endDate ? (
@@ -1123,15 +1129,15 @@ function SchemaBuilderPage() {
                 </button>
               )}
 
-              {schema?.startDate &&
-                schema?.endDate &&
-                new Date().toISOString().slice(0, 10) >= schema.startDate &&
-                new Date().toISOString().slice(0, 10) <= schema.endDate && (
-                  <span className="shrink-0 flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-full bg-green-100 text-green-700">
-                    <span className="w-1.5 h-1.5 rounded-full bg-green-500 inline-block" />
-                    Aktiv nu
-                  </span>
-                )}
+              {schema && runsToday(schema.startDate, schema.endDate) && (
+                <span
+                  data-testid="schema-active"
+                  className="shrink-0 flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-full bg-green-100 text-green-700"
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-green-500 inline-block" />
+                  Aktiv nu
+                </span>
+              )}
 
               {detail && !canEdit && (
                 <span

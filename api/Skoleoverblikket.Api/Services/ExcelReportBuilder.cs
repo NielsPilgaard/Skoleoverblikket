@@ -12,10 +12,9 @@ public sealed class ExcelReportBuilder(AppDbContext db)
 
 	public async Task<List<SchemaSlot>> GetActiveSlotsAsync(CancellationToken cancellationToken)
 	{
-		var today = DateOnly.FromDateTime(DateTime.UtcNow);
 		return await db.SchemaSlots
 			.AsNoTrackingWithIdentityResolution()
-			.Where(s => s.Schema.StartDate <= today && s.Schema.EndDate >= today)
+			.RunningOn(SchoolDayCalendar.Today())
 			.Include(s => s.Course)
 			.Include(s => s.Schema).ThenInclude(sc => sc.Class)
 			.Include(s => s.TimeSlot)

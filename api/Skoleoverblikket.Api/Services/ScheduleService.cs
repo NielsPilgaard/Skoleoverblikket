@@ -36,10 +36,9 @@ public sealed class ScheduleService(AppDbContext db)
 	private Task<List<ScheduleSlotDto>> ActiveSlotsAsync(
 		Expression<Func<SchemaSlot, bool>> filter, CancellationToken cancellationToken)
 	{
-		var today = DateOnly.FromDateTime(DateTime.UtcNow);
 		return db.SchemaSlots
 			.AsNoTracking()
-			.Where(s => s.Schema.StartDate <= today && s.Schema.EndDate >= today)
+			.RunningOn(SchoolDayCalendar.Today())
 			.Where(filter)
 			.OrderBy(s => s.Weekday)
 			.ThenBy(s => s.TimeSlot.SortOrder)

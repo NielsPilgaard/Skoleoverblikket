@@ -26,6 +26,7 @@ import {
 import type { ClassDto, SchemaDto } from '../api/client'
 import { usePageTitle } from '../hooks/usePageTitle'
 import { problemDetail } from '../lib/problem'
+import { runsToday } from '../lib/schemaDates'
 import { DatePicker } from '../components/DatePicker'
 import { detectGradeLevel, GRADE_LEVEL_LABELS } from '../utils/gradeLevel'
 import { isoWeekToMonday, toIsoDate } from '../utils/isoWeek'
@@ -433,12 +434,6 @@ function formatDateRange(startDate?: string | null, endDate?: string | null): st
   return null
 }
 
-function isActiveNow(startDate?: string | null, endDate?: string | null): boolean {
-  if (!startDate || !endDate) return false
-  const today = new Date().toISOString().slice(0, 10)
-  return startDate <= today && endDate >= today
-}
-
 function ClassPermissionsTab({ classId }: { classId: string }) {
   const qc = useQueryClient()
   const [selectedStaffId, setSelectedStaffId] = useState('')
@@ -722,7 +717,7 @@ function SchemaList({
 
       <div className="px-4 pb-4 space-y-2">
         {schemas?.map((s) => {
-          const active = isActiveNow(s.startDate, s.endDate)
+          const active = runsToday(s.startDate, s.endDate)
           const dateRange = formatDateRange(s.startDate, s.endDate)
           return (
             <button

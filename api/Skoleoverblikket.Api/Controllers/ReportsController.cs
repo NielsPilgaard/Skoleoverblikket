@@ -146,8 +146,11 @@ public sealed class ReportsController(ExcelReportBuilder excel, UvmTimetableServ
 			.Where(e => e.Type == CalendarEntryType.Ferie || e.Type == CalendarEntryType.Lukkedag)
 			.ToListAsync(cancellationToken);
 
+		// The same skemaer as the coverage page.
+		var schemaByClass = await ActiveSchemas.RunningByClassAsync(db, SchoolDayCalendar.Today(), cancellationToken);
 		var rows = activeSlots
 			.Where(s =>
+				schemaByClass.GetValueOrDefault(s.Schema.ClassId) == s.SchemaId &&
 				s.Schema.Class.GradeLevel.HasValue &&
 				s.Course.Category.HasValue &&
 				s.Course.Category != SubjectCategory.Fri)

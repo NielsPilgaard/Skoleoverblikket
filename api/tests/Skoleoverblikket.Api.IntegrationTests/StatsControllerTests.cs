@@ -327,6 +327,32 @@ public sealed class StatsControllerTests(ApiFactory factory)
 		await Assert.That(second.Shortfalls.Any(s => s.Category == nameof(SubjectCategory.Matematik))).IsTrue();
 	}
 
+	/// <summary>A draft without dates also runs, but hours in it must not hide what the real skema lacks.</summary>
+	[Test]
+	public async Task GetDashboard_ClassGaps_MeasureTheDatedSchemaWhenThereIsADraftToo()
+	{
+		var tenantId = await CreateTenantAsync();
+		var teacher = await TestDataBuilder.CreateStaffAsync(_factory.Services, tenantId, "Anders Lærer");
+		var dansk = await TestDataBuilder.CreateCourseAsync(_factory.Services, tenantId, "Dansk", SubjectCategory.Dansk);
+		var lesson = await TestDataBuilder.CreateTimeSlotAsync(
+			_factory.Services, tenantId, new TimeOnly(8, 0), new TimeOnly(8, 45), sortOrder: 1);
+		var wholeDay = await TestDataBuilder.CreateTimeSlotAsync(
+			_factory.Services, tenantId, new TimeOnly(9, 0), new TimeOnly(21, 0), sortOrder: 2);
+		var (klass, schema) = await CreateGradedClassWithSchemaAsync(tenantId, "2.a", 2);
+		await TestDataBuilder.CreateSchemaSlotAsync(
+			_factory.Services, tenantId, schema.Id, lesson.Id, dansk.Id, teacher.Id);
+		var draft = await TestDataBuilder.CreateSchemaAsync(_factory.Services, tenantId, klass.Id, "Kladde", null, null);
+		await TestDataBuilder.CreateSchemaSlotAsync(
+			_factory.Services, tenantId, draft.Id, wholeDay.Id, dansk.Id, teacher.Id);
+
+		using var client = CreateClient(tenantId, "admin", TestDataBuilder.DefaultSubject);
+		var stats = await client.GetFromJsonAsync<StatsController.DashboardStats>("/api/v1/stats/dashboard", JsonOpts);
+
+		var gap = stats!.ClassGaps.Single();
+		await Assert.That(gap.SchemaId).IsEqualTo(schema.Id);
+		await Assert.That(gap.Shortfalls.Any(s => s.Category == nameof(SubjectCategory.Dansk))).IsTrue();
+	}
+
 	private async Task<(Class klass, SchemaDto schema)> CreateGradedClassWithSchemaAsync(Guid tenantId, string name, int gradeLevel)
 	{
 		var (klass, schema) = await TestDataBuilder.CreateClassWithSchemaAsync(_factory.Services, tenantId, name);
