@@ -5,7 +5,7 @@ page: /import
 roles: admin
 ---
 
-1. Åbn import/eksport i filmenuen i Untis, og vælg **Export TXT file (CSV, DIF)**.
+1. Tryk på **Filer** øverst i Untis, og så på **Import/eksport**. Vælg **Export TXT file (CSV, DIF)**.
 2. Tryk på **Skema**, **Klasse**, **Lærer**, **Lokaler** og **Fag**, én ad gangen. Du får en fil for hver: GPU001, GPU003, GPU004, GPU005 og GPU006. Hent ikke noget om elever.
 3. Gå til [**Importer data**](/import), og vælg fanen **Skema**.
 4. Vælg alle fem filer på én gang, og vælg, hvilken dato skemaet gælder fra. I dag eller tidligere ændrer klassernes nuværende skemaer. En senere dato giver klasserne et nyt skema fra den dag. Tryk **Se ændringerne**.
@@ -13,5 +13,7 @@ roles: admin
 6. Se ændringerne igennem klasse for klasse, og tryk **Indlæs skema**.
 
 Ændrer I skemaet i Untis, så gør det samme igen. Lektionerne bliver opdateret, og ugeplanen følger med. Fjerner I en lektion, der står noget i ugeplanen for, viser vi det, før det bliver slettet.
+
+Filen fra Untis viser ikke, om en lektion kun ligger hver anden uge. Den kommer med i skemaet hver uge.
 
 Bruger I et andet skemaprogram, så tryk **få hjælp** øverst på [**Importer data**](/import), og skriv til os. Så sørger vi for, at jeres fil kan indlæses. Indtil da kan du indlæse én klasse ad gangen: Gå til [**Klasser**](/klasser), åbn klassens skema, og tryk **Importer skema**.

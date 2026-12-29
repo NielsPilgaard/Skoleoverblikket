@@ -185,7 +185,10 @@ export function ScheduleImportReview({
           <h3 className="text-sm font-semibold text-red-800">
             {pluralize(conflicts.length, 'dobbeltbooking', 'dobbeltbookinger')}
           </h3>
-          <p className="text-sm text-red-800">I kan godt indlæse skemaet og rette dem bagefter.</p>
+          <p className="text-sm text-red-800">
+            I kan godt indlæse skemaet og rette dem bagefter. Ligger lektionerne i hver sin uge,
+            står det ikke i filen fra Untis.
+          </p>
           <ul className="text-sm text-red-800 space-y-1">
             {conflicts.map((c, i) => (
               <li key={i} className="break-words">

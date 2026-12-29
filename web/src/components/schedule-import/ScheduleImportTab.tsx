@@ -185,9 +185,9 @@ export function ScheduleImportTab() {
       <div className="space-y-2">
         <p className="text-sm font-bold text-gray-800">1. Hent fem filer i Untis</p>
         <p className="text-sm text-gray-600">
-          Åbn import/eksport i filmenuen i Untis, og vælg{' '}
-          <strong>Export TXT file (CSV, DIF)</strong>. Tryk så på de fem her, én ad gangen. Du får
-          en fil for hver.
+          Tryk på <strong>Filer</strong> øverst i Untis, så på <strong>Import/eksport</strong>, og
+          vælg <strong>Export TXT file (CSV, DIF)</strong>. Tryk så på de fem her, én ad gangen. Du
+          får en fil for hver.
         </p>
         <ul
           data-testid="schedule-import-exports"
