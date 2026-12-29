@@ -53,6 +53,13 @@ public sealed class StaffService(
 		InvalidKey,
 	}
 
+	/// <summary>
+	/// One staff member from an import. The caller picks the id of a new one, so later rows can point at it.
+	/// Null leaves a field as it is.
+	/// </summary>
+	public sealed record StaffImport(
+		int Row, Guid Id, bool IsNew, string? Name, string? Email, string? Phone, StaffRole? Role, bool? IsAdmin);
+
 	private const long MaxAvatarBytes = 5 * 1024 * 1024;
 
 	public Task<List<StaffDto>> GetAllAsync(CancellationToken cancellationToken) =>
@@ -82,17 +89,7 @@ public sealed class StaffService(
 			return null;
 		}
 
-		var staff = new Staff
-		{
-			Id = Guid.NewGuid(),
-			TenantId = tenant.TenantId,
-			Name = req.Name,
-			Email = req.Email,
-			Phone = req.Phone,
-			Role = req.Role,
-			IsAdmin = req.IsAdmin,
-		};
-		db.Staff.Add(staff);
+		var staff = Add(Guid.NewGuid(), req.Name, req.Email, req.Phone, req.Role, req.IsAdmin);
 		await db.SaveChangesAsync(cancellationToken);
 		await cache.RemoveAsync(SchoolsController.OnboardingCacheKey(tenant.TenantId), token: cancellationToken);
 		return ToDto(staff);
@@ -127,6 +124,55 @@ public sealed class StaffService(
 		await db.SaveChangesAsync(cancellationToken);
 
 		return (ChangeResult.Done, ToDto(staff));
+	}
+
+	/// <summary>
+	/// Creates and updates many staff members in one save. An admin change the rules refuse is left out and
+	/// returned with its row number; the rest of the row still counts. The caller refreshes the onboarding
+	/// checklist, once per import.
+	/// </summary>
+	public async Task<List<(int Row, ChangeResult Refused)>> ImportAsync(
+		IReadOnlyList<StaffImport> rows, string? currentSubject, CancellationToken cancellationToken)
+	{
+		var ids = rows.Where(r => !r.IsNew).Select(r => r.Id).ToList();
+		var staffById = await db.Staff.Where(s => ids.Contains(s.Id)).ToDictionaryAsync(s => s.Id, cancellationToken);
+		// Counted once and kept up to date here: nothing is saved until every row is done.
+		var adminCount = await db.Staff.CountAsync(s => s.IsAdmin, cancellationToken);
+		var refusedRows = new List<(int Row, ChangeResult Refused)>();
+
+		foreach (var row in rows)
+		{
+			if (row.IsNew)
+			{
+				var isNewAdmin = row.IsAdmin ?? false;
+				staffById[row.Id] = Add(
+					row.Id, row.Name ?? row.Email ?? "", row.Email, row.Phone, row.Role ?? StaffRole.Teacher, isNewAdmin);
+				adminCount += isNewAdmin ? 1 : 0;
+				continue;
+			}
+
+			var staff = staffById[row.Id];
+			staff.Name = row.Name ?? staff.Name;
+			staff.Phone = row.Phone ?? staff.Phone;
+			staff.Role = row.Role ?? staff.Role;
+
+			if (row.IsAdmin is not { } isAdmin || isAdmin == staff.IsAdmin)
+			{
+				continue;
+			}
+
+			if (staff.KeycloakSubject is not null && CheckAdminChange(staff, isAdmin, currentSubject, adminCount) is { } refused)
+			{
+				refusedRows.Add((row.Row, refused));
+				continue;
+			}
+
+			staff.IsAdmin = isAdmin;
+			adminCount += isAdmin ? 1 : -1;
+		}
+
+		await db.SaveChangesAsync(cancellationToken);
+		return refusedRows;
 	}
 
 	public async Task<(ChangeResult Result, StaffDto? Staff)> SetAdminAsync(
@@ -257,7 +303,28 @@ public sealed class StaffService(
 		_ => null,
 	};
 
-	private async Task<ChangeResult?> CheckAdminChangeAsync(Staff staff, bool newIsAdmin, string? currentSubject, CancellationToken cancellationToken)
+	private Staff Add(Guid id, string name, string? email, string? phone, StaffRole role, bool isAdmin)
+	{
+		var staff = new Staff
+		{
+			Id = id,
+			TenantId = tenant.TenantId,
+			Name = name,
+			Email = email,
+			Phone = phone,
+			Role = role,
+			IsAdmin = isAdmin,
+		};
+		db.Staff.Add(staff);
+		return staff;
+	}
+
+	private async Task<ChangeResult?> CheckAdminChangeAsync(
+		Staff staff, bool newIsAdmin, string? currentSubject, CancellationToken cancellationToken) =>
+		CheckAdminChange(staff, newIsAdmin, currentSubject, await db.Staff.CountAsync(s => s.IsAdmin, cancellationToken));
+
+	/// <summary>Why the change isn't allowed, or null when it is.</summary>
+	private static ChangeResult? CheckAdminChange(Staff staff, bool newIsAdmin, string? currentSubject, int adminCount)
 	{
 		if (newIsAdmin)
 		{
@@ -269,9 +336,7 @@ public sealed class StaffService(
 			return ChangeResult.CannotRemoveOwnAdmin;
 		}
 
-		return await db.Staff.CountAsync(s => s.IsAdmin, cancellationToken) <= 1
-			? ChangeResult.LastAdmin
-			: null;
+		return adminCount <= 1 ? ChangeResult.LastAdmin : null;
 	}
 
 	private async Task<bool> EmailTakenAsync(string? email, Guid? exceptId, CancellationToken cancellationToken) =>

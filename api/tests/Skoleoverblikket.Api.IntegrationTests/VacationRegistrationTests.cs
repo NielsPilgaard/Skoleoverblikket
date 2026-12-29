@@ -72,21 +72,8 @@ public sealed class VacationRegistrationTests(ApiFactory factory)
 	/// <summary>
 	/// Creates a Student in the DB, requires an existing Class.
 	/// </summary>
-	private async Task<Student> CreateStudentAsync(Guid classId, string name = "Elev Testsen")
-	{
-		using var scope = _factory.Services.CreateScope();
-		var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-		var student = new Student
-		{
-			Id = Guid.NewGuid(),
-			TenantId = _tenantId,
-			Name = name,
-			ClassId = classId,
-		};
-		db.Students.Add(student);
-		await db.SaveChangesAsync();
-		return student;
-	}
+	private Task<StudentsController.StudentDto> CreateStudentAsync(Guid classId, string name = "Elev Testsen") =>
+		TestDataBuilder.CreateStudentAsync(_factory.Services, _tenantId, classId, name);
 
 	/// <summary>
 	/// Creates a Parent linked to the given Student in the DB.
@@ -99,30 +86,10 @@ public sealed class VacationRegistrationTests(ApiFactory factory)
 		await CreateParentAsync(keycloakSubject, student.Id);
 	}
 
-	private async Task<Parent> CreateParentAsync(string keycloakSubject, Guid studentId, string name = "Forælder Testsen")
-	{
-		using var scope = _factory.Services.CreateScope();
-		var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-
-		var parent = new Parent
-		{
-			Id = Guid.NewGuid(),
-			TenantId = _tenantId,
-			Name = name,
-			Email = $"{keycloakSubject}@test.dk",
-			KeycloakSubject = keycloakSubject,
-		};
-
-		var studentRef = await db.Students.IgnoreQueryFilters().FirstOrDefaultAsync(s => s.Id == studentId);
-		if (studentRef is not null)
-		{
-			parent.Students.Add(studentRef);
-		}
-
-		db.Parents.Add(parent);
-		await db.SaveChangesAsync();
-		return parent;
-	}
+	private Task<Parent> CreateParentAsync(string keycloakSubject, Guid? studentId = null, string name = "Forælder Testsen") =>
+		TestDataBuilder.CreateParentAsync(
+			_factory.Services, _tenantId, keycloakSubject, name, $"{keycloakSubject}@test.dk",
+			studentIds: studentId is { } id ? [id] : []);
 
 	private Task<VacationRegistrationController.WindowDto> CreateWindowAsync(bool isOpen = true, int deadlineInDays = 30) =>
 		TestDataBuilder.CreateVacationWindowAsync(_factory.Services, _tenantId, isOpen, deadlineInDays);
@@ -223,8 +190,8 @@ public sealed class VacationRegistrationTests(ApiFactory factory)
 
 	private async Task<Guid[]> CreateTwoParentsAsync()
 	{
-		var first = await CreateParentAsync($"vacation-notify-{Guid.NewGuid():N}", Guid.NewGuid());
-		var second = await CreateParentAsync($"vacation-notify-{Guid.NewGuid():N}", Guid.NewGuid());
+		var first = await CreateParentAsync($"vacation-notify-{Guid.NewGuid():N}");
+		var second = await CreateParentAsync($"vacation-notify-{Guid.NewGuid():N}");
 		return [first.Id, second.Id];
 	}
 

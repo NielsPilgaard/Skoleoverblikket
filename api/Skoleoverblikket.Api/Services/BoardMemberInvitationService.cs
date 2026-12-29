@@ -12,7 +12,7 @@ using static Skoleoverblikket.Api.Controllers.BoardMembersController;
 namespace Skoleoverblikket.Api.Services;
 
 /// <summary>
-/// The one writer of <see cref="BoardMember"/> rows, apart from the board member CSV import.
+/// The one writer of <see cref="BoardMember"/> rows.
 /// The response records stay nested in <see cref="Controllers.BoardMembersController"/> so their OpenAPI schema names,
 /// and with them the generated web client, are unchanged.
 /// </summary>
@@ -33,6 +33,12 @@ public sealed class BoardMemberInvitationService(
 		/// <summary>Keycloak refused to delete the login; the member is kept so the delete can be retried.</summary>
 		LoginDeleteFailed,
 	}
+
+	/// <summary>
+	/// One board member from an import. The caller picks the id of a new one, so later rows can point at it.
+	/// Null <paramref name="CanAccessTeacherData"/> leaves the access as it is (off for a new member).
+	/// </summary>
+	public sealed record BoardMemberImport(Guid Id, bool IsNew, string Name, string Email, bool? CanAccessTeacherData);
 
 	private static readonly TimeSpan InvitationValidity = TimeSpan.FromDays(14);
 
@@ -76,6 +82,28 @@ public sealed class BoardMemberInvitationService(
 		return new BoardMemberDto(member.Id, member.Name, member.Email, member.CanAccessTeacherData, member.KeycloakSubject is not null, member.CreatedAt);
 	}
 
+	/// <summary>Creates and updates many board members in one save, without logins or invitations.</summary>
+	public async Task ImportAsync(IReadOnlyList<BoardMemberImport> rows, CancellationToken cancellationToken)
+	{
+		var ids = rows.Where(r => !r.IsNew).Select(r => r.Id).ToList();
+		var members = await db.BoardMembers.Where(m => ids.Contains(m.Id)).ToDictionaryAsync(m => m.Id, cancellationToken);
+
+		foreach (var row in rows)
+		{
+			if (row.IsNew)
+			{
+				members[row.Id] = Add(row.Id, row.Name, row.Email, row.CanAccessTeacherData ?? false);
+				continue;
+			}
+
+			var member = members[row.Id];
+			member.Name = row.Name;
+			member.CanAccessTeacherData = row.CanAccessTeacherData ?? member.CanAccessTeacherData;
+		}
+
+		await db.SaveChangesAsync(cancellationToken);
+	}
+
 	/// <summary>
 	/// Invites a board member, reusing the row when the email is already on the board, and emails the
 	/// invitation. The login is resolved before a new member is saved, so an email used at another
@@ -110,14 +138,7 @@ public sealed class BoardMemberInvitationService(
 
 		if (member is null)
 		{
-			member = new BoardMember
-			{
-				Id = Guid.NewGuid(),
-				TenantId = tenant.TenantId,
-				Name = name.Trim(),
-				Email = normalizedEmail,
-			};
-			db.BoardMembers.Add(member);
+			member = Add(Guid.NewGuid(), name.Trim(), normalizedEmail, canAccessTeacherData: false);
 			try
 			{
 				await db.SaveChangesAsync(cancellationToken);
@@ -131,6 +152,21 @@ public sealed class BoardMemberInvitationService(
 		}
 
 		await SendAsync(member, subject, existingAccount, cancellationToken);
+		return member;
+	}
+
+	/// <summary>Emails are stored in lower case, which is how <see cref="InviteAsync"/> finds a member again.</summary>
+	private BoardMember Add(Guid id, string name, string email, bool canAccessTeacherData)
+	{
+		var member = new BoardMember
+		{
+			Id = id,
+			TenantId = tenant.TenantId,
+			Name = name,
+			Email = email.Trim().ToLowerInvariant(),
+			CanAccessTeacherData = canAccessTeacherData,
+		};
+		db.BoardMembers.Add(member);
 		return member;
 	}
 

@@ -91,25 +91,61 @@ public static class TestDataBuilder
 	}
 
 	/// <summary>
-	/// A parent with a login and no children. ParentInvitationService creates the login through Keycloak,
-	/// which the default <see cref="ApiFactory"/> doesn't have, so the row is added directly.
+	/// A parent of <paramref name="studentIds"/>, with a login unless <paramref name="keycloakSubject"/> is null.
+	/// Skips ParentInvitationService, which creates the login through Keycloak: the default
+	/// <see cref="ApiFactory"/> doesn't have it.
 	/// </summary>
 	public static async Task<Parent> CreateParentAsync(
-		IServiceProvider services, Guid tenantId, string keycloakSubject, string name = "Karen Forælder")
+		IServiceProvider services,
+		Guid tenantId,
+		string? keycloakSubject,
+		string name = "Karen Forælder",
+		string? email = null,
+		bool shareContactInfo = false,
+		params Guid[] studentIds)
 	{
-		using var scope = services.CreateScope();
-		var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-		var parent = new Parent
+		await using var scope = services.CreateAsyncScope();
+		scope.ServiceProvider.GetRequiredService<HttpTenantContext>().UseBackgroundTenant(tenantId);
+		var parent = await scope.ServiceProvider.GetRequiredService<ParentService>().CreateAsync(
+			name, email ?? $"{keycloakSubject}@forælder.test", keycloakSubject, studentIds, CancellationToken.None)
+			?? throw new InvalidOperationException("One of the elever isn't at this school.");
+
+		if (shareContactInfo)
 		{
-			Id = Guid.NewGuid(),
-			TenantId = tenantId,
-			Name = name,
-			Email = $"{keycloakSubject}@forælder.test",
-			KeycloakSubject = keycloakSubject,
-		};
-		db.Parents.Add(parent);
-		await db.SaveChangesAsync();
+			// Only the parent can turn this on, so no admin-side service does it.
+			parent.ShareContactInfo = true;
+			await scope.ServiceProvider.GetRequiredService<AppDbContext>().SaveChangesAsync();
+		}
+
 		return parent;
+	}
+
+	public static async Task<ClassesController.ClassDto> CreateClassAsync(
+		IServiceProvider services, Guid tenantId, string name = "2.b", int? gradeLevel = null)
+	{
+		await using var scope = services.CreateAsyncScope();
+		scope.ServiceProvider.GetRequiredService<HttpTenantContext>().UseBackgroundTenant(tenantId);
+		return await scope.ServiceProvider.GetRequiredService<ClassService>()
+			.CreateAsync(new ClassesController.UpsertClassRequest(name, null, gradeLevel), CancellationToken.None);
+	}
+
+	/// <summary>Archives a class the way årsrul does.</summary>
+	public static async Task ArchiveClassAsync(IServiceProvider services, Guid tenantId, Guid classId)
+	{
+		await using var scope = services.CreateAsyncScope();
+		scope.ServiceProvider.GetRequiredService<HttpTenantContext>().UseBackgroundTenant(tenantId);
+		await scope.ServiceProvider.GetRequiredService<ClassService>()
+			.YearRollAsync(new ClassesController.YearRollRequest([], [classId], []), CancellationToken.None);
+	}
+
+	public static async Task<StudentsController.StudentDto> CreateStudentAsync(
+		IServiceProvider services, Guid tenantId, Guid classId, string name = "Mikkel Elev")
+	{
+		await using var scope = services.CreateAsyncScope();
+		scope.ServiceProvider.GetRequiredService<HttpTenantContext>().UseBackgroundTenant(tenantId);
+		return await scope.ServiceProvider.GetRequiredService<StudentService>()
+			.CreateAsync(new StudentsController.UpsertStudentRequest(name, classId, false), CancellationToken.None)
+			?? throw new InvalidOperationException("The klasse isn't at this school.");
 	}
 
 	public static async Task<CoursesController.CourseDto> CreateCourseAsync(
@@ -177,21 +213,11 @@ public static class TestDataBuilder
 		return file;
 	}
 
-	public static async Task<(Class klass, SchemaDto schema)> CreateClassWithSchemaAsync(
+	public static async Task<(ClassesController.ClassDto klass, SchemaDto schema)> CreateClassWithSchemaAsync(
 		IServiceProvider services, Guid tenantId,
 		string className = "2.b", string schemaName = "Skema 2024")
 	{
-		using var scope = services.CreateScope();
-		var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-
-		var klass = new Class
-		{
-			Id = Guid.NewGuid(),
-			TenantId = tenantId,
-			Name = className,
-		};
-		db.Classes.Add(klass);
-		await db.SaveChangesAsync();
+		var klass = await CreateClassAsync(services, tenantId, className);
 
 		var today = DateOnly.FromDateTime(DateTime.UtcNow);
 		var schema = await CreateSchemaAsync(services, tenantId, klass.Id, schemaName, today.AddMonths(-1), today.AddMonths(11));

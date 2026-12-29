@@ -1,8 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 using Skoleoverblikket.Api.Auth;
-using Skoleoverblikket.Api.Data;
 using Skoleoverblikket.Api.Models;
 using Skoleoverblikket.Api.Services;
 using Skoleoverblikket.Api.Tenancy;
@@ -15,7 +13,7 @@ namespace Skoleoverblikket.Api.Controllers;
 [Authorize(Roles = Roles.Admin)]
 [RequiresModule(SubscriptionModule.ParentModule)]
 public sealed class ParentsController(
-	AppDbContext db,
+	ParentService parents,
 	ParentInvitationService invitationService,
 	AccountService accounts,
 	ILogger<ParentsController> logger) : ControllerBase
@@ -30,41 +28,14 @@ public sealed class ParentsController(
 		[Required] IReadOnlyList<Guid> StudentIds);
 
 	[HttpGet]
-	public async Task<ActionResult<List<ParentSummaryDto>>> GetAll(CancellationToken cancellationToken)
-	{
-		var parents = await db.Parents
-			.AsNoTracking()
-			.Include(p => p.Students).ThenInclude(s => s.Class)
-			.OrderBy(p => p.Name)
-			.ToListAsync(cancellationToken);
-		var pending = await invitationService.GetPendingParentIdsAsync(cancellationToken);
-
-		return Ok(parents.Select(p => ToSummaryDto(p, pending.Contains(p.Id))).ToList());
-	}
+	public async Task<ActionResult<List<ParentSummaryDto>>> GetAll(CancellationToken cancellationToken) =>
+		Ok(await parents.GetAllAsync(cancellationToken));
 
 	[HttpGet("{id:guid}")]
-	public async Task<ActionResult<ParentDto>> GetById(Guid id, CancellationToken cancellationToken)
-	{
-		var parent = await db.Parents
-			.AsNoTracking()
-			.Include(p => p.Students).ThenInclude(s => s.Class)
-			.FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
-
-		if (parent is null)
-		{
-			return Problem(statusCode: StatusCodes.Status404NotFound);
-		}
-
-		var studentIds = parent.Students.Select(s => s.Id).ToList();
-		var coParent = await db.Parents
-			.AsNoTracking()
-			.Where(p => p.Id != id && p.Students.Any(s => studentIds.Contains(s.Id)))
-			.OrderBy(p => p.Name)
-			.Select(p => new CoParentDto(p.Id, p.Name))
-			.FirstOrDefaultAsync(cancellationToken);
-
-		return Ok(ToDto(parent, coParent));
-	}
+	public async Task<ActionResult<ParentDto>> GetById(Guid id, CancellationToken cancellationToken) =>
+		await parents.GetByIdAsync(id, cancellationToken) is { } parent
+			? Ok(parent)
+			: Problem(statusCode: StatusCodes.Status404NotFound);
 
 	[HttpPost("invite")]
 	public async Task<ActionResult<ParentDto>> Invite([FromBody] InviteParentRequest req, CancellationToken cancellationToken)
@@ -95,12 +66,8 @@ public sealed class ParentsController(
 					statusCode: StatusCodes.Status409Conflict);
 		}
 
-		var withStudents = await db.Parents
-			.AsNoTracking()
-			.Include(p => p.Students).ThenInclude(s => s.Class)
-			.FirstAsync(p => p.Id == invite.ParentId, cancellationToken);
-
-		return CreatedAtAction(nameof(GetById), new { id = withStudents.Id }, ToDto(withStudents, coParent: null));
+		var parent = await parents.GetByIdAsync(invite.ParentId!.Value, cancellationToken);
+		return CreatedAtAction(nameof(GetById), new { id = invite.ParentId }, parent);
 	}
 
 	/// <summary>Turns off two-factor for a parent who lost their phone and recovery codes.</summary>
@@ -115,63 +82,21 @@ public sealed class ParentsController(
 		await invitationService.DeleteAsync(id, cancellationToken) ? NoContent() : NotFound();
 
 	[HttpPost("{id:guid}/students/{studentId:guid}")]
-	public async Task<ActionResult> LinkStudent(Guid id, Guid studentId, CancellationToken cancellationToken)
-	{
-		var parent = await db.Parents.Include(p => p.Students).FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
-		if (parent is null)
+	public async Task<ActionResult> LinkStudent(Guid id, Guid studentId, CancellationToken cancellationToken) =>
+		await parents.LinkStudentAsync(id, studentId, cancellationToken) switch
 		{
-			return NotFound();
-		}
-
-		var student = await db.Students.FirstOrDefaultAsync(s => s.Id == studentId, cancellationToken);
-		if (student is null)
-		{
-			return NotFound();
-		}
-
-		if (parent.Students.Any(s => s.Id == studentId))
-		{
-			return Conflict();
-		}
-
-		parent.Students.Add(student);
-		await db.SaveChangesAsync(cancellationToken);
-		return NoContent();
-	}
+			ParentService.LinkResult.Linked => NoContent(),
+			ParentService.LinkResult.AlreadyLinked => Conflict(),
+			_ => NotFound(),
+		};
 
 	[HttpDelete("{id:guid}/students/{studentId:guid}")]
-	public async Task<ActionResult> UnlinkStudent(Guid id, Guid studentId, CancellationToken cancellationToken)
-	{
-		var parent = await db.Parents.Include(p => p.Students).FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
-		if (parent is null)
-		{
-			return NotFound();
-		}
-
-		var student = parent.Students.FirstOrDefault(s => s.Id == studentId);
-		if (student is null)
-		{
-			return NotFound();
-		}
-
-		parent.Students.Remove(student);
-		await db.SaveChangesAsync(cancellationToken);
-		return NoContent();
-	}
+	public async Task<ActionResult> UnlinkStudent(Guid id, Guid studentId, CancellationToken cancellationToken) =>
+		await parents.UnlinkStudentAsync(id, studentId, cancellationToken) ? NoContent() : NotFound();
 
 	[HttpPatch("{id:guid}/adresse-beskyttelse")]
-	public async Task<ActionResult> SetAdresseBeskyttelse(Guid id, [FromBody] AdresseBeskyttelseRequest req, CancellationToken cancellationToken)
-	{
-		var parent = await db.Parents.FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
-		if (parent is null)
-		{
-			return NotFound();
-		}
-
-		parent.AdresseBeskyttet = req.AdresseBeskyttet;
-		await db.SaveChangesAsync(cancellationToken);
-		return NoContent();
-	}
+	public async Task<ActionResult> SetAdresseBeskyttelse(Guid id, [FromBody] AdresseBeskyttelseRequest req, CancellationToken cancellationToken) =>
+		await parents.SetAdresseBeskyttelseAsync(id, req.AdresseBeskyttet, cancellationToken) ? NoContent() : NotFound();
 
 	public record AdresseBeskyttelseRequest(bool AdresseBeskyttet);
 
@@ -183,64 +108,16 @@ public sealed class ParentsController(
 		[StringLength(100)] string? City);
 
 	[HttpPatch("{id:guid}/contact")]
-	public async Task<ActionResult> UpdateContact(Guid id, [FromBody] UpdateParentContactRequest req, CancellationToken cancellationToken)
-	{
-		var parent = await db.Parents.FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
-		if (parent is null)
+	public async Task<ActionResult> UpdateContact(Guid id, [FromBody] UpdateParentContactRequest req, CancellationToken cancellationToken) =>
+		await parents.UpdateContactAsync(id, req, cancellationToken) switch
 		{
-			return NotFound();
-		}
+			ParentService.ContactResult.Done => NoContent(),
+			ParentService.ContactResult.NameMissing => FieldError("name", "Navn er påkrævet."),
+			ParentService.ContactResult.InvalidPhone => FieldError("phone", "Telefonnummer skal være 8 cifre, evt. med +45 foran."),
+			ParentService.ContactResult.InvalidPostalCode => FieldError("postalCode", "Postnummer skal være 4 cifre."),
+			_ => NotFound(),
+		};
 
-		var trimmedName = req.Name.Trim();
-		if (trimmedName.Length == 0)
-		{
-			return ValidationProblem(new ValidationProblemDetails { Errors = { ["name"] = ["Navn er påkrævet."] } });
-		}
-
-		if (!ContactValidation.TryNormalizePhone(req.Phone, out var normalizedPhone))
-		{
-			return ValidationProblem(new ValidationProblemDetails { Errors = { ["phone"] = ["Telefonnummer skal være 8 cifre, evt. med +45 foran."] } });
-		}
-
-		if (!ContactValidation.TryNormalizePostalCode(req.PostalCode, out var normalizedPostalCode))
-		{
-			return ValidationProblem(new ValidationProblemDetails { Errors = { ["postalCode"] = ["Postnummer skal være 4 cifre."] } });
-		}
-
-		parent.Name = trimmedName;
-		parent.Phone = normalizedPhone;
-		parent.Address = req.Address;
-		parent.PostalCode = normalizedPostalCode;
-		parent.City = req.City;
-		await db.SaveChangesAsync(cancellationToken);
-		return NoContent();
-	}
-
-	private static ParentSummaryDto ToSummaryDto(Parent p, bool hasPendingInvitation) => new(
-		p.Id,
-		p.Name,
-		p.Email,
-		p.Phone,
-		p.Address,
-		p.PostalCode,
-		p.City,
-		p.Students.Select(s => new StudentRefDto(s.Id, s.Name, s.ClassId, s.Class?.Name ?? string.Empty)).ToList(),
-		p.KeycloakSubject is not null,
-		hasPendingInvitation,
-		p.CreatedAt,
-		p.AdresseBeskyttet);
-
-	private static ParentDto ToDto(Parent p, CoParentDto? coParent) => new(
-		p.Id,
-		p.Name,
-		p.Email,
-		p.Phone,
-		p.Address,
-		p.PostalCode,
-		p.City,
-		p.Students.Select(s => new StudentRefDto(s.Id, s.Name, s.ClassId, s.Class?.Name ?? string.Empty)).ToList(),
-		p.KeycloakSubject is not null,
-		p.CreatedAt,
-		p.AdresseBeskyttet,
-		coParent);
+	private ActionResult FieldError(string field, string message) =>
+		ValidationProblem(new ValidationProblemDetails { Errors = { [field] = [message] } });
 }

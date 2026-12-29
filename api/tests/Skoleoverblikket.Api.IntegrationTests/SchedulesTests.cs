@@ -97,18 +97,7 @@ public sealed class SchedulesTests(ApiFactory factory)
 	public async Task GetClassSchedule_NoActiveSchema_ReturnsEmpty()
 	{
 		// Arrange — class with a schema whose date range ended in the past
-		using var scope = _factory.Services.CreateScope();
-		var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-
-		var klass = new Class
-		{
-			Id = Guid.NewGuid(),
-			TenantId = _tenantId,
-			Name = "2.b",
-		};
-		db.Classes.Add(klass);
-
-		await db.SaveChangesAsync();
+		var klass = await TestDataBuilder.CreateClassAsync(_factory.Services, _tenantId);
 
 		// Ended in the past → not active today
 		var today = DateOnly.FromDateTime(DateTime.UtcNow);

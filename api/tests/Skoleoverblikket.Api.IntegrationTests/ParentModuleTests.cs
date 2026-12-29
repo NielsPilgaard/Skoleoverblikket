@@ -23,42 +23,13 @@ public sealed class ParentModuleTests(ApiFactory factory)
 		_adminClient.DefaultRequestHeaders.Add("X-Test-TenantId", _tenantId.ToString());
 	}
 
-	// -- helper to insert a parent + student directly via DB --
-	private async Task<(Parent parent, Student student, Class klass)> SeedParentWithStudentAsync(
+	private async Task<(Parent parent, StudentsController.StudentDto student, ClassesController.ClassDto klass)> SeedParentWithStudentAsync(
 		string keycloakSubject)
 	{
-		using var scope = _factory.Services.CreateScope();
-		var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-
-		var klass = new Class
-		{
-			Id = Guid.NewGuid(),
-			TenantId = _tenantId,
-			Name = "3.a",
-		};
-		db.Classes.Add(klass);
-
-		var student = new Student
-		{
-			Id = Guid.NewGuid(),
-			TenantId = _tenantId,
-			Name = "Lars Larsen",
-			ClassId = klass.Id,
-		};
-		db.Students.Add(student);
-
-		var parent = new Parent
-		{
-			Id = Guid.NewGuid(),
-			TenantId = _tenantId,
-			Name = "Bente Larsen",
-			Email = "bente@test.dk",
-			KeycloakSubject = keycloakSubject,
-		};
-		parent.Students.Add(student);
-		db.Parents.Add(parent);
-
-		await db.SaveChangesAsync();
+		var klass = await TestDataBuilder.CreateClassAsync(_factory.Services, _tenantId, "3.a");
+		var student = await TestDataBuilder.CreateStudentAsync(_factory.Services, _tenantId, klass.Id, "Lars Larsen");
+		var parent = await TestDataBuilder.CreateParentAsync(
+			_factory.Services, _tenantId, keycloakSubject, "Bente Larsen", "bente@test.dk", studentIds: student.Id);
 		return (parent, student, klass);
 	}
 
@@ -130,18 +101,7 @@ public sealed class ParentModuleTests(ApiFactory factory)
 		await SeedParentWithStudentAsync(parentSubject);
 
 		// A different class this parent has no student in
-		var otherClass = new Class
-		{
-			Id = Guid.NewGuid(),
-			TenantId = _tenantId,
-			Name = "7.x",
-		};
-		using (var scope = _factory.Services.CreateScope())
-		{
-			var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-			db.Classes.Add(otherClass);
-			await db.SaveChangesAsync();
-		}
+		var otherClass = await TestDataBuilder.CreateClassAsync(_factory.Services, _tenantId, "7.x");
 
 		using var parentClient = _factory.CreateClient();
 		parentClient.DefaultRequestHeaders.Add("X-Test-TenantId", _tenantId.ToString());

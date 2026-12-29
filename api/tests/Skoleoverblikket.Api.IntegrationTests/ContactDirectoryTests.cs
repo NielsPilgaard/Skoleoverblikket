@@ -60,59 +60,19 @@ public sealed class ContactDirectoryTests(ApiFactory factory)
 		bool shareContactInfo,
 		string name)
 	{
-		using var scope = _factory.Services.CreateScope();
-		var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-
-		var student = new Student
-		{
-			Id = Guid.NewGuid(),
-			TenantId = _tenantId,
-			Name = $"{name} Junior",
-			ClassId = classId,
-		};
-		db.Students.Add(student);
-
-		var parent = new Parent
-		{
-			Id = Guid.NewGuid(),
-			TenantId = _tenantId,
-			Name = name,
-			Email = $"{subject}@test.dk",
-			KeycloakSubject = subject,
-			ShareContactInfo = shareContactInfo,
-		};
-		parent.Students.Add(student);
-		db.Parents.Add(parent);
-
-		await db.SaveChangesAsync();
-		return parent;
+		var student = await TestDataBuilder.CreateStudentAsync(_factory.Services, _tenantId, classId, $"{name} Junior");
+		return await TestDataBuilder.CreateParentAsync(
+			_factory.Services, _tenantId, subject, name, $"{subject}@test.dk", shareContactInfo, student.Id);
 	}
 
 	/// <summary>
 	/// Creates a Parent without any linked students.
 	/// </summary>
-	private async Task<Parent> CreateParentAsync(
+	private Task<Parent> CreateParentAsync(
 		string subject,
 		bool shareContactInfo,
-		string name)
-	{
-		using var scope = _factory.Services.CreateScope();
-		var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-
-		var parent = new Parent
-		{
-			Id = Guid.NewGuid(),
-			TenantId = _tenantId,
-			Name = name,
-			Email = $"{subject}@test.dk",
-			KeycloakSubject = subject,
-			ShareContactInfo = shareContactInfo,
-		};
-		db.Parents.Add(parent);
-
-		await db.SaveChangesAsync();
-		return parent;
-	}
+		string name) =>
+		TestDataBuilder.CreateParentAsync(_factory.Services, _tenantId, subject, name, $"{subject}@test.dk", shareContactInfo);
 
 	// ── Tests ─────────────────────────────────────────────────────────────────────
 

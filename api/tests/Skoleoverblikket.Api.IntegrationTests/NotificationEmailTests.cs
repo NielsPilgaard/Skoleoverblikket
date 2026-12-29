@@ -25,18 +25,15 @@ public sealed class NotificationEmailTests(ApiFactory factory)
 
 	private async Task<string[]> CreateParentsAsync(int count)
 	{
-		using var scope = factory.Services.CreateScope();
-		var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-		var parents = Enumerable.Range(0, count).Select(i => new Parent
+		var emails = new List<string>();
+		for (var i = 0; i < count; i++)
 		{
-			Id = Guid.NewGuid(),
-			TenantId = _tenantId,
-			Name = $"Forælder {i}",
-			Email = $"parent-{Guid.NewGuid():N}@test.dk",
-		}).ToList();
-		db.Parents.AddRange(parents);
-		await db.SaveChangesAsync();
-		return [.. parents.Select(p => p.Email)];
+			var parent = await TestDataBuilder.CreateParentAsync(
+				factory.Services, _tenantId, keycloakSubject: null, $"Forælder {i}", $"parent-{Guid.NewGuid():N}@test.dk");
+			emails.Add(parent.Email);
+		}
+
+		return [.. emails];
 	}
 
 	private async Task NotifyAsync(Func<NotificationService, Task> notify)

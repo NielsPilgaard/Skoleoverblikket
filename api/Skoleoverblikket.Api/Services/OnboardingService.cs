@@ -3,11 +3,16 @@ using Skoleoverblikket.Api.Cache;
 using Skoleoverblikket.Api.Controllers;
 using Skoleoverblikket.Api.Data;
 using Skoleoverblikket.Api.Tenancy;
+using ZiggyCreatures.Caching.Fusion;
 
 namespace Skoleoverblikket.Api.Services;
 
-public sealed class OnboardingService(TenantCache cache, ITenantContext tenant)
+public sealed class OnboardingService(TenantCache cache, IFusionCache rawCache, ITenantContext tenant)
 {
+	/// <summary>Makes the checklist count again. Call after saving staff, klasser or lokaler.</summary>
+	public ValueTask RefreshAsync(CancellationToken cancellationToken) =>
+		rawCache.RemoveAsync(SchoolsController.OnboardingCacheKey(tenant.TenantId), token: cancellationToken);
+
 	public ValueTask<SchoolsController.OnboardingStatusDto?> GetStatusAsync(CancellationToken cancellationToken)
 	{
 		var tenantId = tenant.TenantId;
