@@ -10,6 +10,7 @@ import type { AttendanceCheckDto, ClassAttendanceStatusDto } from '../../api/gen
 import { DatePicker } from '../DatePicker'
 import { todayIso } from '../../lib/absence'
 import { PendingAttendance } from './PendingAttendance'
+import { LoadError } from '../LoadError'
 
 function time(check: AttendanceCheckDto): string {
   return new Date(check.takenAt).toLocaleTimeString('da-DK', { hour: '2-digit', minute: '2-digit' })
@@ -44,7 +45,9 @@ function attendanceLink(classId: string, date: string) {
 /** Admin: every klasse for a day, with which fremmøde checkpoints are noted. */
 function AttendanceOverview() {
   const [date, setDate] = useState(todayIso())
-  const { data, isLoading } = useQuery(getApiV1AttendanceOverviewOptions({ query: { date } }))
+  const { data, isLoading, isLoadingError, refetch } = useQuery(
+    getApiV1AttendanceOverviewOptions({ query: { date } })
+  )
   const classes = data?.classes ?? []
   const schoolDay = data?.isSchoolDay ?? true
   const missing = classes.filter((c) => !c.complete).length
@@ -53,16 +56,26 @@ function AttendanceOverview() {
     <div>
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <p className="text-sm text-gray-600" data-testid="attendance-overview-summary">
-          {data && !data.isSchoolDay
-            ? 'Der er ikke skole denne dag.'
-            : missing === 0
-              ? 'Fremmøde er noteret i alle klasser.'
-              : `${missing} ${missing === 1 ? 'klasse mangler' : 'klasser mangler'} fremmøde.`}
+          {!data
+            ? null
+            : !data.isSchoolDay
+              ? 'Der er ikke skole denne dag.'
+              : missing === 0
+                ? 'Fremmøde er noteret i alle klasser.'
+                : `${missing} ${missing === 1 ? 'klasse mangler' : 'klasser mangler'} fremmøde.`}
         </p>
         <DatePicker value={date} onChange={setDate} align="right" />
       </div>
 
       {isLoading && <p className="text-sm text-gray-400">Indlæser…</p>}
+      {/* Without this, a failed load would read as "Fremmøde er noteret i alle klasser". */}
+      {isLoadingError && (
+        <LoadError
+          message="Kunne ikke hente fremmøde"
+          onRetry={() => refetch()}
+          testId="attendance-overview-error"
+        />
+      )}
 
       <ul className="divide-y divide-gray-100 bg-white border border-gray-200 rounded-xl">
         {classes.map((c: ClassAttendanceStatusDto) => (
@@ -88,7 +101,7 @@ function AttendanceOverview() {
             )}
           </li>
         ))}
-        {!isLoading && classes.length === 0 && (
+        {data && classes.length === 0 && (
           <li className="px-4 py-6 text-sm text-gray-500">Der er ingen klasser endnu.</li>
         )}
       </ul>
@@ -99,9 +112,24 @@ function AttendanceOverview() {
 /** Staff: the klasser still missing fremmøde today, then every klasse they can note fremmøde for. */
 function MyAttendance() {
   const today = todayIso()
-  const { data: pending = [] } = useQuery(getApiV1AttendanceMinePendingOptions())
-  const { data: classes = [] } = useQuery(getApiV1ClassesOptions())
-  const accessible = classes.filter((c) => c.isAccessibleToCurrentUser)
+  const pendingQuery = useQuery(getApiV1AttendanceMinePendingOptions())
+  const classesQuery = useQuery(getApiV1ClassesOptions())
+  const pending = pendingQuery.data ?? []
+  const accessible = (classesQuery.data ?? []).filter((c) => c.isAccessibleToCurrentUser)
+
+  if (pendingQuery.isLoadingError || classesQuery.isLoadingError) {
+    // Otherwise a failed load would hide the missing fremmøde and claim the teacher has no klasser.
+    return (
+      <LoadError
+        message="Kunne ikke hente dine klasser"
+        onRetry={() => {
+          if (pendingQuery.isError) pendingQuery.refetch()
+          if (classesQuery.isError) classesQuery.refetch()
+        }}
+        testId="attendance-mine-error"
+      />
+    )
+  }
 
   return (
     <div className="space-y-6">
@@ -121,7 +149,7 @@ function MyAttendance() {
             </Link>
           ))}
         </div>
-        {accessible.length === 0 && (
+        {classesQuery.isSuccess && accessible.length === 0 && (
           <p className="text-sm text-gray-500">
             Du har ikke adgang til at notere fremmøde i nogen klasser.
           </p>
