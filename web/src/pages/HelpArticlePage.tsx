@@ -4,6 +4,10 @@ import { Markdown } from '../components/markdown/Markdown'
 import { articlePage, useHelpArticles } from '../components/nav/helpArticles'
 import { useNavItems } from '../components/nav/navItems'
 import { usePageTitle } from '../hooks/usePageTitle'
+import { feedbackEnabled, openFeedback } from '../lib/feedback'
+
+/** The article about reporting a bug: its button opens the feedback dialog, not a page. */
+const FEEDBACK_ARTICLE = 'fejl-meld'
 
 /** A help article from the "Hvad vil du?" search: the steps, and a button to the page they happen on. */
 export default function HelpArticlePage() {
@@ -90,6 +94,16 @@ export default function HelpArticlePage() {
         >
           Gå til {page.label}
         </Link>
+      )}
+      {article.slug === FEEDBACK_ARTICLE && feedbackEnabled && (
+        <button
+          type="button"
+          onClick={openFeedback}
+          data-testid="help-article-feedback"
+          className="inline-flex items-center justify-center min-h-11 px-5 rounded-lg bg-brand-600 text-white font-medium hover:bg-brand-700"
+        >
+          Meld fejl eller idé
+        </button>
       )}
     </article>
   )
