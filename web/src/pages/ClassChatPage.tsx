@@ -1,5 +1,5 @@
-import { useState, useEffect, useRef } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useState, useEffect, useLayoutEffect, useRef } from 'react'
+import { useInfiniteQuery, useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { usePageTitle } from '../hooks/usePageTitle'
 import { formatMessageTime, truncate } from '../lib/messageFormat'
 import { linkify } from '../utils/linkify'
@@ -12,8 +12,7 @@ import {
 import {
   getApiV1ClassChatsOptions,
   getApiV1ClassChatsQueryKey,
-  getApiV1ClassChatsByClassIdMessagesOptions,
-  getApiV1ClassChatsByClassIdMessagesQueryKey,
+  getApiV1ClassChatsByClassIdMessagesInfiniteOptions,
 } from '../api/generated/@tanstack/react-query.gen'
 import type { ClassChatControllerClassChatMessageDto } from '../api/generated/types.gen'
 
@@ -23,6 +22,8 @@ const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024
 const MAX_BODY_LENGTH = 4000
 /** Mirrors ClassChatAttachment.MaxPerMessage on the API. */
 const MAX_ATTACHMENTS = 10
+/** Posts fetched at a time; the API's upper limit. */
+const MESSAGES_PAGE_SIZE = 100
 
 /** An attachment picked in the composer, uploaded but not yet posted. */
 interface PendingAttachment {
@@ -65,6 +66,9 @@ export default function ClassChatPage() {
   const [uploadError, setUploadError] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const messagesEndRef = useRef<HTMLDivElement>(null)
+  const scrollAreaRef = useRef<HTMLDivElement>(null)
+  /** Distance from the bottom when older posts were asked for, so the view stays put when they appear. */
+  const distanceFromBottomRef = useRef<number | null>(null)
 
   const {
     data: threads = [],
@@ -77,31 +81,44 @@ export default function ClassChatPage() {
     refetchInterval: 60_000,
   })
 
-  const messagesOptions = getApiV1ClassChatsByClassIdMessagesOptions({
+  const messagesOptions = getApiV1ClassChatsByClassIdMessagesInfiniteOptions({
     path: { classId: selectedClassId! },
-    query: { pageSize: 100 },
+    query: { pageSize: MESSAGES_PAGE_SIZE },
   })
 
   const {
     data: messagesData,
     isLoading: messagesLoading,
     isLoadingError: messagesLoadError,
-  } = useQuery({
+    hasNextPage: hasOlderMessages,
+    isFetchingNextPage: olderMessagesLoading,
+    isFetchNextPageError: olderMessagesError,
+    fetchNextPage: fetchOlderMessages,
+  } = useInfiniteQuery({
     ...messagesOptions,
+    // Page 1 is the newest posts; each following page is older.
+    initialPageParam: 1,
+    getNextPageParam: (lastPage, pages) =>
+      pages.length * MESSAGES_PAGE_SIZE < lastPage.total ? pages.length + 1 : undefined,
     enabled: !!selectedClassId,
     refetchInterval: 30_000,
   })
 
-  const messages: ClassChatControllerClassChatMessageDto[] = messagesData?.items ?? []
+  // Keyed by id: a post arriving between two page fetches shifts the pages, so they can overlap.
+  const messages: ClassChatControllerClassChatMessageDto[] = [
+    ...new Map(
+      [...(messagesData?.pages ?? [])]
+        .reverse()
+        .flatMap((page) => page.items ?? [])
+        .map((message) => [message.id, message])
+    ).values(),
+  ]
+  const oldestMessageId = messages[0]?.id
+  const newestMessageId = messages[messages.length - 1]?.id
 
   function invalidateThread() {
     if (selectedClassId) {
-      qc.invalidateQueries({
-        queryKey: getApiV1ClassChatsByClassIdMessagesQueryKey({
-          path: { classId: selectedClassId },
-          query: { pageSize: 100 },
-        }),
-      })
+      qc.invalidateQueries({ queryKey: messagesOptions.queryKey })
     }
     qc.invalidateQueries({ queryKey: getApiV1ClassChatsQueryKey() })
   }
@@ -233,6 +250,7 @@ export default function ClassChatPage() {
   }
 
   function handleSelectThread(classId: string) {
+    distanceFromBottomRef.current = null
     setSelectedClassId(classId)
     setShowMobileMessages(true)
     setMessageBody('')
@@ -251,9 +269,24 @@ export default function ClassChatPage() {
     deleteMutation.mutate({ classId: selectedClassId, messageId })
   }
 
+  function handleShowOlder() {
+    const area = scrollAreaRef.current
+    distanceFromBottomRef.current = area ? area.scrollHeight - area.scrollTop : null
+    fetchOlderMessages()
+  }
+
+  useLayoutEffect(() => {
+    const area = scrollAreaRef.current
+    if (area && distanceFromBottomRef.current !== null) {
+      area.scrollTop = area.scrollHeight - distanceFromBottomRef.current
+      distanceFromBottomRef.current = null
+    }
+  }, [oldestMessageId])
+
+  // Follows the newest post only, so showing older ones doesn't jump back to the bottom.
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages.length, selectedClassId])
+  }, [newestMessageId, selectedClassId])
 
   const selectedThread = threads.find((t) => t.classId === selectedClassId)
 
@@ -357,7 +390,7 @@ export default function ClassChatPage() {
                 </div>
               </div>
 
-              <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
+              <div ref={scrollAreaRef} className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
                 {messagesLoading && <p className="text-sm text-gray-500 text-center">Indlæser…</p>}
 
                 {messagesLoadError && (
@@ -376,6 +409,24 @@ export default function ClassChatPage() {
                   <p className="text-sm text-gray-500 text-center">
                     Ingen beskeder endnu. Skriv den første herunder.
                   </p>
+                )}
+
+                {hasOlderMessages && (
+                  <div className="text-center">
+                    <button
+                      onClick={handleShowOlder}
+                      disabled={olderMessagesLoading}
+                      data-testid="klassechat-show-older"
+                      className="px-4 py-2 bg-white border border-gray-300 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors disabled:opacity-50"
+                    >
+                      {olderMessagesLoading ? 'Indlæser…' : 'Vis ældre beskeder'}
+                    </button>
+                    {olderMessagesError && (
+                      <p className="mt-2 text-sm text-red-600">
+                        Ældre beskeder kunne ikke hentes. Prøv igen.
+                      </p>
+                    )}
+                  </div>
                 )}
 
                 {messages.map((message) => (

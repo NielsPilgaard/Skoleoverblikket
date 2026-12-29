@@ -21,6 +21,7 @@ public static class ServicesExtensions
 		services.AddScoped<SubscriptionService>();
 		services.AddScoped<FileUploadService>();
 		services.AddScoped<ClassMembershipService>();
+		services.AddScoped<ClassChatService>();
 		services.AddScoped<ClassPermissionService>();
 		services.AddScoped<StudentService>();
 		services.AddScoped<SearchService>();

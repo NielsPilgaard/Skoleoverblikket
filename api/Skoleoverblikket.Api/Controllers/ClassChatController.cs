@@ -24,6 +24,7 @@ public sealed class ClassChatController(
 	AppDbContext db,
 	ITenantContext tenant,
 	ClassMembershipService membership,
+	ClassChatService chat,
 	FileUploadService uploads,
 	IObjectStorage storage,
 	INotificationService notifications,
@@ -62,76 +63,9 @@ public sealed class ClassChatController(
 		[Required, StringLength(ClassChatMessage.MaxBodyLength, MinimumLength = 1)] string Body,
 		IReadOnlyList<Guid>? AttachmentIds = null);
 
-	/// <summary>The caller's identity within the chat, resolved once per request.</summary>
-	private sealed record Caller(SenderType SenderType, Guid Id, string Name, bool IsAdmin);
-
-	/// <summary>
-	/// Resolves the caller to a Parent or Staff row. An admin claim without a Staff row is
-	/// rejected here — posting requires a real identity to attribute the message to.
-	/// </summary>
-	private async Task<Caller?> ResolveCallerAsync(CancellationToken cancellationToken)
-	{
-		var sub = User.GetKeycloakSubject();
-		if (string.IsNullOrEmpty(sub))
-		{
-			return null;
-		}
-
-		if (User.IsInRole(Roles.Parent))
-		{
-			var parent = await db.Parents.AsNoTracking()
-				.Where(p => p.KeycloakSubject == sub)
-				.Select(p => new { p.Id, p.Name })
-				.FirstOrDefaultAsync(cancellationToken);
-
-			return parent is null ? null : new Caller(SenderType.Parent, parent.Id, parent.Name, IsAdmin: false);
-		}
-
-		var staff = await db.Staff.AsNoTracking()
-			.Where(s => s.KeycloakSubject == sub)
-			.Select(s => new { s.Id, s.Name, s.IsAdmin })
-			.FirstOrDefaultAsync(cancellationToken);
-
-		if (staff is null)
-		{
-			return null;
-		}
-
-		return new Caller(SenderType.Staff, staff.Id, staff.Name, staff.IsAdmin || User.IsInRole(Roles.Admin));
-	}
-
-	/// <summary>Class ids the caller may read and post in. Admins get every klasse in the tenant.</summary>
-	private async Task<List<Guid>> GetAccessibleClassIdsAsync(Caller caller, CancellationToken cancellationToken)
-	{
-		if (caller.IsAdmin)
-		{
-			return await db.Classes.AsNoTracking().Select(c => c.Id).ToListAsync(cancellationToken);
-		}
-
-		return caller.SenderType == SenderType.Parent
-			? await membership.GetClassIdsForParentAsync(caller.Id, cancellationToken)
-			: await membership.GetClassIdsForStaffAsync(caller.Id, cancellationToken);
-	}
-
-	/// <summary>
-	/// True when the caller can moderate any post in the klasse: tenant admins, and staff on the
-	/// klasse's roster. Parents can only ever delete their own posts.
-	/// </summary>
-	private async Task<bool> CanModerateAsync(Caller caller, Guid classId, CancellationToken cancellationToken)
-	{
-		if (caller.IsAdmin)
-		{
-			return true;
-		}
-
-		if (caller.SenderType != SenderType.Staff)
-		{
-			return false;
-		}
-
-		var rosterStaffIds = await membership.GetStaffIdsAsync(classId, cancellationToken);
-		return rosterStaffIds.Contains(caller.Id);
-	}
+	private Task<ClassChatCaller?> ResolveCallerAsync(CancellationToken cancellationToken) =>
+		chat.ResolveCallerAsync(
+			User.GetKeycloakSubject(), User.IsInRole(Roles.Parent), User.IsInRole(Roles.Admin), cancellationToken);
 
 	/// <summary>Lists the klasse threads the caller belongs to, most recently active first.</summary>
 	[HttpGet]
@@ -143,7 +77,7 @@ public sealed class ClassChatController(
 			return Forbid();
 		}
 
-		var classIds = await GetAccessibleClassIdsAsync(caller, cancellationToken);
+		var classIds = await chat.GetAccessibleClassIdsAsync(caller, cancellationToken);
 		if (classIds.Count == 0)
 		{
 			return Ok(Array.Empty<ClassChatThreadDto>());
@@ -180,7 +114,7 @@ public sealed class ClassChatController(
 			.GroupBy(m => m.ClassId)
 			.ToDictionary(g => g.Key, g => g.OrderByDescending(m => m.SentAt).First());
 
-		var names = await ResolveSenderNamesAsync(
+		var names = await chat.ResolveSenderNamesAsync(
 			lastMessages.Select(m => (m.SenderType, m.SenderId)), cancellationToken);
 
 		var result = classes
@@ -205,7 +139,7 @@ public sealed class ClassChatController(
 		return Ok(result);
 	}
 
-	/// <summary>Paginated posts in one klasse thread, oldest first.</summary>
+	/// <summary>Paginated posts in one klasse thread. Page 1 holds the newest posts; each page is oldest first.</summary>
 	[HttpGet("{classId:guid}/messages")]
 	public async Task<ActionResult<PagedResult<ClassChatMessageDto>>> GetMessages(
 		Guid classId,
@@ -213,80 +147,19 @@ public sealed class ClassChatController(
 		[FromQuery] int pageSize = 30,
 		CancellationToken cancellationToken = default)
 	{
-		pageSize = Math.Clamp(pageSize, 1, 100);
-		page = Math.Max(page, 1);
-
 		var caller = await ResolveCallerAsync(cancellationToken);
 		if (caller is null)
 		{
 			return Forbid();
 		}
 
-		var classExists = await db.Classes.AsNoTracking().AnyAsync(c => c.Id == classId, cancellationToken);
-		if (!classExists)
+		var (access, messages) = await chat.GetMessagesAsync(caller, classId, page, pageSize, cancellationToken);
+		return access switch
 		{
-			return NotFound(new ProblemDetails { Title = "Klassen findes ikke." });
-		}
-
-		var classIds = await GetAccessibleClassIdsAsync(caller, cancellationToken);
-		if (!classIds.Contains(classId))
-		{
-			return Forbid();
-		}
-
-		var canModerate = await CanModerateAsync(caller, classId, cancellationToken);
-
-		var query = db.ClassChatMessages.AsNoTracking()
-			.Where(m => m.ClassId == classId && m.DeletedAt == null);
-
-		var total = await query.CountAsync(cancellationToken);
-
-		var skip = (long)(page - 1) * pageSize;
-		if (skip > total)
-		{
-			skip = total;
-		}
-
-		var messages = await query
-			.OrderBy(m => m.SentAt)
-			.Skip((int)skip)
-			.Take(pageSize)
-			.Select(m => new
-			{
-				m.Id,
-				m.SenderType,
-				m.SenderId,
-				m.Body,
-				m.SentAt,
-				Attachments = m.Attachments
-					.Select(a => new { a.Id, a.FileName, a.ContentType, a.SizeBytes, a.StorageKey })
-					.ToList(),
-			})
-			.ToListAsync(cancellationToken);
-
-		var senders = await ResolveSenderNamesAsync(
-			messages.Select(m => (m.SenderType, m.SenderId)), cancellationToken);
-
-		var items = messages.Select(m =>
-		{
-			var sender = senders.GetValueOrDefault((m.SenderType, m.SenderId));
-			var isOwn = m.SenderType == caller.SenderType && m.SenderId == caller.Id;
-
-			return new ClassChatMessageDto(
-				m.Id,
-				m.SenderType,
-				m.SenderId,
-				sender.Name ?? "Ukendt",
-				storage.SignedUrl(sender.AvatarUrl),
-				m.Body,
-				m.SentAt,
-				isOwn || canModerate,
-				m.Attachments
-					.Select(a => new ClassChatAttachmentDto(a.Id, a.FileName, a.ContentType, a.SizeBytes, uploads.DownloadUrl(a.StorageKey)))
-					.ToList());
-		}).ToList();
-
-		return Ok(new PagedResult<ClassChatMessageDto>(items, total, page, pageSize));
+			ClassChatAccess.Allowed => Ok(messages),
+			ClassChatAccess.ClassNotFound => NotFound(new ProblemDetails { Title = "Klassen findes ikke." }),
+			_ => Forbid(),
+		};
 	}
 
 	/// <summary>Posts a message, optionally claiming attachments already uploaded via presign/confirm.</summary>
@@ -312,7 +185,7 @@ public sealed class ClassChatController(
 			return NotFound(new ProblemDetails { Title = "Klassen findes ikke." });
 		}
 
-		var classIds = await GetAccessibleClassIdsAsync(caller, cancellationToken);
+		var classIds = await chat.GetAccessibleClassIdsAsync(caller, cancellationToken);
 		if (!classIds.Contains(classId))
 		{
 			return Forbid();
@@ -402,7 +275,7 @@ public sealed class ClassChatController(
 			return Forbid();
 		}
 
-		var classIds = await GetAccessibleClassIdsAsync(caller, cancellationToken);
+		var classIds = await chat.GetAccessibleClassIdsAsync(caller, cancellationToken);
 		if (!classIds.Contains(classId))
 		{
 			return Forbid();
@@ -417,7 +290,7 @@ public sealed class ClassChatController(
 		}
 
 		var isOwn = message.SenderType == caller.SenderType && message.SenderId == caller.Id;
-		if (!isOwn && !await CanModerateAsync(caller, classId, cancellationToken))
+		if (!isOwn && !await chat.CanModerateAsync(caller, classId, cancellationToken))
 		{
 			return Forbid();
 		}
@@ -458,7 +331,7 @@ public sealed class ClassChatController(
 			return Forbid();
 		}
 
-		var classIds = await GetAccessibleClassIdsAsync(caller, cancellationToken);
+		var classIds = await chat.GetAccessibleClassIdsAsync(caller, cancellationToken);
 		if (!classIds.Contains(classId))
 		{
 			return Forbid();
@@ -543,7 +416,7 @@ public sealed class ClassChatController(
 			return Forbid();
 		}
 
-		var classIds = await GetAccessibleClassIdsAsync(caller, cancellationToken);
+		var classIds = await chat.GetAccessibleClassIdsAsync(caller, cancellationToken);
 		if (!classIds.Contains(classId))
 		{
 			return Forbid();
@@ -599,57 +472,13 @@ public sealed class ClassChatController(
 		return documentExtensions.Contains(FileUploadService.ExtensionOf(fileName));
 	}
 
-	/// <summary>Looks up display name + avatar for a mixed set of Parent/Staff sender ids.</summary>
-	private async Task<Dictionary<(SenderType, Guid), (string? Name, string? AvatarUrl)>> ResolveSenderNamesAsync(
-		IEnumerable<(SenderType SenderType, Guid SenderId)> senders,
-		CancellationToken cancellationToken)
-	{
-		var list = senders.Distinct().ToList();
-		var result = new Dictionary<(SenderType, Guid), (string? Name, string? AvatarUrl)>();
-		if (list.Count == 0)
-		{
-			return result;
-		}
-
-		var parentIds = list.Where(s => s.SenderType == SenderType.Parent).Select(s => s.SenderId).ToList();
-		var staffIds = list.Where(s => s.SenderType == SenderType.Staff).Select(s => s.SenderId).ToList();
-
-		if (parentIds.Count > 0)
-		{
-			var parents = await db.Parents.AsNoTracking()
-				.Where(p => parentIds.Contains(p.Id))
-				.Select(p => new { p.Id, p.Name, p.AvatarUrl })
-				.ToListAsync(cancellationToken);
-
-			foreach (var p in parents)
-			{
-				result[(SenderType.Parent, p.Id)] = (p.Name, p.AvatarUrl);
-			}
-		}
-
-		if (staffIds.Count > 0)
-		{
-			var staff = await db.Staff.AsNoTracking()
-				.Where(s => staffIds.Contains(s.Id))
-				.Select(s => new { s.Id, s.Name, s.AvatarUrl })
-				.ToListAsync(cancellationToken);
-
-			foreach (var s in staff)
-			{
-				result[(SenderType.Staff, s.Id)] = (s.Name, s.AvatarUrl);
-			}
-		}
-
-		return result;
-	}
-
 	// The message is already persisted by the time this runs, so a notification or email failure
 	// must never fail the request — the caller would retry and post a duplicate. Log and swallow.
 	private async Task NotifyMembersAsync(
 		Guid classId,
 		string className,
 		ClassChatMessage message,
-		Caller sender,
+		ClassChatCaller sender,
 		CancellationToken cancellationToken)
 	{
 		try
