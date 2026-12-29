@@ -221,8 +221,8 @@ public sealed class StaffAbsenceService(
 			}
 
 			var before = await GetAffectedLessonsAsync(
-				absence.StaffId, new Range(absence.Date, absence.EndDate, absence.StartTime, absence.EndTime), cancellationToken);
-			var after = (await GetAffectedLessonsAsync(absence.StaffId, range, cancellationToken))
+				absence.StaffId, new Range(absence.Date, absence.EndDate, absence.StartTime, absence.EndTime), cancellationToken, everySkema: true);
+			var after = (await GetAffectedLessonsAsync(absence.StaffId, range, cancellationToken, everySkema: true))
 				.Select(l => (l.Date, l.Lesson.SchemaSlotId, l.Lesson.Seat))
 				.ToHashSet();
 			await ClearCoverAsync(
@@ -428,7 +428,7 @@ public sealed class StaffAbsenceService(
 		}
 
 		var lessons = await GetAffectedLessonsAsync(
-			absence.StaffId, new Range(absence.Date, absence.EndDate, absence.StartTime, absence.EndTime), cancellationToken);
+			absence.StaffId, new Range(absence.Date, absence.EndDate, absence.StartTime, absence.EndTime), cancellationToken, everySkema: true);
 
 		// Clear cover first: if a clear fails the absence survives and the delete can be retried,
 		// instead of leaving vikarer booked for an absence that no longer exists.
@@ -640,9 +640,10 @@ public sealed class StaffAbsenceService(
 	/// <summary>
 	/// Every lektion the staff member teaches or assists on school days in the range, using the
 	/// schema active on each date. A partial day only counts lektioner overlapping its window.
+	/// <paramref name="everySkema"/> is for clearing cover: a vikar may have been booked before another skema took over.
 	/// </summary>
 	private async Task<List<(DateOnly Date, LessonRow Lesson)>> GetAffectedLessonsAsync(
-		Guid staffId, Range range, CancellationToken cancellationToken)
+		Guid staffId, Range range, CancellationToken cancellationToken, bool everySkema = false)
 	{
 		var from = range.Date;
 		var last = range.Last;
@@ -650,7 +651,7 @@ public sealed class StaffAbsenceService(
 		var inUse = timeline.Between(from, last);
 		var lessons = await db.SchemaSlots
 			.AsNoTracking()
-			.Where(s => inUse.Contains(s.SchemaId) && (s.TeacherId == staffId || s.AideId == staffId))
+			.Where(s => (everySkema || inUse.Contains(s.SchemaId)) && (s.TeacherId == staffId || s.AideId == staffId))
 			.Select(s => new LessonRow(
 				s.Id, s.Schema.ClassId, s.Schema.Class.Name, s.Course.Name,
 				s.Weekday, s.TimeSlot.StartTime, s.TimeSlot.EndTime, s.SchemaId,
@@ -673,7 +674,7 @@ public sealed class StaffAbsenceService(
 
 			result.AddRange(lessons
 				.Where(l => l.Weekday == date.DayOfWeek
-						 && timeline.InUse(l.SchemaId, date)
+						 && (everySkema || timeline.InUse(l.SchemaId, date))
 						 && InWindow(l, range))
 				.OrderBy(l => l.StartTime)
 				.Select(l => (date, l)));

@@ -80,7 +80,7 @@ public sealed class SchemaTimeline
 			.GroupBy(s => s.ClassId)
 			.ToDictionary(
 				g => g.Key,
-				g => g.OrderByDescending(s => s.StartDate ?? DateOnly.MinValue)
+				g => g.OrderByDescending(s => s.StartDate) // null sorts last
 					.ThenBy(s => s.CreatedAt)
 					.ThenBy(s => s.Id)
 					.ToList());

@@ -208,8 +208,9 @@ public sealed class SubstituteService(AppDbContext db, WeekPlanService weekPlans
 
 	/// <summary>
 	/// Assigns (or with a null <paramref name="staffId"/> removes) the vikar for one seat of one
-	/// lektion on one date. The availability re-check and the write run under a PostgreSQL advisory
-	/// lock on the candidate, so two admins cannot book the same person into overlapping lektioner.
+	/// lektion on one date. Removing also works on a skema the class no longer follows.
+	/// The availability re-check and the write run under a PostgreSQL advisory lock on the candidate,
+	/// so two admins cannot book the same person into overlapping lektioner.
 	/// With <paramref name="notify"/> false the caller notifies the vikar itself, e.g. once for many lektioner.
 	/// With <paramref name="onlyIfEmpty"/> the seat is written only if no one holds it, checked atomically
 	/// in the UPDATE so a concurrent booking by any writer is never overwritten. If a concurrent request
@@ -223,7 +224,7 @@ public sealed class SubstituteService(AppDbContext db, WeekPlanService weekPlans
 		var inUse = await ActiveSchemas.InUseOnAsync(db, date, cancellationToken);
 		var lesson = await db.SchemaSlots
 			.AsNoTracking()
-			.Where(s => s.Id == schemaSlotId && s.Weekday == date.DayOfWeek && inUse.Contains(s.SchemaId))
+			.Where(s => s.Id == schemaSlotId && s.Weekday == date.DayOfWeek && (staffId == null || inUse.Contains(s.SchemaId)))
 			.Select(s => new { s.Id, s.Schema.ClassId, s.TimeSlot.StartTime, s.TimeSlot.EndTime })
 			.FirstOrDefaultAsync(cancellationToken);
 
@@ -566,7 +567,7 @@ public sealed class SubstituteService(AppDbContext db, WeekPlanService weekPlans
 					 && weekdays.Contains(s.SchemaSlot.Weekday)
 					 && (s.SubstituteTeacherId != null || s.SubstituteAideId != null))
 			.Select(s => new CoverBooking(
-				s.WeekPlan.IsoYear * 100 + s.WeekPlan.IsoWeek, s.SchemaSlot.Weekday,
+				s.WeekPlan.IsoYear * 100 + s.WeekPlan.IsoWeek, s.SchemaSlot.Weekday, s.SchemaSlot.SchemaId,
 				new LessonBooking(
 					s.SchemaSlotId, s.SchemaSlot.TimeSlot.StartTime, s.SchemaSlot.TimeSlot.EndTime,
 					s.SubstituteTeacherId, s.SubstituteAideId, s.WeekPlan.Class.Name, s.SchemaSlot.Course.Name)))
@@ -592,7 +593,7 @@ public sealed class SubstituteService(AppDbContext db, WeekPlanService weekPlans
 	private sealed record ScheduledLesson(DayOfWeek Weekday, Guid SchemaId, LessonBooking Booking);
 
 	/// <summary>Vikar cover booked on one weekday of one ISO week (<see cref="WeekKey"/>).</summary>
-	private sealed record CoverBooking(int WeekKey, DayOfWeek Weekday, LessonBooking Booking);
+	private sealed record CoverBooking(int WeekKey, DayOfWeek Weekday, Guid SchemaId, LessonBooking Booking);
 
 	private sealed record Bookings(
 		List<AbsenceBooking> Absences, List<ScheduledLesson> Lessons, List<CoverBooking> Covering, SchemaTimeline Timeline)
@@ -606,7 +607,10 @@ public sealed class SubstituteService(AppDbContext db, WeekPlanService weekPlans
 					.Where(l => l.Weekday == date.DayOfWeek && Timeline.InUse(l.SchemaId, date))
 					.Select(l => l.Booking)
 					.ToList(),
-				Covering.Where(c => c.WeekKey == weekKey && c.Weekday == date.DayOfWeek).Select(c => c.Booking).ToList());
+				Covering
+					.Where(c => c.WeekKey == weekKey && c.Weekday == date.DayOfWeek && Timeline.InUse(c.SchemaId, date))
+					.Select(c => c.Booking)
+					.ToList());
 		}
 	}
 

@@ -126,13 +126,29 @@ function CopySchemaModal({ classId, source, onClose, onSaved }: CopySchemaModalP
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Startdato</label>
-            <DatePicker testId="copy-schema-start" value={startDate} onChange={setStartDate} />
+            <label
+              id="copy-schema-start-label"
+              className="block text-sm font-medium text-gray-700 mb-1"
+            >
+              Startdato
+            </label>
+            <DatePicker
+              testId="copy-schema-start"
+              labelId="copy-schema-start-label"
+              value={startDate}
+              onChange={setStartDate}
+            />
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Slutdato</label>
+            <label
+              id="copy-schema-end-label"
+              className="block text-sm font-medium text-gray-700 mb-1"
+            >
+              Slutdato
+            </label>
             <DatePicker
               testId="copy-schema-end"
+              labelId="copy-schema-end-label"
               value={endDate}
               onChange={setEndDate}
               min={startDate || undefined}
@@ -141,7 +157,8 @@ function CopySchemaModal({ classId, source, onClose, onSaved }: CopySchemaModalP
           </div>
         </div>
         <p className="text-xs text-gray-500">
-          Klassen følger ét skema ad gangen. Kopien tager over fra startdatoen.
+          Klassen følger ét skema ad gangen. Kopien tager over fra startdatoen, medmindre et ældre
+          skema starter samme dag.
         </p>
         {dateInvalid && <p className="text-sm text-red-600">Startdato skal være før slutdato.</p>}
         {mutation.isError && <p className="text-sm text-red-600">Der opstod en fejl. Prøv igen.</p>}
