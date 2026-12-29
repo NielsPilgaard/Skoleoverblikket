@@ -18,6 +18,7 @@ import {
 } from '../../lib/absence'
 import { problemDetail } from '../../lib/problem'
 import { Select } from '../ui/select'
+import { LoadError } from '../LoadError'
 
 export function CategoryBadge({
   record,
@@ -47,7 +48,12 @@ export function AbsenceRegisterTab() {
   const [error, setError] = useState<string | null>(null)
 
   const { data: classes = [] } = useQuery(getApiV1ClassesOptions())
-  const { data: records = [], isLoading } = useQuery(
+  const {
+    data: records = [],
+    isLoading,
+    isLoadingError,
+    refetch,
+  } = useQuery(
     getApiV1AbsenceOptions({
       query: { from, to, classId: classId || undefined, category: category || undefined },
     })
@@ -100,7 +106,14 @@ export function AbsenceRegisterTab() {
 
       {error && <p className="mb-3 text-sm text-red-600">{error}</p>}
       {isLoading && <p className="text-sm text-gray-400">Indlæser…</p>}
-      {!isLoading && records.length === 0 && (
+      {isLoadingError && (
+        <LoadError
+          message="Kunne ikke hente fravær"
+          onRetry={() => refetch()}
+          testId="absence-register-error"
+        />
+      )}
+      {!isLoading && !isLoadingError && records.length === 0 && (
         <p className="text-sm text-gray-500 py-8">Intet fravær i perioden.</p>
       )}
 

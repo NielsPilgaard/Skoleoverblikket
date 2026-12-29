@@ -8,12 +8,18 @@ import {
 import { formatDateRange } from '../../lib/absence'
 import { problemDetail } from '../../lib/problem'
 import { CategoryBadge } from './AbsenceRegisterTab'
+import { LoadError } from '../LoadError'
 
 /** Admin: parents' requests for ekstraordinær frihed, pending first, then the last 30 days' decisions. */
 export function LeaveRequestsTab() {
   const qc = useQueryClient()
   const [confirmRejectId, setConfirmRejectId] = useState<string | null>(null)
-  const { data: requests = [], isLoading } = useQuery(getApiV1AbsenceLeaveRequestsOptions())
+  const {
+    data: requests = [],
+    isLoading,
+    isLoadingError,
+    refetch,
+  } = useQuery(getApiV1AbsenceLeaveRequestsOptions())
 
   const onSuccess = () => {
     qc.invalidateQueries({ queryKey: [{ _id: 'getApiV1AbsenceLeaveRequests' }] })
@@ -42,10 +48,17 @@ export function LeaveRequestsTab() {
         <p className="text-sm text-red-600">{problemDetail(error) ?? 'Handlingen mislykkedes.'}</p>
       )}
       {isLoading && <p className="text-sm text-gray-400">Indlæser…</p>}
+      {isLoadingError && (
+        <LoadError
+          message="Kunne ikke hente anmodninger om fri"
+          onRetry={() => refetch()}
+          testId="leave-requests-error"
+        />
+      )}
 
       <section>
         <h2 className="text-sm font-semibold text-gray-900 mb-2">Afventer</h2>
-        {!isLoading && pending.length === 0 && (
+        {!isLoading && !isLoadingError && pending.length === 0 && (
           <p className="text-sm text-gray-500">Ingen anmodninger om fri venter.</p>
         )}
         <ul className="space-y-2">
