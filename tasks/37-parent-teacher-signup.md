@@ -6,7 +6,7 @@ description: >-
   range + slot duration + one location), system auto-generates slots,
   parents of students in the class book one slot per child, self-service
   cancel/rebook. Two-tier model like VacationRegistrationWindow/Entry.
-status: 'Proposed'
+status: 'Ready'
 ---
 
 # Parent-teacher meeting sign-up (skole-hjem-samtaler)
@@ -97,10 +97,9 @@ New `MeetingSessionsController` (`/api/v1/meeting-sessions`):
 - `GET` — list sessions (scoped: teacher sees own/class sessions, admin
   sees all, parent sees sessions for their children's classes).
 - `GET /{id}/slots` — list slots with booking state.
-- `DELETE /{id}` — admin/teacher cancels whole session (need to decide:
-  block if slots already booked, or cascade-cancel + notify booked
-  parents — pick cascade + notify, consistent with self-service
-  cancellation elsewhere).
+- `DELETE /{id}` — admin/teacher cancels the whole session. All bookings
+  are cancelled and the booked parents notified. The confirmation in the
+  UI says how many bookings there are.
 - `POST /{id}/slots/{slotId}/book` — parent books a slot for one of their
   children (validate parent-student link, validate student is in the
   session's class, validate slot not already booked).
@@ -112,7 +111,7 @@ Authorization: teacher role scoped to own class(es) — check existing
 teachers before reinventing it.
 
 Notifications: reuse `INotificationService` — notify parent on booking
-confirmation, notify parent on session cancellation
+confirmation, on session cancellation, and the day before the meeting
 (`NotificationsController`/`NotificationPreference` pattern already
 supports per-type opt-out).
 
@@ -125,14 +124,13 @@ supports per-type opt-out).
   pick a slot per child, see own booking, cancel button.
 - Regenerate typed API client (`/codegen`) after controller/DTO changes.
 
-## Open questions
+## Decided (Niels, 2026-12-29)
 
-- Session delete with existing bookings: cascade-cancel + notify (assumed
-  above) — confirm before implementing, this is a judgment call not yet
-  explicitly grilled.
-- Is this gated behind the same Stripe subscription module as the rest of
-  the parent module (`SubscriptionModulesController`), or included in
-  base? Assume same gate as parent module unless told otherwise — it's
-  parent-facing and lives in that surface.
-- Reminder notification (e.g. day before the meeting)? Out of scope for
-  v1 unless requested — not part of core booking flow.
+- **Deleting a session with bookings** cancels them and notifies the parents,
+  after a confirmation that shows the number of bookings. Not blocked.
+- **Part of the paid parent module**, same gate as the rest of it
+  (`SubscriptionModulesController`).
+- **Reminder in version 1**: one notification to the booked parent the day
+  before, with time and location, through `INotificationService` and its own
+  opt-out. Needs a daily background job (see `AbsenceRetentionJob` for the
+  pattern) that never sends the same reminder twice.

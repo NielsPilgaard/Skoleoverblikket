@@ -4,18 +4,24 @@ purpose: 'Scope a private subscribable iCal URL per login that puts the person''
 description: >-
   Today CalendarController offers export.ics: a one-off download of school
   calendar entries only, no schema. This task adds a secret per-login feed URL
-  (staff: own lektioner, vikartimer, school events; parents: each child's
-  schema and events) that calendar apps refresh. Token is revocable and the
+  (staff: own lektioner, vikartimer, school events; parents: ferie and events,
+  plus school hours or lektioner if they turn them on) that calendar apps refresh. Token is revocable and the
   endpoint is anonymous with a rate limit. Found in the Lectio comparison
   2026-12-22.
-status: 'Proposed'
+status: 'Ready'
 ---
 
 # Personligt kalenderabonnement
 
 ## TL;DR
 
-Lectio users subscribe to their schedule in their own calendar app. We have `GET /api/v1/calendar/export.ics`, a download of school calendar entries, built by `IcsBuilder`. It has no lektioner and doesn't update. Add a private feed per login: staff get their own lektioner (with vikar cover and, after [93](93-cancelled-and-changed-lessons.md), aflysninger), parents get their children's schema, and everyone gets school events and holidays. The phone's calendar then shows "Dansk 3.a, lokale 12" without opening the app.
+Lectio users subscribe to their schedule in their own calendar app. We have `GET /api/v1/calendar/export.ics`, a download of school calendar entries, built by `IcsBuilder`. It has no lektioner and doesn't update. Add a private feed per login: staff get their own lektioner (with vikar cover and, after [93](93-cancelled-and-changed-lessons.md), aflysninger), parents get ferie, lukkedage and events and choose the rest themselves. A teacher's phone then shows "Dansk 3.a, lokale 12" without opening the app.
+
+## Who needs what
+
+- **Teachers**: "where am I next, and in which lokale?" next to private appointments.
+- **Parents**: planning the family, so ferie, lukkedage, events and when the child is off. Every lektion for two children would drown a family calendar.
+- **Limit**: calendar apps often refresh a subscribed feed only a few times a day. The feed never replaces notifications about same-day changes, and the page says so.
 
 ## Context
 
@@ -38,19 +44,30 @@ Lectio users subscribe to their schedule in their own calendar app. We have `GET
 
 - Window: 2 weeks back, 8 weeks ahead, so the feed stays small.
 - Staff: own lektioner (as teacher or aide), lektioner they cover as vikar, minus ones covered by someone else; school calendar entries.
-- Parents: each child's klasse schema on school days, school calendar entries, SFO closures.
+- Parents, one feed for all their children, with a checkbox per type on Min konto:
+
+  | Checkbox | Default | Content |
+  |---|---|---|
+  | **Ferie og lukkedage** | On | Ferie, lukkedage and SFO closures |
+  | **Arrangementer** | On | Other school calendar entries they can see |
+  | **Skoledagens start og slut** | Off | One entry per child per school day: "Alma i skole", from first to last lektion |
+  | **Alle lektioner** | Off | One entry per lektion: "Alma: Dansk" |
+
+- Entries about one child start with the child's first name. The choices apply to all the parent's children, and changing them keeps the same link.
+- No Beskrivelse or Lektier for anyone: free text can hold personal details, and the feed ends up in a third-party calendar.
 - Stable `UID` per lektion and date, so calendar apps update instead of duplicating.
 
 ### UI
 
-- **Min konto** → **Kalender på telefonen**: the link, copy button, short how-to for iPhone, Android/Google and Outlook. Help article in the same PR.
+- **Min konto** → **Kalender på telefonen**: the link, copy button, the parents' checkboxes, short how-to for iPhone, Android/Google and Outlook. Help article in the same PR.
 
 ## Out of scope
 
 - Two-way sync, or writing back to our calendar.
 - Google/Microsoft API integrations; plain iCal URL only.
 
-## Open questions
+## Decided (Niels, 2026-12-29)
 
-- Should the feed include Beskrivelse/Lektier from the ugeplan? Useful, but it puts more text in a third-party calendar.
-- One feed per child or one combined feed for a parent with two children?
+- **Different content per role**, and parents choose per type. Only Ferie og lukkedage and Arrangementer are on from the start.
+- **One combined feed** for a parent with several children.
+- **No ugeplan text** in the feed.

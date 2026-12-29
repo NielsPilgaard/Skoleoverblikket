@@ -7,7 +7,7 @@ description: >-
   schedule views, and sent as a notification to the klasse's parents and the
   teacher. Vikar cover keeps working as today. Found in the Lectio comparison
   2026-12-22.
-status: 'Proposed'
+status: 'Ready'
 ---
 
 # Aflyste og ændrede lektioner
@@ -27,23 +27,23 @@ Lectio marks a cancelled or changed lesson in the schedule and tells the student
 
 ### Backend
 
-- `WeekPlanSlot.IsCancelled` (bool) and `WeekPlanSlot.OverrideRoomId` (nullable). New migration via `/add-migration`.
-- `WeekPlanService.CancelLessonAsync(klasseId, week, schemaSlotId, reason?)` and `RestoreLessonAsync(...)`: load, set, save once, then notify. Cancelling clears any vikar on that slot.
+- `WeekPlanSlot.IsCancelled` (bool), `WeekPlanSlot.CancellationReason` (nullable enum, see Decided) and `WeekPlanSlot.OverrideRoomId` (nullable). New migration via `/add-migration`.
+- `WeekPlanService.CancelLessonAsync(klasseId, week, schemaSlotId, reason)` and `RestoreLessonAsync(...)`: load, set, save once, then notify. Cancelling clears any vikar on that slot.
 - `WeekPlanService.SetRoomOverrideAsync(...)`: room conflicts for that date go through `ConflictDetectionService` (it already knows `SubstituteDoubleBooked`, add the room case for overrides).
 - The schedule projections in `ScheduleService` (klasse, staff, room) and the parent views return `IsCancelled` and the effective room for the dates shown.
 - Who may cancel: admins, and staff with edit rights on the klasse (`EditClassRequirement`). Read [AUTHORIZATION.md](../docs/AUTHORIZATION.md) first.
 
 ### Frontend
 
-- Aflyst lektion: struck through, red label "Aflyst" in every schedule view, on phones too. Changed lokale: amber label with the new room.
-- From the staff absence page: per affected lektion, **Aflys** next to the vikar picker.
+- Aflyst lektion: struck through, red label "Aflyst" with the reason in every schedule view, on phones too. Changed lokale: amber label with the new room.
+- From the staff absence page: per affected lektion, **Aflys** next to the vikar picker, with **Lærer fraværende** already chosen.
 - In the ugeplan cell: **Aflys lektion** / **Genåbn lektion**, and **Skift lokale**.
 - Update the help articles for vikardækning and ugeplan in the same PR.
 
 ### Notifications
 
 - `LessonCancelled` to the klasse's parents, the teacher (and aide) and the vikar assigned to that slot, if any, in-app plus email. `CancelLessonAsync` reads the vikar before it clears the assignment, so the vikar never keeps a cover notice for a lektion that isn't held. A day with several cancellations for one klasse sends one email listing them, not one per lektion.
-- Lokale change: in-app only, no email (low urgency).
+- Lokale change: in-app to the teacher, aide and vikar on that lektion. No email. Parents get no notice, they see the new lokale in the schedule.
 
 ## Out of scope
 
@@ -51,8 +51,8 @@ Lectio marks a cancelled or changed lesson in the schedule and tells the student
 - SMS (out of scope in the PRD).
 - A change log of the schema template itself.
 
-## Open questions
+## Decided (Niels, 2026-12-29)
 
-- Should a cancelled lektion count as "lost" in Stå mål med ([20](20-staa-maal-med-fase3.md)) and in [41](41-uncovered-lesson-tracking.md)? Probably yes, shown separately from "no vikar".
-- Do parents get a notice for a lokale change at all, or only staff?
-- Reason text: free text shown to parents, or no reason? Free text risks health details ("Hanne er syg"), so maybe a fixed list.
+- **Reason from a fixed list, shown to parents:** Lærer fraværende, Tur, Arrangement, Andet. No free text, and no "Sygdom": telling parents that a named teacher is ill is health data. Don't add it later without asking Niels.
+- **Lokale changes notify staff only.**
+- **Counting:** an aflyst lektion counts as lost in Stå mål med ([20](20-staa-maal-med-fase3.md)) and in [41](41-uncovered-lesson-tracking.md), on its own line. "Aflyst" and "uden vikar" are two numbers next to the planned hours, never added together.

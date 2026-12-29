@@ -5,7 +5,7 @@ description: >-
   A SchemaSlot has one teacher, one aide and one course. Projektundervisning
   needs several teachers in one lektion and hours that count towards several
   fag (dansk + historie) for timetal and stå mål med.
-status: 'Proposed'
+status: 'Ready'
 ---
 
 # Projektundervisning: flere lærere og flere fag per lektion
@@ -32,6 +32,7 @@ Friskoler run a lot of projekt and tværfaglig undervisning. Two things block en
 ### Part 2: one fag, several categories
 
 - On a fag: **Fordel timerne på flere fag** with a category and a share each (e.g. dansk 60 %, historie 40 %). Default: one category, as today.
+- Shares are in percent and must add up to 100.
 - Coverage and stå-mål-med count each share towards its category.
 
 ## Out of scope
@@ -39,7 +40,8 @@ Friskoler run a lot of projekt and tværfaglig undervisning. Two things block en
 - Student-level groups inside a projekt (needs [20](20-student-module.md)).
 - Projekt planning, products and assessment.
 
-## Open questions
+## Decided (Niels, 2026-12-29)
 
-- Is Part 2 worth it? Ask pilot schools how they document projekt hours to the tilsynsførende today.
-- Shares in percent or in minutes per week?
+- **Build both parts.** Part 1 first, each in its own PR.
+- **Shares are in percent**, so they still hold when a lektion's length changes.
+- **Before [57](57-migration-cli.md) is used**: old schemas have lektioner with two teachers, and the CLI should carry them as they are.

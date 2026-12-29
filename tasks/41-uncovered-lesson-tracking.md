@@ -7,7 +7,7 @@ description: >-
   no matching VikarAssignment) and surfaces a count per class/subject
   alongside the existing StaaMaalMedController coverage view. No new storage,
   no alerts, no admin workflow — a structural indicator only.
-status: 'Proposed'
+status: 'Ready'
 ---
 
 # Uncovered lesson tracking
@@ -48,7 +48,7 @@ This task's entire premise — "was an affected slot covered or not" — depends
 
 ### Defining "uncovered lesson"
 
-An uncovered lesson is an occurrence of: a `SchemaSlot` was affected by a `StaffAbsence` (per task 38's `affected-slots` resolution, for a specific `Date` within the absence's range) **and** no `VikarAssignment` exists for that `(SchemaSlotId, Date)` pair, evaluated only after that `Date` has passed (a future-dated absence with no vikar yet assigned is simply not counted yet — see the "already passed" query restriction below). One `VikarAssignment` on a `(SchemaSlotId, Date)` covers the whole lesson regardless of which role (teacher or aide) was originally absent — see the coverage-unit note under Open Questions for why this matches task 38's one-row-per-slot-per-date model.
+An uncovered lesson is an occurrence of: a `SchemaSlot` was affected by a `StaffAbsence` (per task 38's `affected-slots` resolution, for a specific `Date` within the absence's range) **and** no `VikarAssignment` exists for that `(SchemaSlotId, Date)` pair, evaluated only after that `Date` has passed (a future-dated absence with no vikar yet assigned is simply not counted yet — see the "already passed" query restriction below). One `VikarAssignment` on a `(SchemaSlotId, Date)` covers the whole lesson regardless of which role (teacher or aide) was originally absent. (Changed: see Defaults below, the teacher's seat decides.)
 
 ### Data/query approach — two options, recommend (a)
 
@@ -94,7 +94,11 @@ Apply the same rule to any UI copy, tooltip, or label introduced here.
 - Explicit "mark as ikke dækket" admin action for a slot that technically has a `VikarAssignment` but the lesson still didn't happen for some other reason (vikar no-show, etc.).
 - Any change to `StaaMaalMedController`'s existing green/yellow/red/missing status computation — the uncovered-lesson count is purely additive, not a modifier of the existing hour-based status.
 
-## Open questions
+## Decided (Niels, 2026-12-29)
 
-- Does a `VikarAssignment` created *after* the date has passed (admin backfills a substitute assignment retroactively) still resolve the slot as covered? Current assumption: yes — the query checks for existence of a matching `VikarAssignment` row regardless of when it was created, not just ones created before the date. Worth confirming once task 38's actual `POST /assign` semantics are finalized.
-- **Coverage unit decision**: one `VikarAssignment` on a `(SchemaSlotId, Date)` marks that whole lesson covered, regardless of which role (teacher or aide) was originally absent — matches task 38's model of one `VikarAssignment` row per `(SchemaSlotId, Date)`. If task 38 is later built with per-role assignment (e.g. a slot needing both a substitute teacher and aide requires two separate rows), this task's coverage query must be revisited — a slot with only one of the two roles covered would currently read as fully covered, which may understate real gaps. Not a blocker to start with the simpler whole-lesson model; flagged for whoever implements task 38 to confirm its actual row shape first.
+- "Aflyst" ([93](93-cancelled-and-changed-lessons.md)) and "uden vikar" are two separate numbers next to the planned hours. An aflyst lektion is never also counted as uden vikar. If 93 isn't built yet, ship "uden vikar" alone.
+
+## Defaults (not discussed with Niels)
+
+- A vikar registered after the date still counts as cover. Only whether one is registered matters, not when.
+- A lektion counts once, however many absences affect it. It counts as uden vikar when the teacher's seat has no substitute. A missing aide alone doesn't count, because the lektion was taught.

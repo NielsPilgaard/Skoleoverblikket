@@ -18,7 +18,7 @@ status: 'Ready'
 
 - **One rule: back means browser back.** The in-app back button, the browser button and the Android back gesture do the same thing, so the page you return to is the one you left. When there is no in-app page to go back to (link from an email, a new tab), the button goes to the page's parent route instead.
 - **State that should survive back lives in the history, not in `useState`.** Week, tab, filter, search, folder and selected thread go in the URL (`useUrlState`). Open accordions and "vis flere" go in the history entry (`useEntryState`). Scroll is saved per history entry and restored in `Layout`'s `<main>`.
-- One PR, five parts done in order. Part 1 builds the hooks and `BackLink`; parts 2 to 4 move pages onto them; part 5 waits for Niels (Q4) and 73 part 2, and is left out if either isn't ready.
+- One PR, five parts done in order. Part 1 builds the hooks and `BackLink`; parts 2 to 4 move pages onto them; part 5 waits for 73 part 2, and is left out if that isn't merged.
 - Size L. Owner: Agent. No API change.
 - **Start after PR [#89](https://github.com/NielsPilgaard/Skoleoverblikket/pull/89) ([task 67](67-shared-ui-components-round-1.md)) is merged**: it rewrites many of the same pages and adds `useWeekNavigation`. [Task 73](73-shared-ui-components-round-2.md) part 7's `PageHeader` renders this task's `BackLink` in its back slot, whichever lands first.
 - Done when: the [migration checklist](#migration-checklist) greps come back clean, `navigation.spec.ts` passes, and the flows in [Done when](#done-when) work on a 375 px phone and a laptop.
@@ -137,9 +137,9 @@ Extend `navigation.spec.ts`: ugeplan in week +2, open another page, back: same w
 
 Test at 375 px in `navigation.spec.ts`: open a thread, `page.goBack()`, the list is shown and the page is still Beskeder.
 
-### 5. Back closes dialogs on phone (waits for Q4)
+### 5. Back closes dialogs on phone (waits for 73 part 2)
 
-Only if Niels says yes to Q4. In task 73's `Dialog`: opening on phone pushes an entry with a marker in `history.state`; POP to an entry without the marker closes the dialog; closing by X, "Annuller" or after save calls `history.back()` when the marker entry is on top. With `dirty`, back shows "Luk uden at gemme?" and re-pushes the marker if the user stays. Needs 73 part 2 merged.
+Decided in Q4. In task 73's `Dialog`: opening on phone pushes an entry with a marker in `history.state`; POP to an entry without the marker closes the dialog; closing by X, "Annuller" or after save calls `history.back()` when the marker entry is on top. With `dirty`, back shows "Luk uden at gemme?" and re-pushes the marker if the user stays. Needs 73 part 2 merged.
 
 ## Decisions for Niels
 
@@ -148,7 +148,7 @@ Recommendations first. An agent can do parts 1 to 4 with the recommendations if 
 - **Q1. Back label: where you came from, or the parent page?** Coming from Oversigt into a vikardækning, the button says "← Oversigt" and goes there, like the phone gesture would. The alternative, "← Vikardækning" going to the list, means the in-app button and the phone gesture disagree, and the list has no state to restore. *Recommended: where you came from*, parent only as fallback. Task 73's laptop breadcrumb (H3) still shows the hierarchy and links to the parent.
 - **Q2. Do tabs, week steps and filters add history entries?** If they do, Thomas clicks "næste uge" four times and needs four backs to leave the ugeplan. *Recommended: no (replace)*; only steps that feel like a new screen push (phone thread, folder).
 - **Q3. `ClassesPage` remembers the last expanded class across visits in `localStorage`.** Keep that as the default for a fresh visit, or start folded? *Recommended: keep it*, Hanne usually works on the same class, and back restores exactly what she had anyway. Move it to a named preference key so it's not mistaken for page state.
-- **Q4. Should the phone back gesture close an open dialog** (task 73's bottom sheet) instead of leaving the page? It's what Android users expect, but it means every dialog touches the history. *Recommended: yes*, as part 5, after 73 part 2. Unsaved-change guards on leaving a page (React Router's `useBlocker`) need the data router and are not in this task; `LessonEditor` autosaves and 73's `dirty` prop covers dialogs.
+- **Q4. Should the phone back gesture close an open dialog** (task 73's bottom sheet) instead of leaving the page? It's what Android users expect, but it means every dialog touches the history. **Decided (Niels, 2026-12-29): yes**, as part 5, after 73 part 2. Unsaved-change guards on leaving a page (React Router's `useBlocker`) need the data router and are not in this task; `LessonEditor` autosaves and 73's `dirty` prop covers dialogs.
 
 ## Migration checklist
 
