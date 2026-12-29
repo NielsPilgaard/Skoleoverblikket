@@ -107,10 +107,7 @@ public sealed class SchemasController(SchemaService schemas, IAuthorizationServi
 		{
 			SchemaService.DateRangeStatus.Ok => Ok(schema),
 			SchemaService.DateRangeStatus.NotFound => NotFound(),
-			_ => Problem(
-				title: "Ugyldig datoperiode",
-				detail: "Startdato skal være før eller lig med slutdato.",
-				statusCode: 422),
+			_ => InvalidDateRange(),
 		};
 	}
 
@@ -147,10 +144,19 @@ public sealed class SchemasController(SchemaService schemas, IAuthorizationServi
 	}
 
 	private async Task<ActionResult<SchemaDto>> CopyAsync(
-		Guid classId, Guid schemaId, Guid targetClassId, CopySchemaRequest req, CancellationToken cancellationToken) =>
-		await schemas.CopyAsync(classId, schemaId, targetClassId, req, cancellationToken) is { } copy
-			? CreatedAtAction(nameof(GetById), new { classId = targetClassId, schemaId = copy.Id }, copy)
-			: NotFound();
+		Guid classId, Guid schemaId, Guid targetClassId, CopySchemaRequest req, CancellationToken cancellationToken)
+	{
+		var (status, copy) = await schemas.CopyAsync(classId, schemaId, targetClassId, req, cancellationToken);
+		return status switch
+		{
+			SchemaService.DateRangeStatus.Ok => CreatedAtAction(nameof(GetById), new { classId = targetClassId, schemaId = copy!.Id }, copy),
+			SchemaService.DateRangeStatus.NotFound => NotFound(),
+			_ => InvalidDateRange(),
+		};
+	}
+
+	private ObjectResult InvalidDateRange() =>
+		Problem(title: "Ugyldig datoperiode", detail: "Startdato skal være før eller lig med slutdato.", statusCode: 422);
 
 	[HttpPut("{schemaId:guid}/rename")]
 	public async Task<ActionResult<SchemaDto>> Rename(Guid classId, Guid schemaId,

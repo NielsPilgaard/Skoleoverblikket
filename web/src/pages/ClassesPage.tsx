@@ -26,7 +26,6 @@ import {
 import type { ClassDto, SchemaDto } from '../api/client'
 import { usePageTitle } from '../hooks/usePageTitle'
 import { problemDetail } from '../lib/problem'
-import { runsToday } from '../lib/schemaDates'
 import { DatePicker } from '../components/DatePicker'
 import { detectGradeLevel, GRADE_LEVEL_LABELS } from '../utils/gradeLevel'
 import { isoWeekToMonday, toIsoDate } from '../utils/isoWeek'
@@ -36,22 +35,35 @@ import { Select } from '../components/ui/select'
 
 interface CopySchemaModalProps {
   classId: string
-  schemaId: string
-  sourceName: string
+  source: SchemaDto
   onClose: () => void
   onSaved: () => void
 }
 
-function CopySchemaModal({
-  classId,
-  schemaId,
-  sourceName,
-  onClose,
-  onSaved,
-}: CopySchemaModalProps) {
+/** A copy for the same class is usually next school year; for another class, the same period. */
+function copyPeriod(source: SchemaDto, sameClass: boolean): { start: string; end: string } {
+  if (!sameClass) return { start: source.startDate ?? '', end: source.endDate ?? '' }
+  const next = schoolYearStartYear() + 1
+  return { start: isoWeekMonday(next, 32), end: isoWeekSunday(next + 1, 26) }
+}
+
+function CopySchemaModal({ classId, source, onClose, onSaved }: CopySchemaModalProps) {
   const qc = useQueryClient()
-  const [name, setName] = useState(`Kopi af ${sourceName}`)
+  const schemaId = source.id
+  const [name, setName] = useState(`Kopi af ${source.name}`)
   const [targetClassId, setTargetClassId] = useState(classId)
+  const [startDate, setStartDate] = useState(() => copyPeriod(source, true).start)
+  const [endDate, setEndDate] = useState(() => copyPeriod(source, true).end)
+  const dateInvalid = !!startDate && !!endDate && startDate > endDate
+
+  function chooseTarget(id: string) {
+    setTargetClassId(id)
+    const period = copyPeriod(source, id === classId)
+    setStartDate(period.start)
+    setEndDate(period.end)
+  }
+
+  const body = () => ({ name, startDate: startDate || null, endDate: endDate || null })
 
   const { data: allClasses } = useQuery(getApiV1ClassesOptions())
 
@@ -60,12 +72,12 @@ function CopySchemaModal({
       targetClassId === classId
         ? postApiV1ClassesByClassIdSchemasBySchemaIdCopy({
             path: { classId, schemaId },
-            body: { name },
+            body: body(),
             throwOnError: true,
           })
         : postApiV1ClassesByClassIdSchemasBySchemaIdCopyToByTargetClassId({
             path: { classId, schemaId, targetClassId },
-            body: { name },
+            body: body(),
             throwOnError: true,
           }),
     onSuccess: () => {
@@ -80,7 +92,7 @@ function CopySchemaModal({
   })
 
   function handleSave() {
-    if (!name.trim() || mutation.isPending) return
+    if (!name.trim() || mutation.isPending || dateInvalid) return
     mutation.mutate()
   }
 
@@ -95,7 +107,7 @@ function CopySchemaModal({
               label: c.id === classId ? `${c.name} (samme klasse)` : c.name,
             }))}
             value={targetClassId}
-            onChange={setTargetClassId}
+            onChange={chooseTarget}
           />
         </div>
         <div>
@@ -112,6 +124,43 @@ function CopySchemaModal({
             className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-hidden focus:ring-2 focus:ring-brand-500 focus:border-transparent"
           />
         </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label
+              id="copy-schema-start-label"
+              className="block text-sm font-medium text-gray-700 mb-1"
+            >
+              Startdato
+            </label>
+            <DatePicker
+              testId="copy-schema-start"
+              labelId="copy-schema-start-label"
+              value={startDate}
+              onChange={setStartDate}
+            />
+          </div>
+          <div>
+            <label
+              id="copy-schema-end-label"
+              className="block text-sm font-medium text-gray-700 mb-1"
+            >
+              Slutdato
+            </label>
+            <DatePicker
+              testId="copy-schema-end"
+              labelId="copy-schema-end-label"
+              value={endDate}
+              onChange={setEndDate}
+              min={startDate || undefined}
+              align="right"
+            />
+          </div>
+        </div>
+        <p className="text-xs text-gray-500">
+          Klassen følger ét skema ad gangen. Kopien tager over fra startdatoen, medmindre et ældre
+          skema starter samme dag.
+        </p>
+        {dateInvalid && <p className="text-sm text-red-600">Startdato skal være før slutdato.</p>}
         {mutation.isError && <p className="text-sm text-red-600">Der opstod en fejl. Prøv igen.</p>}
       </div>
       <div className="px-6 py-4 border-t border-gray-100 flex justify-end gap-3">
@@ -125,7 +174,7 @@ function CopySchemaModal({
         <button
           type="button"
           onClick={handleSave}
-          disabled={!name.trim() || mutation.isPending}
+          disabled={!name.trim() || mutation.isPending || dateInvalid}
           className="px-4 py-2 text-sm bg-brand-600 text-white rounded-lg hover:bg-brand-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
         >
           {mutation.isPending ? 'Kopierer...' : 'Kopiér'}
@@ -267,12 +316,15 @@ function isoWeekSunday(year: number, week: number): string {
   return toIsoDate(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6))
 }
 
-function getSchoolYearPresets(): { label: string; start: string; end: string }[] {
+/** The year the current school year started. It starts in week 32. */
+function schoolYearStartYear(): number {
   const today = new Date()
   const year = today.getFullYear()
-  // School year starts week 32 — if we're past that, current school year started this year
-  const schoolYearStart = isoWeekToMonday(year, 32)
-  const baseYear = today >= schoolYearStart ? year : year - 1
+  return today >= isoWeekToMonday(year, 32) ? year : year - 1
+}
+
+function getSchoolYearPresets(): { label: string; start: string; end: string }[] {
+  const baseYear = schoolYearStartYear()
   return [
     {
       label: `Hele skoleåret ${baseYear}/${baseYear + 1}`,
@@ -717,7 +769,7 @@ function SchemaList({
 
       <div className="px-4 pb-4 space-y-2">
         {schemas?.map((s) => {
-          const active = runsToday(s.startDate, s.endDate)
+          const active = s.activeToday
           const dateRange = formatDateRange(s.startDate, s.endDate)
           return (
             <button
@@ -852,8 +904,7 @@ function SchemaList({
       {copyingSchema && (
         <CopySchemaModal
           classId={classId}
-          schemaId={copyingSchema.id}
-          sourceName={copyingSchema.name!}
+          source={copyingSchema}
           onClose={() => setCopyingSchema(null)}
           onSaved={() => setCopyingSchema(null)}
         />

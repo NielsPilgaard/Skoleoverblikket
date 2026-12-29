@@ -32,13 +32,14 @@ public sealed class ScheduleService(AppDbContext db)
 			? await ActiveSlotsAsync(s => s.RoomId == roomId, cancellationToken)
 			: null;
 
-	/// <summary>Slots matching <paramref name="filter"/> in schemas running today, ordered by weekday and time.</summary>
-	private Task<List<ScheduleSlotDto>> ActiveSlotsAsync(
+	/// <summary>Slots matching <paramref name="filter"/> in the skemaer the classes follow today, ordered by weekday and time.</summary>
+	private async Task<List<ScheduleSlotDto>> ActiveSlotsAsync(
 		Expression<Func<SchemaSlot, bool>> filter, CancellationToken cancellationToken)
 	{
-		return db.SchemaSlots
+		var inUse = await ActiveSchemas.InUseOnAsync(db, SchoolDayCalendar.Today(), cancellationToken);
+		return await db.SchemaSlots
 			.AsNoTracking()
-			.RunningOn(SchoolDayCalendar.Today())
+			.Where(s => inUse.Contains(s.SchemaId))
 			.Where(filter)
 			.OrderBy(s => s.Weekday)
 			.ThenBy(s => s.TimeSlot.SortOrder)

@@ -12,9 +12,10 @@ public sealed class ExcelReportBuilder(AppDbContext db)
 
 	public async Task<List<SchemaSlot>> GetActiveSlotsAsync(CancellationToken cancellationToken)
 	{
+		var inUse = await ActiveSchemas.InUseOnAsync(db, SchoolDayCalendar.Today(), cancellationToken);
 		return await db.SchemaSlots
 			.AsNoTrackingWithIdentityResolution()
-			.RunningOn(SchoolDayCalendar.Today())
+			.Where(s => inUse.Contains(s.SchemaId))
 			.Include(s => s.Course)
 			.Include(s => s.Schema).ThenInclude(sc => sc.Class)
 			.Include(s => s.TimeSlot)

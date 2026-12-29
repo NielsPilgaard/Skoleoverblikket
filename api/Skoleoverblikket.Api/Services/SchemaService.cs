@@ -6,13 +6,14 @@ using Skoleoverblikket.Api.Tenancy;
 
 namespace Skoleoverblikket.Api.Services;
 
-public record SchemaDto(Guid Id, Guid ClassId, string Name, DateOnly? StartDate, DateOnly? EndDate);
+/// <param name="ActiveToday">The skema the class follows today, see <see cref="ActiveSchemas"/>.</param>
+public record SchemaDto(Guid Id, Guid ClassId, string Name, DateOnly? StartDate, DateOnly? EndDate, bool ActiveToday);
 
 public record SetDateRangeRequest(DateOnly? StartDate, DateOnly? EndDate);
 
 public record CreateSchemaRequest([Required][MinLength(1)] string Name, Guid? CopyTimeSlotsFromSchemaId = null);
 
-public record CopySchemaRequest([Required][MinLength(1)] string Name);
+public record CopySchemaRequest([Required][MinLength(1)] string Name, DateOnly? StartDate = null, DateOnly? EndDate = null);
 
 public record RenameSchemaRequest([Required][MinLength(1)] string Name);
 
@@ -61,20 +62,26 @@ public sealed class SchemaService(
 	public enum SaveSlotStatus { Ok, NotFound, InvalidTimeSlot }
 
 	/// <summary>Newest first.</summary>
-	public Task<List<SchemaDto>> GetForClassAsync(Guid classId, CancellationToken cancellationToken) =>
-		db.Schemas
+	public async Task<List<SchemaDto>> GetForClassAsync(Guid classId, CancellationToken cancellationToken)
+	{
+		var activeId = await ActiveSchemas.ForClassOnAsync(db, classId, SchoolDayCalendar.Today(), cancellationToken);
+		return await db.Schemas
 			.AsNoTracking()
 			.Where(s => s.ClassId == classId)
 			.OrderByDescending(s => s.CreatedAt)
-			.Select(s => new SchemaDto(s.Id, s.ClassId, s.Name, s.StartDate, s.EndDate))
+			.Select(s => new SchemaDto(s.Id, s.ClassId, s.Name, s.StartDate, s.EndDate, s.Id == activeId))
 			.ToListAsync(cancellationToken);
+	}
 
-	public Task<SchemaDto?> GetAsync(Guid classId, Guid schemaId, CancellationToken cancellationToken) =>
-		db.Schemas
+	public async Task<SchemaDto?> GetAsync(Guid classId, Guid schemaId, CancellationToken cancellationToken)
+	{
+		var activeId = await ActiveSchemas.ForClassOnAsync(db, classId, SchoolDayCalendar.Today(), cancellationToken);
+		return await db.Schemas
 			.AsNoTracking()
 			.Where(s => s.Id == schemaId && s.ClassId == classId)
-			.Select(s => new SchemaDto(s.Id, s.ClassId, s.Name, s.StartDate, s.EndDate))
+			.Select(s => new SchemaDto(s.Id, s.ClassId, s.Name, s.StartDate, s.EndDate, s.Id == activeId))
 			.FirstOrDefaultAsync(cancellationToken);
+	}
 
 	/// <summary>Null when the class has no such schema.</summary>
 	public async Task<SlotsAndConflictsDto?> GetSlotsAndConflictsAsync(
@@ -201,26 +208,33 @@ public sealed class SchemaService(
 		}
 
 		await db.SaveChangesAsync(cancellationToken);
-		return ToDto(schema);
+		return await ToDtoAsync(schema, cancellationToken);
 	}
 
 	/// <summary>
-	/// Copies a skema and its lektioner to a class, the same or another. The copy gets its own time slots unless
-	/// the class already uses the same ones. Null when the skema or the target class doesn't exist.
+	/// Copies a skema and its lektioner to a class, the same or another, for the period given. The copy gets its
+	/// own time slots unless the class already uses the same ones.
 	/// </summary>
-	public async Task<SchemaDto?> CopyAsync(
+	public async Task<(DateRangeStatus Status, SchemaDto? Schema)> CopyAsync(
 		Guid classId, Guid schemaId, Guid targetClassId, CopySchemaRequest req, CancellationToken cancellationToken)
 	{
+		if (req.StartDate > req.EndDate)
+		{
+			return (DateRangeStatus.StartAfterEnd, null);
+		}
+
 		var source = await db.Schemas
 			.AsNoTracking()
 			.Include(s => s.Slots)
 			.FirstOrDefaultAsync(s => s.Id == schemaId && s.ClassId == classId, cancellationToken);
 		if (source is null || !await db.Classes.AnyAsync(c => c.Id == targetClassId, cancellationToken))
 		{
-			return null;
+			return (DateRangeStatus.NotFound, null);
 		}
 
 		var copy = Add(targetClassId, req.Name);
+		copy.StartDate = req.StartDate;
+		copy.EndDate = req.EndDate;
 
 		var sourceTimeSlots = await timeSlots.GetUsedAsync(classId, schemaId, cancellationToken);
 		var inherited = await timeSlots.GetUsedAsync(targetClassId, null, cancellationToken);
@@ -251,7 +265,7 @@ public sealed class SchemaService(
 		}
 
 		await db.SaveChangesAsync(cancellationToken);
-		return ToDto(copy);
+		return (DateRangeStatus.Ok, await ToDtoAsync(copy, cancellationToken));
 	}
 
 	public async Task<(DateRangeStatus Status, SchemaDto? Schema)> SetDateRangeAsync(
@@ -271,7 +285,7 @@ public sealed class SchemaService(
 		schema.StartDate = req.StartDate;
 		schema.EndDate = req.EndDate;
 		await db.SaveChangesAsync(cancellationToken);
-		return (DateRangeStatus.Ok, ToDto(schema));
+		return (DateRangeStatus.Ok, await ToDtoAsync(schema, cancellationToken));
 	}
 
 	public async Task<SchemaDto?> RenameAsync(
@@ -285,7 +299,7 @@ public sealed class SchemaService(
 
 		schema.Name = req.Name;
 		await db.SaveChangesAsync(cancellationToken);
-		return ToDto(schema);
+		return await ToDtoAsync(schema, cancellationToken);
 	}
 
 	/// <summary>The database deletes its lektioner and own time slots with it.</summary>
@@ -352,5 +366,7 @@ public sealed class SchemaService(
 		return schema;
 	}
 
-	private static SchemaDto ToDto(Schema s) => new(s.Id, s.ClassId, s.Name, s.StartDate, s.EndDate);
+	private async Task<SchemaDto> ToDtoAsync(Schema s, CancellationToken cancellationToken) =>
+		new(s.Id, s.ClassId, s.Name, s.StartDate, s.EndDate,
+			await ActiveSchemas.ForClassOnAsync(db, s.ClassId, SchoolDayCalendar.Today(), cancellationToken) == s.Id);
 }

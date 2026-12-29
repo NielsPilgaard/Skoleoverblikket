@@ -57,7 +57,6 @@ import type {
 import { Select } from '../components/ui/select'
 import { formatLongDate } from '../lib/absence'
 import { problemDetail } from '../lib/problem'
-import { runsToday } from '../lib/schemaDates'
 import { WEEKDAY_KEYS, WEEKDAY_LABELS, weekdayLabel } from '../lib/weekdays'
 
 const SESSION_KEY_COURSE = 'schema-last-courseId'
@@ -1129,7 +1128,7 @@ function SchemaBuilderPage() {
                 </button>
               )}
 
-              {schema && runsToday(schema.startDate, schema.endDate) && (
+              {schema?.activeToday && (
                 <span
                   data-testid="schema-active"
                   className="shrink-0 flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-full bg-green-100 text-green-700"

@@ -14316,6 +14316,16 @@
         "properties": {
           "name": {
             "type": "string"
+          },
+          "startDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "endDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -17125,6 +17135,7 @@
       },
       "SchemaDto": {
         "required": [
+          "activeToday",
           "classId",
           "id",
           "name"
@@ -17151,6 +17162,9 @@
             "type": "string",
             "format": "date",
             "nullable": true
+          },
+          "activeToday": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false

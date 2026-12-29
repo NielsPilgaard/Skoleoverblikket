@@ -1,56 +1,48 @@
 using Microsoft.EntityFrameworkCore;
 using Skoleoverblikket.Api.Data;
-using Skoleoverblikket.Api.Models;
 
 namespace Skoleoverblikket.Api.Services;
 
 /// <summary>
-/// The one rule for when a skema runs: from its start date to its end date, both included. A missing date is
-/// open-ended, so a skema without dates always runs. Nothing else compares a skema's dates with another date.
+/// The one rule for which skema a class follows. A skema runs from its start date to its end date, both included,
+/// and a missing date is open-ended. A class follows one skema a day: of those running, the one that starts latest,
+/// so a skema without a start date comes last. When two start on the same day, or both have none, the older one
+/// wins, so a new copy or draft never takes over. Nothing else compares a skema's dates with another date.
 /// </summary>
 public static class ActiveSchemas
 {
-	public static bool Runs(DateOnly? schemaStart, DateOnly? schemaEnd, DateOnly date) =>
-		(schemaStart is null || schemaStart <= date) && (schemaEnd is null || schemaEnd >= date);
+	/// <summary>Every skema of the school, or only those of <paramref name="classIds"/>. A school has tens.</summary>
+	public static async Task<SchemaTimeline> LoadAsync(
+		AppDbContext db, CancellationToken cancellationToken, IReadOnlyCollection<Guid>? classIds = null)
+	{
+		var query = db.Schemas.AsNoTracking();
+		if (classIds is not null)
+		{
+			query = query.Where(s => classIds.Contains(s.ClassId));
+		}
 
-	public static IQueryable<Schema> RunningOn(this IQueryable<Schema> schemas, DateOnly date) =>
-		schemas.Where(s => (s.StartDate == null || s.StartDate <= date) && (s.EndDate == null || s.EndDate >= date));
+		return new SchemaTimeline(await query
+			.Select(s => new SchemaTimeline.Entry(s.Id, s.ClassId, s.StartDate, s.EndDate, s.CreatedAt))
+			.ToListAsync(cancellationToken));
+	}
 
-	/// <summary>Lektioner whose skema runs on the date. The weekday is not checked.</summary>
-	public static IQueryable<SchemaSlot> RunningOn(this IQueryable<SchemaSlot> lessons, DateOnly date) =>
-		lessons.RunningBetween(date, date);
+	/// <summary>Ids of the skemaer the classes follow on the date, one per class at most.</summary>
+	public static async Task<List<Guid>> InUseOnAsync(AppDbContext db, DateOnly date, CancellationToken cancellationToken) =>
+		[.. (await LoadAsync(db, cancellationToken)).ByClassOn(date).Values];
 
-	/// <summary>Lektioner whose skema runs on at least one day of the period. A null bound is open-ended.</summary>
-	public static IQueryable<SchemaSlot> RunningBetween(this IQueryable<SchemaSlot> lessons, DateOnly? from, DateOnly? to) =>
-		lessons.Where(l => (l.Schema.StartDate == null || to == null || l.Schema.StartDate <= to)
-						&& (l.Schema.EndDate == null || from == null || l.Schema.EndDate >= from));
-
-	/// <summary>
-	/// Puts the skema to use first when a class has several: the one that starts latest, then the newest.
-	/// One without a start date comes last, so a draft without dates doesn't replace the real one.
-	/// </summary>
-	public static IOrderedQueryable<Schema> PreferredFirst(this IQueryable<Schema> schemas) =>
-		schemas.OrderByDescending(s => s.StartDate ?? DateOnly.MinValue).ThenByDescending(s => s.CreatedAt);
-
-	/// <summary>
-	/// Class id → the skema the class follows on the date. One per class, so when hours are measured against the
-	/// timetal, a draft without dates can't make up for hours missing in the real skema. Classes without a running
-	/// skema are missing from the result.
-	/// </summary>
+	/// <summary>Class id → the skema the class follows on the date. Classes without one are missing.</summary>
 	public static async Task<Dictionary<Guid, Guid>> RunningByClassAsync(
 		AppDbContext db, DateOnly date, CancellationToken cancellationToken) =>
-		(await db.Schemas
-			.AsNoTracking()
-			.RunningOn(date)
-			.PreferredFirst()
-			.Select(s => new { s.Id, s.ClassId })
-			.ToListAsync(cancellationToken))
-			.GroupBy(s => s.ClassId)
-			.ToDictionary(g => g.Key, g => g.First().Id);
+		(await LoadAsync(db, cancellationToken)).ByClassOn(date);
+
+	/// <summary>The skema the class follows on the date, or null.</summary>
+	public static async Task<Guid?> ForClassOnAsync(
+		AppDbContext db, Guid classId, DateOnly date, CancellationToken cancellationToken) =>
+		(await LoadAsync(db, cancellationToken, [classId])).ForClassOn(classId, date);
 
 	/// <summary>
-	/// The schema a link to "the class's skema" opens. Per class: the preferred one running today (Danish date),
-	/// else the preferred of the rest. Classes without a schema are missing from the result.
+	/// The skema a link to "the class's skema" opens: the one the class follows today (Danish date), else the one
+	/// it would follow first of the rest. Classes without a skema are missing from the result.
 	/// </summary>
 	public static async Task<Dictionary<Guid, Guid?>> ForClassesAsync(
 		AppDbContext db, IReadOnlyCollection<Guid> classIds, CancellationToken cancellationToken)
@@ -60,18 +52,82 @@ public static class ActiveSchemas
 			return [];
 		}
 
+		var timeline = await LoadAsync(db, cancellationToken, classIds);
 		var today = SchoolDayCalendar.Today();
-		var schemas = await db.Schemas
-			.AsNoTracking()
-			.Where(s => classIds.Contains(s.ClassId))
-			.PreferredFirst()
-			.Select(s => new { s.Id, s.ClassId, s.StartDate, s.EndDate })
-			.ToListAsync(cancellationToken);
+		return classIds
+			.Select(id => (Id: id, SchemaId: timeline.ForClassOn(id, today) ?? timeline.FirstOf(id)))
+			.Where(c => c.SchemaId is not null)
+			.ToDictionary(c => c.Id, c => c.SchemaId);
+	}
+}
 
-		return schemas
+/// <summary>Which skema each class follows on which day, see <see cref="ActiveSchemas"/>.</summary>
+public sealed class SchemaTimeline
+{
+	public sealed record Entry(Guid Id, Guid ClassId, DateOnly? StartDate, DateOnly? EndDate, DateTimeOffset CreatedAt);
+
+	private readonly List<Entry> all;
+
+	/// <summary>Per class, in the order the rule prefers them.</summary>
+	private readonly Dictionary<Guid, List<Entry>> byClass;
+
+	private readonly Dictionary<Guid, Guid> classOf;
+
+	public SchemaTimeline(List<Entry> schemas)
+	{
+		all = schemas;
+		byClass = schemas
 			.GroupBy(s => s.ClassId)
 			.ToDictionary(
 				g => g.Key,
-				g => (Guid?)(g.FirstOrDefault(s => Runs(s.StartDate, s.EndDate, today)) ?? g.First()).Id);
+				g => g.OrderByDescending(s => s.StartDate) // null sorts last
+					.ThenBy(s => s.CreatedAt)
+					.ThenBy(s => s.Id)
+					.ToList());
+		classOf = schemas.ToDictionary(s => s.Id, s => s.ClassId);
 	}
+
+	public Guid? ForClassOn(Guid classId, DateOnly date) =>
+		byClass.TryGetValue(classId, out var schemas)
+			? schemas.FirstOrDefault(s => Runs(s, date))?.Id
+			: null;
+
+	/// <summary>The class's skema the rule prefers, running or not. Null when it has none.</summary>
+	public Guid? FirstOf(Guid classId) => byClass.TryGetValue(classId, out var schemas) ? schemas[0].Id : null;
+
+	public bool InUse(Guid schemaId, DateOnly date) =>
+		classOf.TryGetValue(schemaId, out var classId) && ForClassOn(classId, date) == schemaId;
+
+	public Dictionary<Guid, Guid> ByClassOn(DateOnly date) =>
+		byClass.Keys
+			.Select(classId => (ClassId: classId, SchemaId: ForClassOn(classId, date)))
+			.Where(c => c.SchemaId is not null)
+			.ToDictionary(c => c.ClassId, c => c.SchemaId!.Value);
+
+	/// <summary>Ids of the skemaer some class follows on at least one day of the period. A null bound is open-ended.</summary>
+	public List<Guid> Between(DateOnly? from, DateOnly? to)
+	{
+		// Which skema a class follows only changes on a start date or the day after an end date.
+		var days = new HashSet<DateOnly> { from ?? DateOnly.MinValue };
+		foreach (var s in all)
+		{
+			if (s.StartDate is { } start)
+			{
+				days.Add(start);
+			}
+
+			if (s.EndDate is { } end && end < DateOnly.MaxValue)
+			{
+				days.Add(end.AddDays(1));
+			}
+		}
+
+		return [.. days
+			.Where(d => (from is null || d >= from) && (to is null || d <= to))
+			.SelectMany(d => ByClassOn(d).Values)
+			.Distinct()];
+	}
+
+	private static bool Runs(Entry s, DateOnly date) =>
+		(s.StartDate is null || s.StartDate <= date) && (s.EndDate is null || s.EndDate >= date);
 }

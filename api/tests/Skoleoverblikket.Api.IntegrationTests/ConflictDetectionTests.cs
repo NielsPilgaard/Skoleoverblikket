@@ -213,6 +213,20 @@ public sealed class ConflictDetectionTests(ApiFactory factory)
 		await Assert.That((await GetConflictsAsync(second.Id, secondSchema.Id)).Count).IsEqualTo(0);
 	}
 
+	[Test]
+	public async Task NoConflict_WithADraftTheOtherClassDoesNotFollow()
+	{
+		var (timeSlot, course, teacher) = await CreateLessonPartsAsync();
+		var (other, _) = await TestDataBuilder.CreateClassWithSchemaAsync(_factory.Services, _tenantId, "8.b");
+		var draft = await TestDataBuilder.CreateSchemaAsync(_factory.Services, _tenantId, other.Id, "Kladde", null, null);
+		var (edited, editedSchema) = await TestDataBuilder.CreateClassWithSchemaAsync(_factory.Services, _tenantId, "8.a");
+
+		await UpsertSlotAsync(other.Id, draft.Id, timeSlot, DayOfWeek.Monday, course, teacher);
+		await UpsertSlotAsync(edited.Id, editedSchema.Id, timeSlot, DayOfWeek.Monday, course, teacher);
+
+		await Assert.That((await GetConflictsAsync(edited.Id, editedSchema.Id)).Count).IsEqualTo(0);
+	}
+
 	/// <summary>
 	/// Conflicts in the second of two classes' skemaer that have the same teacher on the same weekday and time.
 	/// Every call has its own teacher, so earlier calls don't add conflicts.

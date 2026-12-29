@@ -61,10 +61,12 @@ public sealed class ConflictDetectionService(AppDbContext db)
 		var teacherIds = own.Select(l => l.TeacherId).Distinct().ToList();
 		var roomIds = own.Select(l => l.RoomId).OfType<Guid>().Distinct().ToList();
 		var aideIds = own.Select(l => l.AideId).OfType<Guid>().Distinct().ToList();
+		// Other classes' lektioner on days they follow that skema during this one's period.
+		var inUse = (await ActiveSchemas.LoadAsync(db, cancellationToken)).Between(schema.StartDate, schema.EndDate);
 		var others = await db.SchemaSlots
 			.AsNoTracking()
-			.RunningBetween(schema.StartDate, schema.EndDate)
-			.Where(s => s.Schema.ClassId != schema.ClassId
+			.Where(s => inUse.Contains(s.SchemaId)
+					 && s.Schema.ClassId != schema.ClassId
 					 && weekdays.Contains(s.Weekday)
 					 && (teacherIds.Contains(s.TeacherId)
 						 || (s.RoomId != null && roomIds.Contains(s.RoomId.Value))
