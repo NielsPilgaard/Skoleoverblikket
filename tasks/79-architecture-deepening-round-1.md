@@ -108,15 +108,17 @@ Web:
 
 ## Phase 5: One owner for the parent–student link (S)
 
+**Done with [111](completed/111-import-through-owning-services.md), 2026-12-29.** The problem was:
+
 `ParentsController` (`parent.Students.Add/Remove`, around lines 128 and 148), `ParentInvitationService` (around line 76) and [ImportsController.cs](../api/Skoleoverblikket.Api/Controllers/ImportsController.cs) (around line 257) all write the parent–student link. `Student` is created by StudentsController and ImportsController (around line 132).
 
-Import of staff, rooms, klasser and board members is [111](111-import-through-owning-services.md).
+Import of staff, rooms, klasser and board members is [111](completed/111-import-through-owning-services.md).
 
-- [ ] A parent service owns link and unlink. ParentsController, ParentInvitationService and ImportsController call it.
-- [ ] A student service owns creating `Student`. StudentsController and ImportsController call it.
-- [ ] ParentsController and StudentsController stop writing `AppDbContext` for these entities.
-- [ ] `TestDataBuilder` creates students and links through the services.
-- [ ] Data-level check ("is this student in this school") lives in the service.
+- [x] A parent service owns link and unlink. ParentsController, ParentInvitationService and ImportsController call it.
+- [x] A student service owns creating `Student`. StudentsController and ImportsController call it.
+- [x] ParentsController and StudentsController stop writing `AppDbContext` for these entities.
+- [x] `TestDataBuilder` creates students and links through the services.
+- [x] Data-level check ("is this student in this school") lives in the service.
 
 ## Phase 6: Web week helpers (S, with Phase 1 or 2)
 
