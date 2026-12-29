@@ -6,7 +6,7 @@ roles: admin
 ---
 
 1. Tryk på **Filer** øverst i Untis, og så på **Import/eksport**. Vælg **Export TXT file (CSV, DIF)**.
-2. Tryk på **Skema**, **Klasse**, **Lærer**, **Lokaler** og **Fag**, én ad gangen. Du får en fil for hver: GPU001, GPU003, GPU004, GPU005 og GPU006. Hent ikke noget om elever.
+2. Tryk på **Skema**, **Klasse**, **Lærer**, **Lokaler** og **Fag**, én ad gangen, og tryk **OK** hver gang uden at ændre noget. Gem alle fem filer i samme mappe: GPU001, GPU003, GPU004, GPU005 og GPU006. Hent ikke noget om elever.
 3. Gå til [**Importer data**](/import), og vælg fanen **Skema**.
 4. Vælg alle fem filer på én gang, og vælg, hvilken dato skemaet gælder fra. I dag eller tidligere ændrer klassernes nuværende skemaer. En senere dato giver klasserne et nyt skema fra den dag. Tryk **Se ændringerne**.
 5. Er der navne, vi ikke genkender, så vælg, hvad de er hos jer, eller opret dem. Tryk **Se ændringerne** igen.
