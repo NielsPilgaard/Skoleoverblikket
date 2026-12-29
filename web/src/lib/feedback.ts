@@ -21,9 +21,9 @@ export function startFeedback(): (() => void) | undefined {
     trigger: 'none',
     // Kupro's own texts say "sidens administratorer", which here reads as the school's admins.
     strings: {
-      sent: 'Sendes med: skærmbilledet (sløret, og uden sløring kun til Skoleoverblikkets ejer), dine seneste klik og sideskift (aldrig det du har skrevet), din browser og skærmstørrelse.',
+      sent: 'Sendes med: skærmbilledet (med sidens tekst skjult, og det fulde kun til Skoleoverblikkets ejer), dine seneste klik og sideskift (aldrig det du har skrevet), din browser og skærmstørrelse.',
       screenshotCopies:
-        'Den slørede kopi ovenfor, og en uden sløring, som kun Skoleoverblikkets ejer kan åbne.',
+        'Kopien ovenfor, og en, hvor intet er skjult, som kun Skoleoverblikkets ejer kan åbne.',
     },
   })
   widget = started
