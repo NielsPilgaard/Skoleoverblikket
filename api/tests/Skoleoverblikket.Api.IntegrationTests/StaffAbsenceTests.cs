@@ -282,7 +282,7 @@ public sealed class StaffAbsenceTests(ApiFactory factory)
 		await Assert.That(plan!.Slots.Single(s => s.SchemaSlotId == slots[0].Id).SubstituteTeacherId).IsNull();
 	}
 
-	/// <summary>Cover booked before another skema took over the date neither keeps the vikar busy nor outlives the absence.</summary>
+	/// <summary>Cover booked before another skema took over the date is not listed, does not keep the vikar busy and does not outlive the absence.</summary>
 	[Test]
 	public async Task CoverOnReplacedSkema_DoesNotBlockVikar_AndIsClearedWithTheAbsence()
 	{
@@ -298,9 +298,12 @@ public sealed class StaffAbsenceTests(ApiFactory factory)
 		await TestDataBuilder.CreateSchemaAsync(factory.Services, _kit.TenantId, classId, "Nyt skema", _monday, null);
 
 		await Assert.That((await AssignAsync(idB, slotsB[0].Id, vikar.Id)).StatusCode).IsEqualTo(HttpStatusCode.NoContent);
+		var mineUrl = $"/api/v1/substitutions/mine?from={_monday:yyyy-MM-dd}&to={_monday:yyyy-MM-dd}";
+		var shown = await vikarClient.GetFromJsonAsync<List<MySubstitutionDto>>(mineUrl, JsonOpts);
+		await Assert.That(shown!.Select(m => m.ClassName)).IsEquivalentTo(["3.b"]);
+
 		await Assert.That((await _admin.DeleteAsync($"/api/v1/staff-absences/{idA}")).StatusCode).IsEqualTo(HttpStatusCode.NoContent);
-		var mine = await vikarClient.GetFromJsonAsync<List<MySubstitutionDto>>(
-			$"/api/v1/substitutions/mine?from={_monday:yyyy-MM-dd}&to={_monday:yyyy-MM-dd}", JsonOpts);
+		var mine = await vikarClient.GetFromJsonAsync<List<MySubstitutionDto>>(mineUrl, JsonOpts);
 		await Assert.That(mine!.Select(m => m.ClassName)).IsEquivalentTo(["3.b"]);
 	}
 

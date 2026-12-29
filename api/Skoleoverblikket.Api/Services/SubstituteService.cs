@@ -452,6 +452,7 @@ public sealed class SubstituteService(AppDbContext db, WeekPlanService weekPlans
 				s.WeekPlan.IsoYear,
 				s.WeekPlan.IsoWeek,
 				s.SchemaSlot.Weekday,
+				s.SchemaSlot.SchemaId,
 				s.SchemaSlot.TimeSlot.StartTime,
 				s.SchemaSlot.TimeSlot.EndTime,
 				ClassName = s.WeekPlan.Class.Name,
@@ -463,11 +464,13 @@ public sealed class SubstituteService(AppDbContext db, WeekPlanService weekPlans
 			})
 			.ToListAsync(cancellationToken);
 
+		// Cover on a skema the class no longer follows that day is not a lektion the vikar teaches.
+		var timeline = await ActiveSchemas.LoadAsync(db, cancellationToken);
 		return rows
+			.Select(r => (Row: r, Date: DateOnly.FromDateTime(ISOWeek.ToDateTime(r.IsoYear, r.IsoWeek, r.Weekday))))
+			.Where(r => r.Date >= from && r.Date <= to && timeline.InUse(r.Row.SchemaId, r.Date))
 			.Select(r => new MySubstitutionDto(
-				DateOnly.FromDateTime(ISOWeek.ToDateTime(r.IsoYear, r.IsoWeek, r.Weekday)),
-				r.StartTime, r.EndTime, r.ClassName, r.CourseName, r.RoomName, r.AbsentName))
-			.Where(r => r.Date >= from && r.Date <= to)
+				r.Date, r.Row.StartTime, r.Row.EndTime, r.Row.ClassName, r.Row.CourseName, r.Row.RoomName, r.Row.AbsentName))
 			.OrderBy(r => r.Date)
 			.ThenBy(r => r.StartTime)
 			.ToList();
