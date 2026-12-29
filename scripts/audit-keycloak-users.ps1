@@ -22,7 +22,7 @@
     names and emails, so it is written to the temp folder by default. Delete it afterwards.
 
     Run it on the server:
-        Get-Content <file> | ssh <vps> "docker exec -i <postgres container> psql -U postgres -d skoleoverblikket"
+        Get-Content <file> | ssh <vps> 'docker exec -i <postgres container> sh -c "PGPASSWORD=\$POSTGRES_PASSWORD psql -X -v ON_ERROR_STOP=1 -U postgres -d skoleoverblikket"'
 
 .PARAMETER KeycloakBase
     Base URL of Keycloak. Default: https://auth.skoleoverblikket.dk
