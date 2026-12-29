@@ -25,10 +25,25 @@ const MAX_BYTES = 10 * 1024 * 1024
 /** Untis files about students. They are stopped here, so they never leave the computer. */
 const STUDENT_FILE = /GPU0(10|15|17)/i
 
+/** The exports to press in Untis, by the names on its buttons, and the file each one makes. */
+const EXPORTS = [
+  { button: 'Skema', number: 1 },
+  { button: 'Klasse', number: 3 },
+  { button: 'Lærer', number: 4 },
+  { button: 'Lokaler', number: 5 },
+  { button: 'Fag', number: 6 },
+]
+
+/** A file the school has renamed is read as the timetable, as in the API. */
+const fileNumber = (file: File) => Number(/GPU(\d{3})/i.exec(file.name)?.[1] ?? 1)
+
 function fileProblem(files: File[]): string | null {
   const student = files.find((f) => STUDENT_FILE.test(f.name))
   if (student) {
     return `${student.name} har oplysninger om elever. Af hensyn til børnenes privatliv læser vi den ikke. Vælg kun GPU001 og GPU003 til GPU006.`
+  }
+  if (files.length > 0 && !files.some((f) => fileNumber(f) === 1)) {
+    return 'Skema (GPU001.TXT) mangler. Vælg den sammen med de andre filer.'
   }
   return files.reduce((sum, f) => sum + f.size, 0) > MAX_BYTES
     ? 'Filerne må højst fylde 10 MB tilsammen.'
@@ -64,6 +79,8 @@ export function ScheduleImportTab() {
   const run = (action: () => Promise<void>) => void action().catch(() => undefined)
 
   const localProblem = fileProblem(files)
+  const chosen = new Set(files.map(fileNumber))
+  const missing = EXPORTS.filter((e) => !chosen.has(e.number)).map((e) => e.button)
   const isReading = read.isPending || check.isPending
   const error = read.error ?? check.error
   const unknownFormat = problemStatus(read.error) === 415
@@ -166,13 +183,34 @@ export function ScheduleImportTab() {
       </div>
 
       <div className="space-y-2">
-        <label htmlFor="schedule-import-files" className="block text-sm font-bold text-gray-800">
-          1. Vælg filerne fra Untis
-        </label>
+        <p className="text-sm font-bold text-gray-800">1. Hent fem filer i Untis</p>
         <p className="text-sm text-gray-600">
-          Vælg <strong>GPU001.TXT</strong> (skemaet) og gerne GPU003 til GPU006 (navne på klasser,
-          lærere, lokaler og fag). Du kan vælge flere filer på én gang.
+          Åbn import/eksport i filmenuen i Untis, og vælg{' '}
+          <strong>Export TXT file (CSV, DIF)</strong>. Tryk så på de fem her, én ad gangen. Du får
+          en fil for hver.
         </p>
+        <ul
+          data-testid="schedule-import-exports"
+          className="rounded-xl border border-gray-200 bg-white divide-y divide-gray-100 text-sm"
+        >
+          {EXPORTS.map(({ button, number }) => (
+            <li key={number} className="flex items-center gap-3 px-4 py-2.5">
+              <strong className="w-20 text-gray-900">{button}</strong>
+              <span className="text-gray-500">GPU00{number}.TXT</span>
+              {chosen.has(number) && (
+                <span className="ml-auto font-medium text-green-700">✓ Valgt</span>
+              )}
+            </li>
+          ))}
+        </ul>
+        <p className="text-sm text-gray-600">Du skal ikke hente noget om elever.</p>
+      </div>
+
+      <div className="space-y-2">
+        <label htmlFor="schedule-import-files" className="block text-sm font-bold text-gray-800">
+          2. Vælg filerne her
+        </label>
+        <p className="text-sm text-gray-600">Vælg alle filerne på én gang.</p>
         <input
           id="schedule-import-files"
           type="file"
@@ -187,12 +225,17 @@ export function ScheduleImportTab() {
           }}
           className="block w-full text-sm text-gray-600 file:mr-4 file:py-2.5 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-medium file:bg-brand-50 file:text-brand-700 hover:file:bg-brand-100"
         />
+        {files.length > 0 && !localProblem && missing.length > 0 && (
+          <p data-testid="schedule-import-missing" className="text-sm text-amber-800">
+            Mangler: {missing.join(', ')}. Uden dem ser du forkortelser i stedet for navne.
+          </p>
+        )}
         <p className="text-xs text-gray-500">Vi gemmer ikke filerne, og der bruges ikke AI.</p>
       </div>
 
       <div className="space-y-2">
         <p id="schedule-import-date-label" className="text-sm font-bold text-gray-800">
-          2. Fra hvilken dato?
+          3. Fra hvilken dato?
         </p>
         <div className="max-w-xs">
           <DatePicker

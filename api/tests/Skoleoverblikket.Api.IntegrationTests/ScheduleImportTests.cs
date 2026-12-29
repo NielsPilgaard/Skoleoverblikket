@@ -66,6 +66,7 @@ public sealed class ScheduleImportTests(ApiFactory factory)
 				12,"3A","MHJ","DA","L1",1,1,,
 				12,"3A","MHJ","DA","L1",1,1,,
 				13,"3A","?","IDR","",5,3,,
+				16,"3A","?-1","IDR","",5,4,,
 				14,"","LK","MØDE","",2,2,,
 				15,"3A","LK","MA","",0,0,,
 				""")),
@@ -78,12 +79,25 @@ public sealed class ScheduleImportTests(ApiFactory factory)
 		{
 			new ScheduleRow("untis:12", "3A", "MHJ", "DA", "L1", DayOfWeek.Monday, 1),
 			new ScheduleRow("untis:13", "3A", null, "IDR", null, DayOfWeek.Friday, 3),
+			new ScheduleRow("untis:16", "3A", null, "IDR", null, DayOfWeek.Friday, 4),
 		});
 		await Assert.That(schedule.SkippedRows).IsEqualTo(2);
 		await Assert.That(schedule.Classes).IsEquivalentTo(new[] { new ScheduleItem("3A", "3. klasse A", null) });
 		await Assert.That(schedule.Teachers).IsEquivalentTo(new[] { new ScheduleItem("MHJ", "Mette Holm Jensen", "mette@skole.dk") });
 		await Assert.That(schedule.Courses).IsEquivalentTo(
 			new[] { new ScheduleItem("DA", "DA", null), new ScheduleItem("IDR", "Idræt, \"ude\"", null) });
+	}
+
+	[Test]
+	public async Task Read_KeepsClassesAndRoomsWithTheSameNameApart()
+	{
+		var schedule = await ReadAsync(
+			("GPU001.TXT", Latin1("1,\"2A\",\"MHJ\",\"DA\",\"L1\",1,1\n2,\"2B\",\"LK\",\"DA\",\"L2\",1,1\n3,\"3A\",\"LK\",\"DA\",\"L3\",1,2\n")),
+			("GPU003.TXT", Latin1("\"2A\",\"2. klasse\"\n\"2B\",\"2. klasse\"\n\"3A\",\"3. klasse\"\n")),
+			("GPU005.TXT", Latin1("\"L1\",\"Klasselokale\"\n\"L2\",\"Klasselokale\"\n\"L3\",\"Musik\"\n")));
+
+		await Assert.That(schedule.Classes.Select(c => c.Name)).IsEquivalentTo(new[] { "2A", "2B", "3. klasse" });
+		await Assert.That(schedule.Rooms.Select(r => r.Name)).IsEquivalentTo(new[] { "L1", "L2", "Musik" });
 	}
 
 	[Test]

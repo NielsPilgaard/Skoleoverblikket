@@ -27,12 +27,15 @@ test('admin imports the school skema from Untis, and again after a change', asyn
   await files.setInputFiles(txt('GPU010.TXT', '"EH","Emma"'))
   await expect(error).toContainText('elever')
   await expect(read).toBeDisabled()
+  await files.setInputFiles(NAMES)
+  await expect(error).toContainText('Skema (GPU001.TXT) mangler')
   await files.setInputFiles(txt('skema.txt', 'Mandag;Dansk'))
   await read.click()
   await expect(page.getByTestId('schedule-import-help')).toHaveAttribute('href', /emne=flytning/)
 
   // Untis has no clock times, so the school's own must be there.
   await files.setInputFiles([txt('GPU001.TXT', MONDAY + TUESDAY), ...NAMES])
+  await expect(page.getByTestId('schedule-import-missing')).toContainText('Klasse, Lokaler')
   await read.click()
   await expect(error).toContainText('Sæt skoledagen op')
   await api(page, 'PUT', '/time-slot-template', {

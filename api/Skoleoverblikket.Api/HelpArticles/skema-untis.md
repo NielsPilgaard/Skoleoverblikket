@@ -5,10 +5,10 @@ page: /import
 roles: admin
 ---
 
-1. Eksportér skemaet fra Untis. Eksporten ligger i filmenuen under import/eksport. Du skal bruge filen GPU001.TXT med selve skemaet, og gerne GPU003 til GPU006 med navnene på klasser, lærere, lokaler og fag. Tag ikke filer om elever med.
-2. Gå til [**Importer data**](/import), og vælg fanen **Skema**.
-3. Vælg filerne, og vælg, hvilken dato skemaet gælder fra. I dag eller tidligere ændrer klassernes nuværende skemaer. En senere dato giver klasserne et nyt skema fra den dag.
-4. Tryk **Se ændringerne**.
+1. Åbn import/eksport i filmenuen i Untis, og vælg **Export TXT file (CSV, DIF)**.
+2. Tryk på **Skema**, **Klasse**, **Lærer**, **Lokaler** og **Fag**, én ad gangen. Du får en fil for hver: GPU001, GPU003, GPU004, GPU005 og GPU006. Hent ikke noget om elever.
+3. Gå til [**Importer data**](/import), og vælg fanen **Skema**.
+4. Vælg alle fem filer på én gang, og vælg, hvilken dato skemaet gælder fra. I dag eller tidligere ændrer klassernes nuværende skemaer. En senere dato giver klasserne et nyt skema fra den dag. Tryk **Se ændringerne**.
 5. Er der navne, vi ikke genkender, så vælg, hvad de er hos jer, eller opret dem. Tryk **Se ændringerne** igen.
 6. Se ændringerne igennem klasse for klasse, og tryk **Indlæs skema**.
 

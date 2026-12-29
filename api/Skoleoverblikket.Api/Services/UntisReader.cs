@@ -108,10 +108,10 @@ public static partial class UntisReader
 		return lessons.Count == 0
 			? (Status.UnknownFormat, null)
 			: (Status.Ok, new ImportedSchedule(
-				Items(lessons.Select(l => l.ClassKey), tables.GetValueOrDefault(3), NameField),
+				WithOwnNames(Items(lessons.Select(l => l.ClassKey), tables.GetValueOrDefault(3), NameField)),
 				Items(lessons.Select(l => l.CourseKey), tables.GetValueOrDefault(6), NameField),
 				Items(lessons.Select(l => l.TeacherKey), tables.GetValueOrDefault(4), TeacherName, r => Field(r, 33)),
-				Items(lessons.Select(l => l.RoomKey), tables.GetValueOrDefault(5), NameField),
+				WithOwnNames(Items(lessons.Select(l => l.RoomKey), tables.GetValueOrDefault(5), NameField)),
 				lessons,
 				timetable.Count(r => TimeOf(r) is null || Field(r, 2) is null)));
 	}
@@ -126,6 +126,16 @@ public static partial class UntisReader
 			.Select(key => rows.TryGetValue(key, out var row)
 				? new ScheduleItem(key, name(row) ?? key, email?.Invoke(row))
 				: new ScheduleItem(key, key, null))];
+	}
+
+	/// <summary>
+	/// Two klasser called "2. klasse", or two lokaler called "Klasselokale", are told apart by their short names.
+	/// Otherwise they would become one.
+	/// </summary>
+	private static List<ScheduleItem> WithOwnNames(List<ScheduleItem> items)
+	{
+		var shared = items.CountBy(i => i.Name).Where(n => n.Value > 1).Select(n => n.Key).ToHashSet();
+		return items.ConvertAll(i => shared.Contains(i.Name) ? i with { Name = i.Key } : i);
 	}
 
 	private static string? NameField(string[] row) => Field(row, 2);
@@ -145,9 +155,9 @@ public static partial class UntisReader
 			? ((DayOfWeek)(day % 7), period)
 			: null;
 
-	/// <summary>Numbered from 1, as in the Untis manual. "?" is how Untis writes a lærer not chosen yet.</summary>
+	/// <summary>Numbered from 1, as in the Untis manual. "?" and "?-1" are how Untis writes a lærer not chosen yet.</summary>
 	private static string? Field(string[] row, int number) =>
-		row.Length >= number && row[number - 1].Trim() is { Length: > 0 and <= 200 } value && value != "?" ? value : null;
+		row.Length >= number && row[number - 1].Trim() is { Length: > 0 and <= 200 } value && value[0] != '?' ? value : null;
 
 	private static int? FileNumber(string fileName) =>
 		GpuNumber().Match(fileName) is { Success: true } match ? int.Parse(match.Groups[1].ValueSpan, CultureInfo.InvariantCulture) : null;

@@ -18,7 +18,7 @@ status: 'Phase 1 (Untis) built 2026-12-29. Phase 2 waits for a real export and t
 
 Schools that build their schema in a timetabling tool (gp-Untis, Tabulex, Lexon, tplan, GAS skema, PC-tavlen/Emos, Iterna) keep using it. Lectio imports from all of them. Our [Skemaimport](25-schema-import.md) reads one klasse's printout with the EU language model, which works for a one-time move but not for 20 klasser every August and after every change. Add a **whole-school import**: one file, a deterministic parser per format, a preview of what changes, then apply. Running it again updates the schema instead of adding a second copy.
 
-**Phase 1 is built**, see [Phase 1 as built](#phase-1-as-built-2026-12-29). Left: the `migration-reviewed` label (Niels), a try with a real Untis export, and phases 2 and 3.
+**Phase 1 is built**, see [Phase 1 as built](#phase-1-as-built-2026-12-29). Left: the `migration-reviewed` label (Niels), a try with a Danish school's export, and phases 2 and 3.
 
 ## Promise to schools: send us your file, we'll make it work
 
@@ -78,7 +78,9 @@ This is as much a sales promise as a feature. **Any school, whatever tool it use
 
 Still open:
 
-- **Real file.** The reader is built from the documentation and tested with made-up files. No export from a Danish school has been through it.
+- **A Danish school's file.** Four of the demo schools that come with Untis 2027 have been through the whole import, twice each: read, saved, and nothing changed the second time. Lesson numbers are reused across the week, as the matching expects. To export more: `Untis.exe <copy of a .untis file> /exp001=GPU001.TXT` (also 003 to 006; the demo schools are in `C:\Users\Public\Documents\Untis`). They are Untis' files, so don't commit them.
+- **Many lærere per lektion.** In the lower secondary demo school (ability groups), most lektioner have more than one lærer and only one comes along. [106](106-project-lessons.md) part 1 matters for schools like that.
+- **The export guide** names the buttons on Untis' export page. What comes after the button (separator, folder) isn't described yet.
 - **"Send filen til os" is a link to the contact form**, not an upload. Sending the file from the app means storing staff names with us, which needs consent text, EU storage, deletion and a look at the DPA. Niels decides if it's worth it before phase 2.
 - **XML** isn't read, see Defaults.
 
