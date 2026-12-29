@@ -22,7 +22,7 @@ public record UpdatePartnerRequest(
 public sealed record CreatePartnerRequest(
 	[Required, StringLength(200)] string Name,
 	[Required, EmailAddress, StringLength(500)] string Email,
-	[Required, RegularExpression("^[A-Za-z0-9-]{3,20}$", ErrorMessage = "Koden skal være 3-20 tegn: bogstaver (A-Z), tal og bindestreg.")]
+	[Required, RegularExpression("^[A-Za-z0-9-]{3,20}$", ErrorMessage = "Referral-linket skal være 3-20 tegn: bogstaver (A-Z), tal og bindestreg.")]
 	string Code,
 	[Range(SubscriptionService.TrialDays, 365)] int MaxTrialDays,
 	[Range(0, 100)] decimal CommissionPercent,
