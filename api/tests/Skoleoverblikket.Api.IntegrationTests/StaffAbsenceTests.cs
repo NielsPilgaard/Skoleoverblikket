@@ -179,7 +179,7 @@ public sealed class StaffAbsenceTests(ApiFactory factory)
 		var isoDate = _monday.ToDateTime(TimeOnly.MinValue);
 		var plan = await _admin.GetFromJsonAsync<WeekPlanController.WeekPlanDto>(
 			$"/api/v1/classes/{classId}/week-plan?isoYear={ISOWeek.GetYear(isoDate)}&isoWeek={ISOWeek.GetWeekOfYear(isoDate)}", JsonOpts);
-		await Assert.That(plan!.Slots.Single(s => s.SchemaSlotId == slots[0].Id).SubstituteTeacherName).IsEqualTo("Vikar Hansen");
+		await Assert.That(plan!.Slots.Single(s => s.SchemaSlotId == slots[0].Id).SubstituteNames).IsEquivalentTo(["Vikar Hansen"]);
 
 		var mySubs = await vikarClient.GetFromJsonAsync<List<MySubstitutionDto>>(
 			$"/api/v1/substitutions/mine?from={_monday:yyyy-MM-dd}&to={_monday:yyyy-MM-dd}", JsonOpts);
@@ -279,7 +279,7 @@ public sealed class StaffAbsenceTests(ApiFactory factory)
 		var isoDate = _monday.ToDateTime(TimeOnly.MinValue);
 		var plan = await _admin.GetFromJsonAsync<WeekPlanController.WeekPlanDto>(
 			$"/api/v1/classes/{classId}/week-plan?isoYear={ISOWeek.GetYear(isoDate)}&isoWeek={ISOWeek.GetWeekOfYear(isoDate)}", JsonOpts);
-		await Assert.That(plan!.Slots.Single(s => s.SchemaSlotId == slots[0].Id).SubstituteTeacherId).IsNull();
+		await Assert.That(plan!.Slots.Single(s => s.SchemaSlotId == slots[0].Id).SubstituteNames).IsEmpty();
 	}
 
 	/// <summary>Cover booked before another skema took over the date is not listed, does not keep the vikar busy and does not outlive the absence.</summary>
@@ -389,7 +389,7 @@ public sealed class StaffAbsenceTests(ApiFactory factory)
 		var isoDate = _monday.ToDateTime(TimeOnly.MinValue);
 		var plan = await _admin.GetFromJsonAsync<WeekPlanController.WeekPlanDto>(
 			$"/api/v1/classes/{classId}/week-plan?isoYear={ISOWeek.GetYear(isoDate)}&isoWeek={ISOWeek.GetWeekOfYear(isoDate)}", JsonOpts);
-		await Assert.That(plan!.Slots.Single(s => s.SchemaSlotId == slots[0].Id).SubstituteTeacherId).IsNull();
+		await Assert.That(plan!.Slots.Single(s => s.SchemaSlotId == slots[0].Id).SubstituteNames).IsEmpty();
 
 		var (colleagueClient, _) = await _kit.TeacherAsync("edit-colleague", "Kollega");
 		var foreign = await colleagueClient.PutAsJsonAsync($"/api/v1/staff-absences/{id}",

@@ -96,7 +96,6 @@ export type AffectedLessonDto = {
     courseName: string;
     startTime: string;
     endTime: string;
-    seat: SubstituteSeat;
     substituteId?: string | null;
     substituteName?: string | null;
     candidates?: Array<AvailableStaffDto>;
@@ -123,8 +122,8 @@ export type AssignAllSubstituteResponse = {
 };
 
 export type AssignSubstituteRequest = {
-    substituteTeacherId?: string | null;
-    substituteAideId?: string | null;
+    absentStaffId: string;
+    substituteId?: string | null;
 };
 
 export type AttendanceCheckDto = {
@@ -490,7 +489,7 @@ export type ConflictInfo = {
     slotBClassName: string;
 };
 
-export type ConflictType = 'TeacherDoubleBooked' | 'RoomDoubleBooked' | 'AideDoubleBooked' | 'SubstituteDoubleBooked';
+export type ConflictType = 'StaffDoubleBooked' | 'RoomDoubleBooked' | 'SubstituteDoubleBooked';
 
 export type ContactDirectoryControllerContactDirectoryParentDto = {
     id: string;
@@ -749,6 +748,13 @@ export type HelpArticleDto = {
     body: string;
 };
 
+export type HoursPerStaff = {
+    staffId: string;
+    staffName: string;
+    role: StaffRole;
+    hours: number;
+};
+
 export type ImportedSchedule = {
     classes?: Array<ScheduleItem>;
     courses?: Array<ScheduleItem>;
@@ -898,7 +904,12 @@ export type LeftOutLessonDto = {
     reason: LeftOutReason;
 };
 
-export type LeftOutReason = 'NoCourse' | 'NoTeacher' | 'Weekend' | 'NoTime' | 'Parallel' | 'ExtraTeacher';
+export type LeftOutReason = 'NoCourse' | 'NoTeacher' | 'Weekend' | 'NoTime' | 'Parallel';
+
+export type LessonPersonDto = {
+    id: string;
+    name: string;
+};
 
 export type LostContentDto = {
     className: string;
@@ -1036,12 +1047,6 @@ export type ModuleItemDto = {
 export type MoveSlotRequest = {
     timeSlotId: string;
     weekday: DayOfWeek;
-};
-
-export type MovedSlotDto = {
-    slots?: Array<SchemaSlotDto>;
-    conflicts?: Array<ConflictInfo>;
-    removedSubstitutes?: Array<RemovedSubstituteDto>;
 };
 
 export type MySubstitutionDto = {
@@ -1308,6 +1313,12 @@ export type SaveAttendanceRequest = {
     absent?: Array<AbsentStudentRequest>;
 };
 
+export type SavedSlotDto = {
+    slots?: Array<SchemaSlotDto>;
+    conflicts?: Array<ConflictInfo>;
+    removedSubstitutes?: Array<RemovedSubstituteDto>;
+};
+
 export type ScheduleImportAction = 'Use' | 'Create' | 'Skip';
 
 export type ScheduleImportChangeDto = {
@@ -1350,9 +1361,8 @@ export type ScheduleImportLessonDto = {
     startTime: string;
     endTime: string;
     courseName: string;
-    teacherName: string;
     roomName?: string | null;
-    aideName?: string | null;
+    staffNames?: Array<string>;
 };
 
 export type ScheduleImportPreview = {
@@ -1404,10 +1414,7 @@ export type SchedulesControllerScheduleSlotDto = {
     schemaId: string;
     roomId?: string | null;
     roomName?: string | null;
-    aideId?: string | null;
-    aideName?: string | null;
-    teacherId?: string | null;
-    teacherName?: string | null;
+    staff?: Array<LessonPersonDto>;
 };
 
 export type SchemaDto = {
@@ -1429,12 +1436,9 @@ export type SchemaSlotDto = {
     weekday: DayOfWeek;
     courseId: string;
     courseName: string;
-    teacherId: string;
-    teacherName: string;
     roomId?: string | null;
     roomName?: string | null;
-    aideId?: string | null;
-    aideName?: string | null;
+    staff?: Array<LessonPersonDto>;
 };
 
 export type SchemasControllerSchemaDetailDto = {
@@ -1675,7 +1679,7 @@ export type StatsControllerDashboardStats = {
     schemasComplete: number;
     schemasTotal: number;
     hoursPerCourse?: Array<StatsControllerHoursPerCourse>;
-    hoursPerStaff?: Array<StatsControllerHoursPerStaff>;
+    hoursPerStaff?: Array<HoursPerStaff>;
     classGaps?: Array<ClassGapDto>;
     pendingAbsenceCount: number;
     missingAttendanceCount: number;
@@ -1690,13 +1694,6 @@ export type StatsControllerHoursPerCourse = {
     courseName: string;
     classId: string;
     className: string;
-    hours: number;
-};
-
-export type StatsControllerHoursPerStaff = {
-    staffId: string;
-    staffName: string;
-    role: StaffRole;
     hours: number;
 };
 
@@ -1829,16 +1826,6 @@ export type SubscriptionModule = 'ParentModule' | 'BoardModule';
 
 export type SubscriptionStatus = 'Trialing' | 'Active' | 'PastDue' | 'Canceled' | 'Unpaid';
 
-export type SubstituteAssignmentDto = {
-    id: string;
-    substituteTeacherId?: string | null;
-    substituteTeacherName?: string | null;
-    substituteAideId?: string | null;
-    substituteAideName?: string | null;
-};
-
-export type SubstituteSeat = 'Teacher' | 'Aide';
-
 export type SuperAdminFreeAccessControllerGrantFreeAccessRequest = {
     lastDay?: string | null;
 };
@@ -1953,9 +1940,8 @@ export type UpsertSlotRequest = {
     timeSlotId: string;
     weekday: DayOfWeek;
     courseId: string;
-    teacherId: string;
     roomId?: string | null;
-    aideId?: string | null;
+    staffIds?: Array<string>;
 };
 
 export type UpsertTimeSlotRequest = {
@@ -2083,33 +2069,11 @@ export type WeekPlanControllerWeekPlanDto = {
     holidayTitle?: string | null;
     holidayDays?: Array<WeekPlanControllerHolidayDayDto>;
     breakSlots?: Array<WeekPlanControllerBreakTimeSlotDto>;
-    slots?: Array<WeekPlanControllerWeekPlanSlotDto>;
+    slots?: Array<WeekPlanServiceWeekPlanSlotDto>;
     notes?: string | null;
     notesUpdatedBy?: string | null;
     notesUpdatedAt?: string | null;
     canSuggest: boolean;
-};
-
-export type WeekPlanControllerWeekPlanSlotDto = {
-    id: string;
-    schemaSlotId: string;
-    weekday: DayOfWeek;
-    timeSlotId: string;
-    timeSlotLabel: string;
-    startTime: string;
-    endTime: string;
-    courseId: string;
-    courseName: string;
-    originalCourseId?: string | null;
-    originalCourseName?: string | null;
-    description?: string | null;
-    lektier?: string | null;
-    files?: Array<WeekPlanServiceWeekPlanSlotFileDto>;
-    substituteTeacherId?: string | null;
-    substituteTeacherName?: string | null;
-    substituteAideId?: string | null;
-    substituteAideName?: string | null;
-    weekPlanId: string;
 };
 
 export type WeekPlanServiceNotesDto = {
@@ -2125,6 +2089,33 @@ export type WeekPlanServiceRecentFileDto = {
     sizeBytes: number;
     courseName?: string | null;
     lastUsedAt: string;
+};
+
+export type WeekPlanServiceWeekPlanPersonDto = {
+    id: string;
+    name: string;
+    substitute?: LessonPersonDto;
+    hasLeft: boolean;
+};
+
+export type WeekPlanServiceWeekPlanSlotDto = {
+    id: string;
+    schemaSlotId: string;
+    weekday: DayOfWeek;
+    timeSlotId: string;
+    timeSlotLabel: string;
+    startTime: string;
+    endTime: string;
+    courseId: string;
+    courseName: string;
+    originalCourseId?: string | null;
+    originalCourseName?: string | null;
+    description?: string | null;
+    lektier?: string | null;
+    files?: Array<WeekPlanServiceWeekPlanSlotFileDto>;
+    substituteNames?: Array<string>;
+    staff?: Array<WeekPlanServiceWeekPlanPersonDto>;
+    weekPlanId: string;
 };
 
 export type WeekPlanServiceWeekPlanSlotFileDto = {
@@ -4936,7 +4927,7 @@ export type PutApiV1ClassesByClassIdSchemasBySchemaIdSlotsResponses = {
     /**
      * OK
      */
-    200: SlotsAndConflictsDto;
+    200: SavedSlotDto;
 };
 
 export type PutApiV1ClassesByClassIdSchemasBySchemaIdSlotsResponse = PutApiV1ClassesByClassIdSchemasBySchemaIdSlotsResponses[keyof PutApiV1ClassesByClassIdSchemasBySchemaIdSlotsResponses];
@@ -4956,7 +4947,7 @@ export type PostApiV1ClassesByClassIdSchemasBySchemaIdSlotsBySlotIdMoveResponses
     /**
      * OK
      */
-    200: MovedSlotDto;
+    200: SavedSlotDto;
 };
 
 export type PostApiV1ClassesByClassIdSchemasBySchemaIdSlotsBySlotIdMoveResponse = PostApiV1ClassesByClassIdSchemasBySchemaIdSlotsBySlotIdMoveResponses[keyof PostApiV1ClassesByClassIdSchemasBySchemaIdSlotsBySlotIdMoveResponses];
@@ -5953,10 +5944,8 @@ export type PutApiV1WeekPlansByWeekPlanIdSlotsBySlotIdSubstituteResponses = {
     /**
      * OK
      */
-    200: SubstituteAssignmentDto;
+    200: unknown;
 };
-
-export type PutApiV1WeekPlansByWeekPlanIdSlotsBySlotIdSubstituteResponse = PutApiV1WeekPlansByWeekPlanIdSlotsBySlotIdSubstituteResponses[keyof PutApiV1WeekPlansByWeekPlanIdSlotsBySlotIdSubstituteResponses];
 
 export type GetApiV1SubstitutionsMineData = {
     body?: never;
@@ -6432,8 +6421,10 @@ export type PostApiV1TimeSlotTemplateRestoreResponses = {
     /**
      * OK
      */
-    200: unknown;
+    200: Array<RemovedSubstituteDto>;
 };
+
+export type PostApiV1TimeSlotTemplateRestoreResponse = PostApiV1TimeSlotTemplateRestoreResponses[keyof PostApiV1TimeSlotTemplateRestoreResponses];
 
 export type GetApiV1ClassesByClassIdTimeSlotsData = {
     body?: never;
@@ -6716,7 +6707,7 @@ export type PutApiV1ClassesByClassIdWeekPlanSlotsResponses = {
     /**
      * OK
      */
-    200: WeekPlanControllerWeekPlanSlotDto;
+    200: WeekPlanServiceWeekPlanSlotDto;
 };
 
 export type PutApiV1ClassesByClassIdWeekPlanSlotsResponse = PutApiV1ClassesByClassIdWeekPlanSlotsResponses[keyof PutApiV1ClassesByClassIdWeekPlanSlotsResponses];

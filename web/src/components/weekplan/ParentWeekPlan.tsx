@@ -4,6 +4,7 @@ import { Markdown } from '../markdown/Markdown'
 import { WEEKDAY_KEYS, WEEKDAY_LABELS } from '../../lib/weekdays'
 import { capitalizeFirst } from '../../lib/absence'
 import { formatDayDate, startOfDay } from '../../utils/isoWeek'
+import { substituteNames } from '../../lib/lessonStaff'
 
 export interface ParentWeekPlanSlot {
   id: string
@@ -16,8 +17,7 @@ export interface ParentWeekPlanSlot {
   description?: string | null
   lektier?: string | null
   files?: { id: string; fileName: string; url: string }[]
-  substituteTeacherName?: string | null
-  substituteAideName?: string | null
+  substituteNames?: string[]
 }
 
 export interface ParentWeekPlanData {
@@ -41,10 +41,6 @@ interface ParentWeekPlanProps {
 }
 
 const SHORT_WEEKDAYS = ['Man', 'Tir', 'Ons', 'Tor', 'Fre']
-
-function substituteNames(s: ParentWeekPlanSlot): string | null {
-  return [s.substituteTeacherName, s.substituteAideName].filter(Boolean).join(' og ') || null
-}
 
 function isChanged(s: ParentWeekPlanSlot): boolean {
   return !!s.originalCourseName || !!substituteNames(s)

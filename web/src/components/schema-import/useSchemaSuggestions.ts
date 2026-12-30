@@ -8,6 +8,8 @@ export interface Suggestion extends ImportedSlotSuggestion {
   timeSlotId: string
   /** The lesson already in the cell. Accepting the suggestion replaces it. */
   existing: SlotDto | null
+  /** Everyone on the lesson once it is accepted. */
+  staffIds: string[]
   isReady: boolean
 }
 
@@ -36,6 +38,17 @@ const roomKey = (s: ImportedSlotSuggestion) => `room:${s.roomName}`
 const sameCell = (a: ImportedSlotSuggestion, b: ImportedSlotSuggestion) =>
   a.timeSlotId === b.timeSlotId && a.weekday === b.weekday
 
+/**
+ * The file names one lærer per lesson. They replace the first lærer on it, and everyone else stays, since the file
+ * doesn't say they have left.
+ */
+function withTeacher(existing: SlotDto | null, teacherId: string | null, staff: StaffDto[]) {
+  const ids = existing?.staff?.map((p) => p.id) ?? []
+  if (!teacherId || ids.includes(teacherId)) return ids
+  const replaced = ids.find((id) => staff.find((p) => p.id === id)?.role === 'Teacher')
+  return replaced ? ids.map((id) => (id === replaced ? teacherId : id)) : [teacherId, ...ids]
+}
+
 /** The lessons read from an imported schedule, until each is added to the schema or removed. */
 export function useSchemaSuggestions({ courses, staff, rooms, slotMap }: Lists) {
   const [imported, setImported] = useState<ImportedSlotSuggestion[]>([])
@@ -51,7 +64,7 @@ export function useSchemaSuggestions({ courses, staff, rooms, slotMap }: Lists) 
         const existing = slotMap[s.timeSlotId]?.[WEEKDAY_NUM[s.weekday]] ?? null
         const alreadyThere =
           existing?.courseId === courseId &&
-          existing?.teacherId === teacherId &&
+          !!existing?.staff?.some((p) => p.id === teacherId) &&
           (existing?.roomId ?? null) === roomId
         if (existing && alreadyThere) return []
         return [
@@ -65,6 +78,7 @@ export function useSchemaSuggestions({ courses, staff, rooms, slotMap }: Lists) 
             roomId,
             roomName: rooms.find((r) => r.id === roomId)?.name ?? s.roomName,
             existing,
+            staffIds: withTeacher(existing, teacherId, staff),
             isReady: !!courseId && !!teacherId,
           },
         ]

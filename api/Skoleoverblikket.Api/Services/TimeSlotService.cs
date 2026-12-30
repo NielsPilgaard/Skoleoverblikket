@@ -30,11 +30,17 @@ public record UpsertTimeSlotTemplateRequest(
 /// undoing a change to the school day brings its lessons back.
 /// </summary>
 public sealed class TimeSlotService(
-	AppDbContext db, ITenantContext tenant, IObjectStorage storage, ILogger<TimeSlotService> logger)
+	AppDbContext db, ITenantContext tenant, IObjectStorage storage, SubstituteService substitutes, ILogger<TimeSlotService> logger)
 {
 	public enum SaveStatus { Ok, NotFound, InvalidBreak, LosesLessons }
 
 	public enum RestoreStatus { Ok, NoBackup, Unreadable, Failed }
+
+	/// <param name="RemovedSubstitutes">Vikarer from today on for lessons and people the restore takes away.</param>
+	public sealed record RestoreResult(RestoreStatus Status, IReadOnlyList<RemovedSubstituteDto> RemovedSubstitutes)
+	{
+		public static implicit operator RestoreResult(RestoreStatus status) => new(status, []);
+	}
 
 	/// <param name="LostLessons">How many lessons the save deletes. Nothing is saved when the status is LosesLessons.</param>
 	public sealed record ReplaceResult(SaveStatus Status, IReadOnlyList<TimeSlotDto> Slots, int LostLessons = 0);
@@ -53,8 +59,12 @@ public sealed class TimeSlotService(
 	private sealed record BackupTimeSlot(
 		Guid Id, Guid? ClassId, Guid? SchemaId, int SortOrder, TimeOnly StartTime, TimeOnly EndTime, string? Label, bool IsBreak);
 	private sealed record BackupSchemaSlot(
-		Guid Id, Guid SchemaId, Guid TimeSlotId, DayOfWeek Weekday, Guid CourseId, Guid TeacherId, Guid? RoomId, Guid? AideId,
-		string? ExternalKey = null);
+		Guid Id, Guid SchemaId, Guid TimeSlotId, DayOfWeek Weekday, Guid CourseId, Guid? RoomId,
+		string? ExternalKey = null, IReadOnlyList<Guid>? StaffIds = null, Guid? TeacherId = null, Guid? AideId = null)
+	{
+		/// <summary>Backups from before a lektion had a list of staff name a lærer and perhaps a pædagog.</summary>
+		public IReadOnlyList<Guid> GetStaffIds() => StaffIds ?? [.. new[] { TeacherId, AideId }.OfType<Guid>()];
+	}
 	private sealed record BackupBreak(Guid Id, TimeOnly StartTime, int DurationMinutes);
 	private sealed record BackupTemplate(
 		int LessonDurationMinutes, TimeOnly DayStartTime, TimeOnly DayEndTime, string ActiveDays, IReadOnlyList<BackupBreak> Breaks);
@@ -184,7 +194,7 @@ public sealed class TimeSlotService(
 	/// Puts the school's and schemas' time slots and every lesson back as they were before the last
 	/// <see cref="SaveTemplateAsync"/>. Rows that still exist are updated, so their ugeplan content survives.
 	/// </summary>
-	public async Task<RestoreStatus> RestoreTemplateAsync(CancellationToken cancellationToken)
+	public async Task<RestoreResult> RestoreTemplateAsync(CancellationToken cancellationToken)
 	{
 		Backup? backup;
 		await using (var stream = await storage.OpenReadAsync(BackupKey, cancellationToken))
@@ -210,22 +220,33 @@ public sealed class TimeSlotService(
 			return RestoreStatus.Unreadable;
 		}
 
+		await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+		// Before reading the lessons: a save or a vikar booking under way finishes first, and later ones wait.
+		await SchemaLocks.HoldAllAsync(db, tenant.TenantId, cancellationToken);
+		var lessons = await db.SchemaSlots.Include(s => s.Staff).ToDictionaryAsync(s => s.Id, cancellationToken);
+		var wantedLessons = backup.SchemaSlots.ToDictionary(s => s.Id, s => new SchemaSlot
+		{
+			Id = s.Id,
+			TenantId = tenant.TenantId,
+			SchemaId = s.SchemaId,
+			TimeSlotId = s.TimeSlotId,
+			Weekday = s.Weekday,
+			CourseId = s.CourseId,
+			RoomId = s.RoomId,
+			ExternalKey = s.ExternalKey,
+		});
+
+		// Before the lessons go, since their vikarer go with them.
+		var removed = await substitutes.ClearFromAsync(
+			[.. lessons.Keys.Where(id => !wantedLessons.ContainsKey(id))], SchoolDayCalendar.Today(), cancellationToken);
+
 		// Lessons first: removing a time slot also removes the lessons still pointing at it.
-		Sync(
-			await db.SchemaSlots.ToDictionaryAsync(s => s.Id, cancellationToken),
-			backup.SchemaSlots.ToDictionary(s => s.Id, s => new SchemaSlot
-			{
-				Id = s.Id,
-				TenantId = tenant.TenantId,
-				SchemaId = s.SchemaId,
-				TimeSlotId = s.TimeSlotId,
-				Weekday = s.Weekday,
-				CourseId = s.CourseId,
-				TeacherId = s.TeacherId,
-				RoomId = s.RoomId,
-				AideId = s.AideId,
-				ExternalKey = s.ExternalKey,
-			}));
+		Sync(lessons, wantedLessons);
+		foreach (var lesson in backup.SchemaSlots)
+		{
+			LessonStaff.Set(db, tenant.TenantId, lessons.GetValueOrDefault(lesson.Id, wantedLessons[lesson.Id]), lesson.GetStaffIds());
+		}
+
 		Sync(
 			await db.TimeSlots.Where(s => s.ClassId == null || s.SchemaId != null).ToDictionaryAsync(s => s.Id, cancellationToken),
 			backup.SchoolLevelSlots.Concat(backup.SchemaLevelSlots).ToDictionary(s => s.Id, s => new TimeSlot
@@ -253,7 +274,9 @@ public sealed class TimeSlotService(
 		try
 		{
 			await db.SaveChangesAsync(cancellationToken);
-			return RestoreStatus.Ok;
+			var leavers = await substitutes.ClearForLeaversAsync(wantedLessons.Keys, cancellationToken);
+			await transaction.CommitAsync(cancellationToken);
+			return new RestoreResult(RestoreStatus.Ok, [.. removed.Concat(leavers).OrderBy(s => s.Date)]);
 		}
 		catch (DbUpdateException ex)
 		{
@@ -362,7 +385,8 @@ public sealed class TimeSlotService(
 			.ToListAsync(cancellationToken);
 		var lessons = await db.SchemaSlots
 			.AsNoTracking()
-			.Select(s => new BackupSchemaSlot(s.Id, s.SchemaId, s.TimeSlotId, s.Weekday, s.CourseId, s.TeacherId, s.RoomId, s.AideId, s.ExternalKey))
+			.Select(s => new BackupSchemaSlot(s.Id, s.SchemaId, s.TimeSlotId, s.Weekday, s.CourseId, s.RoomId, s.ExternalKey,
+				s.Staff.OrderBy(t => t.Position).Select(t => t.StaffId).ToList(), null, null))
 			.ToListAsync(cancellationToken);
 
 		var backup = new Backup(

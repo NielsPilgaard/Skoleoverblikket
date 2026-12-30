@@ -39,7 +39,7 @@ test('abonnement shows the trial with every module on, and a parent can use the 
     timeSlotId: klass.timeSlotId,
     weekday: 'Thursday',
     courseId,
-    teacherId,
+    staffIds: [teacherId],
   })
   const parent = await createParentLogin(page, browser, baseURL!, { classId: klass.classId })
   try {

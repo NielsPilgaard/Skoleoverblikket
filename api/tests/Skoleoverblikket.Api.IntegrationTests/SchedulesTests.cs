@@ -79,8 +79,8 @@ public sealed class SchedulesTests(ApiFactory factory)
 		await Assert.That(slot.ClassName).IsEqualTo("1.a");
 		await Assert.That(slot.ClassId).IsEqualTo(klass.Id);
 		await Assert.That(slot.SchemaId).IsEqualTo(schema.Id);
-		await Assert.That(slot.TeacherId).IsEqualTo(staff.Id);
-		await Assert.That(slot.TeacherName).IsEqualTo("Lone Lærer");
+		await Assert.That(slot.Staff.Single().Id).IsEqualTo(staff.Id);
+		await Assert.That(slot.Staff.Single().Name).IsEqualTo("Lone Lærer");
 	}
 
 	[Test]
@@ -230,8 +230,8 @@ public sealed class SchedulesTests(ApiFactory factory)
 		await Assert.That(slot.CourseName).IsEqualTo("Dansk");
 		await Assert.That(slot.ClassName).IsEqualTo("3.a");
 		await Assert.That(slot.ClassId).IsEqualTo(klass.Id);
-		await Assert.That(slot.TeacherId).IsEqualTo(staff.Id);
-		await Assert.That(slot.TeacherName).IsEqualTo("Peter Lærer");
+		await Assert.That(slot.Staff.Single().Id).IsEqualTo(staff.Id);
+		await Assert.That(slot.Staff.Single().Name).IsEqualTo("Peter Lærer");
 	}
 
 	[Test]

@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Skoleoverblikket.Api.Controllers;
 using Skoleoverblikket.Api.IntegrationTests.Infrastructure;
+using Skoleoverblikket.Api.Services;
 
 namespace Skoleoverblikket.Api.IntegrationTests;
 
@@ -182,7 +183,7 @@ public sealed class WeekPlanPermissionsTests(ApiFactory factory)
 			new WeekPlanController.UpsertWeekPlanSlotRequest(schemaSlot.Id, "Vi læser kapitel 5", null, null));
 
 		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
-		var slot = await response.Content.ReadFromJsonAsync<WeekPlanController.WeekPlanSlotDto>(JsonOpts);
+		var slot = await response.Content.ReadFromJsonAsync<WeekPlanService.WeekPlanSlotDto>(JsonOpts);
 		await Assert.That(slot!.Description).IsEqualTo("Vi læser kapitel 5");
 	}
 

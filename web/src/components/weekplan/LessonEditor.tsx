@@ -27,6 +27,7 @@ import { WEEKDAY_KEYS, WEEKDAY_LABELS } from '../../lib/weekdays'
 import { capitalizeFirst } from '../../lib/absence'
 import { formatDayDate } from '../../utils/isoWeek'
 import { problemDetail } from '../../lib/problem'
+import { substituteNames } from '../../lib/lessonStaff'
 
 const AUTOSAVE_DELAY_MS = 800
 const EMPTY_ID = '00000000-0000-0000-0000-000000000000'
@@ -44,8 +45,7 @@ export interface LessonSlot {
   description: string | null
   lektier: string | null
   files: { id: string; schoolFileId: string; fileName: string; url: string }[]
-  substituteTeacherName: string | null
-  substituteAideName: string | null
+  substituteNames: string[]
 }
 
 interface LessonEditorProps {
@@ -429,7 +429,7 @@ export function LessonEditor({
 
   const changedSinceOpened =
     values.description !== opened.description || values.lektier !== opened.lektier
-  const substitute = slot.substituteTeacherName ?? slot.substituteAideName
+  const substitute = substituteNames(slot)
   const fileCount = slot.files.length
 
   const modalProps = {

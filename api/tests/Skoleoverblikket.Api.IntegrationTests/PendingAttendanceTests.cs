@@ -7,6 +7,7 @@ using Skoleoverblikket.Api.Controllers;
 using Skoleoverblikket.Api.IntegrationTests.Infrastructure;
 using Skoleoverblikket.Api.Models;
 using Skoleoverblikket.Api.Services;
+using Skoleoverblikket.Api.Tenancy;
 using static Skoleoverblikket.Api.IntegrationTests.Infrastructure.AbsenceTestKit;
 
 namespace Skoleoverblikket.Api.IntegrationTests;
@@ -56,13 +57,37 @@ public sealed class PendingAttendanceTests(ApiFactory factory)
 		var (_, vikar) = await _kit.TeacherAsync("pending-vikar", "Vikar Pedersen");
 		var klass = await ClassAsync("4.b");
 		var schemaSlotId = await LessonAsync(klass, 9, "Historie", teacher.Id);
-		await CoverAsync(klass, schemaSlotId, vikar.Id);
+		await CoverAsync(klass, schemaSlotId, teacher.Id, vikar.Id);
 
 		var vikarPending = await PendingAtAsync("pending-vikar", 9, 10);
 		var teacherPending = await PendingAtAsync("pending-covered", 9, 10);
 
 		await Assert.That(Describe(vikarPending)).IsEqualTo("4.b 09:00 Historie (nu)");
 		await Assert.That(teacherPending).IsEmpty();
+	}
+
+	[Test]
+	public async Task EveryoneOnTheLessonIsAsked_UntilAVikarCoversThem()
+	{
+		var (_, main) = await _kit.TeacherAsync("pending-main");
+		var (_, extra) = await _kit.TeacherAsync("pending-extra", "Ekstra Lærer");
+		var (_, vikar) = await _kit.TeacherAsync("pending-extra-vikar", "Vikar Pedersen");
+		var klass = await ClassAsync("4.c");
+		var schemaSlotId = await LessonAsync(klass, 9, "Projekt", main.Id, otherStaffIds: extra.Id);
+		await Assert.That(Describe(await PendingAtAsync("pending-extra", 9, 10))).IsEqualTo("4.c 09:00 Projekt (nu)");
+
+		await using (var scope = factory.Services.CreateAsyncScope())
+		{
+			// The API only registers fravær up to 14 days back, and Wednesday is a fixed date.
+			scope.ServiceProvider.GetRequiredService<HttpTenantContext>().UseBackgroundTenant(_kit.TenantId);
+			var result = await scope.ServiceProvider.GetRequiredService<SubstituteService>().AssignForLessonAsync(
+				Wednesday, schemaSlotId, extra.Id, vikar.Id, notify: false, CancellationToken.None);
+			await Assert.That(result).IsEqualTo(AssignLessonResult.Assigned);
+		}
+
+		await Assert.That(Describe(await PendingAtAsync("pending-extra-vikar", 9, 10))).IsEqualTo("4.c 09:00 Projekt (nu)");
+		await Assert.That(await PendingAtAsync("pending-extra", 9, 10)).IsEmpty();
+		await Assert.That(await PendingAtAsync("pending-main", 9, 10)).Count().IsEqualTo(1);
 	}
 
 	[Test]
@@ -153,30 +178,31 @@ public sealed class PendingAttendanceTests(ApiFactory factory)
 
 	/// <summary>A 45-minute lektion starting on the hour. Returns the schema slot id.</summary>
 	private async Task<Guid> LessonAsync(
-		(Guid ClassId, Guid SchemaId) klass, int hour, string courseName, Guid teacherId, DayOfWeek weekday = DayOfWeek.Wednesday)
+		(Guid ClassId, Guid SchemaId) klass, int hour, string courseName, Guid teacherId, DayOfWeek weekday = DayOfWeek.Wednesday,
+		params Guid[] otherStaffIds)
 	{
 		var timeSlot = await TestDataBuilder.CreateTimeSlotAsync(factory.Services, _kit.TenantId,
 			new TimeOnly(hour, 0), new TimeOnly(hour, 45), sortOrder: hour);
 		var course = await TestDataBuilder.CreateCourseAsync(factory.Services, _kit.TenantId, courseName);
 		var response = await _admin.PutAsJsonAsync($"/api/v1/classes/{klass.ClassId}/schemas/{klass.SchemaId}/slots",
-			new UpsertSlotRequest(timeSlot.Id, weekday, course.Id, teacherId, null, null), JsonOpts);
+			new UpsertSlotRequest(timeSlot.Id, weekday, course.Id, null, [teacherId, .. otherStaffIds]), JsonOpts);
 		response.EnsureSuccessStatusCode();
 		var slots = await response.Content.ReadFromJsonAsync<SlotsAndConflictsDto>(JsonOpts);
 		return slots!.Slots.Single(s => s.TimeSlotId == timeSlot.Id && s.Weekday == weekday).Id;
 	}
 
 	/// <summary>Puts <paramref name="vikarId"/> on the lektion in <see cref="Wednesday"/>'s ugeplan.</summary>
-	private async Task CoverAsync((Guid ClassId, Guid SchemaId) klass, Guid schemaSlotId, Guid vikarId)
+	private async Task CoverAsync((Guid ClassId, Guid SchemaId) klass, Guid schemaSlotId, Guid absentStaffId, Guid vikarId)
 	{
 		var day = Wednesday.ToDateTime(TimeOnly.MinValue);
 		var response = await _admin.PutAsJsonAsync(
 			$"/api/v1/classes/{klass.ClassId}/week-plan/slots?isoYear={ISOWeek.GetYear(day)}&isoWeek={ISOWeek.GetWeekOfYear(day)}&schemaId={klass.SchemaId}",
 			new WeekPlanController.UpsertWeekPlanSlotRequest(schemaSlotId, null, null, null), JsonOpts);
 		response.EnsureSuccessStatusCode();
-		var slot = await response.Content.ReadFromJsonAsync<WeekPlanController.WeekPlanSlotDto>(JsonOpts);
+		var slot = await response.Content.ReadFromJsonAsync<WeekPlanService.WeekPlanSlotDto>(JsonOpts);
 
 		var assign = await _admin.PutAsJsonAsync($"/api/v1/week-plans/{slot!.WeekPlanId}/slots/{slot.Id}/substitute",
-			new AssignSubstituteRequest(vikarId, null), JsonOpts);
+			new AssignSubstituteRequest(absentStaffId, vikarId), JsonOpts);
 		assign.EnsureSuccessStatusCode();
 	}
 }

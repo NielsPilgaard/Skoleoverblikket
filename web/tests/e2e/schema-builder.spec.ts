@@ -1,6 +1,6 @@
 import { test, expect, type Locator, type Page } from '@playwright/test'
 import { api } from './parents'
-import { getISOWeek, getISOWeekYear, toIsoDate } from '../../src/utils/isoWeek'
+import { getISOWeek, getISOWeekYear, getPlanningDate, toIsoDate } from '../../src/utils/isoWeek'
 import { createClassWithSchema, createTeacher, END, START } from './schemas'
 
 // The schema builder is what schools buy the product for: Hanne adds lektioner, sees conflicts
@@ -11,7 +11,7 @@ import { createClassWithSchema, createTeacher, END, START } from './schemas'
 async function saveLesson(page: Page, weekday: string, lesson: { courseId?: string; teacherId?: string; roomId?: string }) {
   await page.getByTestId(`schema-cell-${START}-${weekday}`).click()
   if (lesson.courseId) await page.getByTestId('slot-course-input').selectOption(lesson.courseId)
-  if (lesson.teacherId) await page.getByTestId('slot-teacher-input').selectOption(lesson.teacherId)
+  if (lesson.teacherId) await page.getByTestId('slot-person-0').selectOption(lesson.teacherId)
   if (lesson.roomId !== undefined) await page.getByTestId('slot-room-input').selectOption(lesson.roomId)
   await page.getByTestId('slot-save').click()
   await expect(page.getByTestId('slot-save')).toBeHidden()
@@ -92,6 +92,97 @@ test('admin adds, edits and deletes lektioner, and a double-booked lærer shows 
   await expect(monday).not.toContainText(course)
 })
 
+test('admin puts a lærer and a pædagog on a lektion, and finds a vikar for the pædagog', async ({ page }) => {
+  await page.goto('/dashboard')
+  const stamp = `${Date.now()}-${Math.floor(Math.random() * 1000)}`
+  const course = `Projekt ${stamp}`
+  const vikar = `Vikar ${stamp}`
+  const vikarId = await createTeacher(page, vikar)
+  const courseId = (await api<{ id: string }>(page, 'POST', '/courses', { name: course })).id
+  const main = `Maja ${stamp}`
+  const mainId = await createTeacher(page, main)
+  const extra = `Erik ${stamp}`
+  const extraId = (
+    await api<{ id: string }>(page, 'POST', '/staff', {
+      name: extra,
+      email: `erik-${stamp}@testskole.dk`,
+      role: 'Aide',
+    })
+  ).id
+  const klass = await createClassWithSchema(page, `E2E projekt ${stamp}`)
+  const cell = page.getByTestId(`schema-cell-${START}-Monday`)
+
+  await page.goto(klass.url)
+  await cell.click()
+  await page.getByTestId('slot-course-input').selectOption(courseId)
+  await page.getByTestId('slot-person-0').selectOption(mainId)
+  await page.getByTestId('slot-add-person').click()
+  const second = page.getByTestId('slot-person-1')
+  // Nobody can be picked twice.
+  await expect(second.locator(`option[value="${mainId}"]`)).toHaveCount(0)
+  await second.selectOption(extraId)
+  await page.getByTestId('slot-save').click()
+  await expect(cell).toContainText(`${main}, ${extra}`)
+
+  // Saving with a staff list from before the pædagog was added must not take them off.
+  const staffList = /\/api\/v1\/staff$/
+  await page.route(staffList, async (route) => {
+    const response = await route.fetch()
+    const staff = (await response.json()) as { id: string }[]
+    await route.fulfill({ response, json: staff.filter((s) => s.id !== extraId) })
+  })
+  await page.goto(klass.url)
+  await cell.click()
+  await expect(second).toHaveValue(extraId)
+  await page.getByTestId('slot-save').click()
+  await expect(page.getByTestId('slot-save')).toBeHidden()
+  await expect(cell).toContainText(`${main}, ${extra}`)
+  await page.unroute(staffList)
+
+  await page.goto(`/medarbejdere/${extraId}/skema`)
+  await expect(page.getByTestId(`staff-schedule-cell-${START}-${END}-Monday`)).toContainText(course, { timeout: 15_000 })
+
+  // In a coming week the pædagog is away. The vikar covers them, not the lærer.
+  await page.goto(`/klasser/${klass.classId}/ugeplan`)
+  const lesson = page.locator('[data-testid^="weekplan-slot-"]')
+  await expect(page.getByTestId('weekplan-grid')).toBeVisible({ timeout: 15_000 })
+  const planningDay = getPlanningDate()
+  for (let ahead = 1, open = false; !open; ahead++) {
+    // A lektion on a school holiday can't be opened.
+    const date = new Date(planningDay.getTime() + ahead * 7 * 86_400_000)
+    const week = `isoYear=${getISOWeekYear(date)}&isoWeek=${getISOWeek(date)}`
+    const plan = await api<{ isHolidayWeek: boolean; holidayDays: { weekday: string }[] }>(
+      page,
+      'GET',
+      `/classes/${klass.classId}/week-plan?${week}`
+    )
+    open = !plan.isHolidayWeek && !plan.holidayDays.some((h) => h.weekday === 'Monday')
+    const loaded = page.waitForResponse((r) => r.url().includes(`week-plan?${week}`))
+    await page.getByTestId('weekplan-next-week').click()
+    await loaded
+  }
+  await lesson.click()
+  await page.getByTestId('assign-substitute-button').click()
+  const panel = page.getByTestId('assign-substitute-panel')
+  await expect(panel.getByTestId(`assign-staff-${vikarId}`)).toBeHidden()
+  await panel.getByTestId(`absent-person-${extraId}`).check()
+  await panel.getByTestId(`assign-staff-${vikarId}`).click()
+  await expect(panel).toBeHidden()
+  await page.getByTestId('assign-substitute-button').click()
+  await expect(page.getByTestId(`current-substitute-${extraId}`)).toContainText(`${vikar} er vikar for ${extra}`)
+  await expect(page.getByTestId(`current-substitute-${mainId}`)).toBeHidden()
+
+  // Taken off the lektion, they no longer need a vikar, and the page says who to tell.
+  await page.goto(klass.url)
+  await cell.click()
+  await expect(second).toHaveValue(extraId)
+  await page.getByTestId('slot-person-remove-1').click()
+  await page.getByTestId('slot-save').click()
+  await expect(page.getByTestId('schema-removed-substitutes')).toContainText(`${vikar}, mandag`)
+  await expect(cell).not.toContainText(extra)
+  await expect(cell).toContainText(main)
+})
+
 test('a skema without dates is active, and new dates update the conflicts', async ({ page }) => {
   await page.goto('/dashboard')
   const stamp = `${Date.now()}-${Math.floor(Math.random() * 1000)}`
@@ -108,7 +199,7 @@ test('a skema without dates is active, and new dates update the conflicts', asyn
   ] as const) {
     const url = `/classes/${klass.classId}/schemas/${klass.schemaId}`
     await api(page, 'PUT', `${url}/daterange`, { startDate: null, endDate })
-    await api(page, 'PUT', `${url}/slots`, { timeSlotId: klass.timeSlotId, weekday: 'Monday', courseId, teacherId })
+    await api(page, 'PUT', `${url}/slots`, { timeSlotId: klass.timeSlotId, weekday: 'Monday', courseId, staffIds: [teacherId] })
   }
 
   await page.goto(undated.url)
@@ -138,7 +229,7 @@ test('a new lektionsstruktur keeps the lektioner, and asks before it deletes any
     timeSlotId: klass.timeSlotId,
     weekday: 'Monday',
     courseId,
-    teacherId,
+    staffIds: [teacherId],
   })
   const monday = page.getByTestId(`schema-cell-${START}-Monday`)
   const dialog = page.getByTestId('delete-lessons-dialog')
@@ -175,7 +266,8 @@ test('a new lektionsstruktur keeps the lektioner, and asks before it deletes any
 test('dragging a lektion moves it, swaps it with another, and puts it back when the save fails', async ({ page }) => {
   await page.goto('/dashboard')
   const stamp = `${Date.now()}-${Math.floor(Math.random() * 1000)}`
-  const teacherId = await createTeacher(page, `Lærer F ${stamp}`)
+  const teacher = `Lærer F ${stamp}`
+  const teacherId = await createTeacher(page, teacher)
   const klass = await createClassWithSchema(page, `E2E flyt ${stamp}`)
   const [dansk, idraet] = [`Dansk ${stamp}`, `Idræt ${stamp}`]
   for (const [name, weekday] of [
@@ -187,7 +279,7 @@ test('dragging a lektion moves it, swaps it with another, and puts it back when 
       timeSlotId: klass.timeSlotId,
       weekday,
       courseId,
-      teacherId,
+      staffIds: [teacherId],
     })
   }
   const cell = (weekday: string) => page.getByTestId(`schema-cell-${START}-${weekday}`)
@@ -208,7 +300,8 @@ test('dragging a lektion moves it, swaps it with another, and puts it back when 
     { schemaSlotId: slots.find((s) => s.weekday === 'Monday')!.id }
   )
   await api(page, 'PUT', `/week-plans/${covered.weekPlanId}/slots/${covered.id}/substitute`, {
-    substituteTeacherId: await createTeacher(page, vikar),
+    absentStaffId: teacherId,
+    substituteId: await createTeacher(page, vikar),
   })
 
   await page.goto(klass.url)
@@ -222,7 +315,7 @@ test('dragging a lektion moves it, swaps it with another, and puts it back when 
   await expect(cell('Monday')).not.toContainText(dansk)
 
   // The vikar was booked for the old time, so the page says who needs to know until it is closed.
-  const removed = page.getByTestId('schema-move-substitutes')
+  const removed = page.getByTestId('schema-removed-substitutes')
   await expect(removed).toContainText(`${vikar}, mandag`)
 
   // Swap with the lektion in a taken cell.
@@ -232,7 +325,7 @@ test('dragging a lektion moves it, swaps it with another, and puts it back when 
   await expect(cell('Tuesday')).toContainText(dansk)
   await expect(cell('Thursday')).toContainText(idraet)
   await expect(removed).toBeVisible()
-  await page.getByTestId('schema-move-substitutes-close').click()
+  await page.getByTestId('schema-removed-substitutes-close').click()
   await expect(removed).toBeHidden()
   await page.reload()
   await expect(cell('Tuesday')).toContainText(dansk, { timeout: 15_000 })

@@ -203,7 +203,7 @@ public sealed class NonAdminSchemaEditTests(ApiFactory factory)
 		using var client = CreateNonAdminClient(subject);
 		var response = await client.PutAsJsonAsync(
 			$"/api/v1/classes/{klass.Id}/schemas/{schema.Id}/slots",
-			new { timeSlotId = timeSlot.Id, weekday = 1, courseId = course.Id, teacherId = teacher.Id });
+			new { timeSlotId = timeSlot.Id, weekday = 1, courseId = course.Id, staffIds = new[] { teacher.Id } });
 
 		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
 	}

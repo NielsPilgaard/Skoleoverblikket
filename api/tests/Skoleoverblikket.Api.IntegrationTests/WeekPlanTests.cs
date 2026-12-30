@@ -65,7 +65,7 @@ public sealed class WeekPlanTests(ApiFactory factory)
 
 		// Add a schema slot via the API
 		await _client.PutAsJsonAsync($"/api/v1/classes/{klass.Id}/schemas/{schema.Id}/slots",
-			new { timeSlotId = timeSlot.Id, weekday = (int)DayOfWeek.Monday, courseId = course.Id, teacherId = teacher.Id });
+			new { timeSlotId = timeSlot.Id, weekday = (int)DayOfWeek.Monday, courseId = course.Id, staffIds = new[] { teacher.Id } });
 
 		var response = await _client.GetAsync($"/api/v1/classes/{klass.Id}/week-plan?isoYear={TestYear}&isoWeek={TestWeek}");
 
@@ -158,7 +158,7 @@ public sealed class WeekPlanTests(ApiFactory factory)
 
 		var upsertSlotResponse = await _client.PutAsJsonAsync(
 			$"/api/v1/classes/{klass.Id}/schemas/{schema.Id}/slots",
-			new { timeSlotId = timeSlot.Id, weekday = (int)DayOfWeek.Tuesday, courseId = course.Id, teacherId = teacher.Id });
+			new { timeSlotId = timeSlot.Id, weekday = (int)DayOfWeek.Tuesday, courseId = course.Id, staffIds = new[] { teacher.Id } });
 		upsertSlotResponse.EnsureSuccessStatusCode();
 
 		// Get the schemaSlotId from the GET response
@@ -171,7 +171,7 @@ public sealed class WeekPlanTests(ApiFactory factory)
 			new WeekPlanController.UpsertWeekPlanSlotRequest(schemaSlotId, "Vi læser kapitel 3", null, null));
 
 		await Assert.That(putResponse.StatusCode).IsEqualTo(HttpStatusCode.OK);
-		var slotDto = await putResponse.Content.ReadFromJsonAsync<WeekPlanController.WeekPlanSlotDto>(JsonOpts);
+		var slotDto = await putResponse.Content.ReadFromJsonAsync<WeekPlanService.WeekPlanSlotDto>(JsonOpts);
 		await Assert.That(slotDto!.Description).IsEqualTo("Vi læser kapitel 3");
 		await Assert.That(slotDto.CourseName).IsEqualTo(course.Name);
 		await Assert.That(slotDto.OriginalCourseId).IsNull();
@@ -188,7 +188,7 @@ public sealed class WeekPlanTests(ApiFactory factory)
 		var (klass, schema) = await TestDataBuilder.CreateClassWithSchemaAsync(_factory.Services, _tenantId);
 
 		await _client.PutAsJsonAsync($"/api/v1/classes/{klass.Id}/schemas/{schema.Id}/slots",
-			new { timeSlotId = timeSlot.Id, weekday = (int)DayOfWeek.Wednesday, courseId = originalCourse.Id, teacherId = teacher.Id });
+			new { timeSlotId = timeSlot.Id, weekday = (int)DayOfWeek.Wednesday, courseId = originalCourse.Id, staffIds = new[] { teacher.Id } });
 
 		var getResponse = await _client.GetAsync($"/api/v1/classes/{klass.Id}/week-plan?isoYear={TestYear}&isoWeek={TestWeek}");
 		var planDto = await getResponse.Content.ReadFromJsonAsync<WeekPlanController.WeekPlanDto>(JsonOpts);
@@ -199,7 +199,7 @@ public sealed class WeekPlanTests(ApiFactory factory)
 			new WeekPlanController.UpsertWeekPlanSlotRequest(schemaSlotId, null, null, swapCourse.Id));
 
 		await Assert.That(putResponse.StatusCode).IsEqualTo(HttpStatusCode.OK);
-		var slotDto = await putResponse.Content.ReadFromJsonAsync<WeekPlanController.WeekPlanSlotDto>(JsonOpts);
+		var slotDto = await putResponse.Content.ReadFromJsonAsync<WeekPlanService.WeekPlanSlotDto>(JsonOpts);
 		await Assert.That(slotDto!.CourseName).IsEqualTo("Matematik");
 		await Assert.That(slotDto.OriginalCourseName).IsEqualTo("Dansk");
 		await Assert.That(slotDto.OriginalCourseId).IsEqualTo(originalCourse.Id);
@@ -224,7 +224,7 @@ public sealed class WeekPlanTests(ApiFactory factory)
 		var (klass, schema) = await TestDataBuilder.CreateClassWithSchemaAsync(_factory.Services, _tenantId, className);
 
 		await _client.PutAsJsonAsync($"/api/v1/classes/{klass.Id}/schemas/{schema.Id}/slots",
-			new { timeSlotId = timeSlot.Id, weekday = (int)DayOfWeek.Thursday, courseId = course.Id, teacherId = teacher.Id });
+			new { timeSlotId = timeSlot.Id, weekday = (int)DayOfWeek.Thursday, courseId = course.Id, staffIds = new[] { teacher.Id } });
 
 		var getResponse = await _client.GetAsync($"/api/v1/classes/{klass.Id}/week-plan?isoYear={TestYear}&isoWeek={TestWeek}");
 		var planDto = await getResponse.Content.ReadFromJsonAsync<WeekPlanController.WeekPlanDto>(JsonOpts);
@@ -239,7 +239,7 @@ public sealed class WeekPlanTests(ApiFactory factory)
 			$"/api/v1/classes/{classId}/week-plan/slots?isoYear={TestYear}&isoWeek={TestWeek}",
 			new WeekPlanController.UpsertWeekPlanSlotRequest(schemaSlotId, "test", null, null));
 		putResponse.EnsureSuccessStatusCode();
-		var slotDto = await putResponse.Content.ReadFromJsonAsync<WeekPlanController.WeekPlanSlotDto>(JsonOpts);
+		var slotDto = await putResponse.Content.ReadFromJsonAsync<WeekPlanService.WeekPlanSlotDto>(JsonOpts);
 		return slotDto!.Id;
 	}
 
@@ -363,7 +363,7 @@ public sealed class WeekPlanTests(ApiFactory factory)
 
 		// Create a schema slot and upsert a week plan slot as tenant A
 		await _client.PutAsJsonAsync($"/api/v1/classes/{klass.Id}/schemas/{schema.Id}/slots",
-			new { timeSlotId = timeSlot.Id, weekday = (int)DayOfWeek.Friday, courseId = course.Id, teacherId = teacher.Id });
+			new { timeSlotId = timeSlot.Id, weekday = (int)DayOfWeek.Friday, courseId = course.Id, staffIds = new[] { teacher.Id } });
 
 		var getResponse = await _client.GetAsync($"/api/v1/classes/{klass.Id}/week-plan?isoYear={TestYear}&isoWeek={TestWeek}");
 		var planDto = await getResponse.Content.ReadFromJsonAsync<WeekPlanController.WeekPlanDto>(JsonOpts);

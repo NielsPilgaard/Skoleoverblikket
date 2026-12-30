@@ -13,7 +13,7 @@ import {
   getApiV1CoursesOptions,
   getApiV1ClassesOptions,
 } from '../api/generated/@tanstack/react-query.gen'
-import type { ClassDto } from '../api/client'
+import type { ClassDto, WeekPlanPersonDto } from '../api/client'
 import { usePageTitle } from '../hooks/usePageTitle'
 import { AssignSubstitutePanel } from '../components/substitute/AssignSubstitutePanel'
 import { useWeekNavigation } from '../hooks/useWeekNavigation'
@@ -42,10 +42,8 @@ interface WeekPlanSlotDto {
   description: string | null
   lektier: string | null
   files: WeekPlanSlotFileDto[]
-  substituteTeacherId: string | null
-  substituteTeacherName: string | null
-  substituteAideId: string | null
-  substituteAideName: string | null
+  substituteNames: string[]
+  staff: WeekPlanPersonDto[]
   weekPlanId: string
 }
 
@@ -112,6 +110,7 @@ function getCourseColor(courseId: string, courseIds: string[]): string {
 
 import { WEEKDAY_LABELS as WEEKDAYS, WEEKDAY_KEYS } from '../lib/weekdays'
 import { WeekStepper } from '../components/ui/select'
+import { substituteNames } from '../lib/lessonStaff'
 
 // ─── Generelt block ───────────────────────────────────────────────────────────
 
@@ -353,6 +352,7 @@ export default function WeekPlanPage() {
         </div>
         <WeekStepper
           {...stepper}
+          nextTestId="weekplan-next-week"
           jumps={[weekJump]}
           className="min-w-48 flex-1 max-w-xs order-last md:order-none basis-full md:basis-auto"
         />
@@ -562,7 +562,7 @@ export default function WeekPlanPage() {
                         )}
 
                         {/* Substitute indicator */}
-                        {(slot.substituteTeacherName || slot.substituteAideName) && (
+                        {substituteNames(slot) && (
                           <div
                             className="flex items-center gap-1 mt-1"
                             data-testid="substitute-badge"
@@ -571,7 +571,7 @@ export default function WeekPlanPage() {
                               V
                             </span>
                             <span className="text-xs text-amber-700 truncate">
-                              {slot.substituteTeacherName ?? slot.substituteAideName}
+                              {substituteNames(slot)}
                             </span>
                           </div>
                         )}
@@ -660,10 +660,7 @@ export default function WeekPlanPage() {
               courseName={slot.courseName}
               weekdayLabel={WEEKDAYS[WEEKDAY_KEYS.indexOf(slot.weekday)] ?? ''}
               startTime={slot.startTime}
-              currentSubstituteTeacherId={slot.substituteTeacherId}
-              currentSubstituteTeacherName={slot.substituteTeacherName}
-              currentSubstituteAideId={slot.substituteAideId}
-              currentSubstituteAideName={slot.substituteAideName}
+              staff={slot.staff}
               schemaId={schemaId}
               onClose={() => setSubstituteSchemaSlotId(null)}
             />

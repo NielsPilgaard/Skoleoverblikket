@@ -3070,3 +3070,173 @@ BEGIN
 END $EF$;
 COMMIT;
 
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261230205721_One_Staff_List_Per_Lesson') THEN
+    CREATE TABLE "SchemaSlotStaff" (
+        "SchemaSlotId" uuid NOT NULL,
+        "StaffId" uuid NOT NULL,
+        "TenantId" uuid NOT NULL,
+        "Position" integer NOT NULL,
+        CONSTRAINT "PK_SchemaSlotStaff" PRIMARY KEY ("SchemaSlotId", "StaffId"),
+        CONSTRAINT "FK_SchemaSlotStaff_SchemaSlots_SchemaSlotId" FOREIGN KEY ("SchemaSlotId") REFERENCES "SchemaSlots" ("Id") ON DELETE CASCADE,
+        CONSTRAINT "FK_SchemaSlotStaff_Staff_StaffId" FOREIGN KEY ("StaffId") REFERENCES "Staff" ("Id") ON DELETE RESTRICT
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261230205721_One_Staff_List_Per_Lesson') THEN
+    CREATE TABLE "WeekPlanSlotSubstitutes" (
+        "WeekPlanSlotId" uuid NOT NULL,
+        "AbsentStaffId" uuid NOT NULL,
+        "TenantId" uuid NOT NULL,
+        "SubstituteId" uuid NOT NULL,
+        CONSTRAINT "PK_WeekPlanSlotSubstitutes" PRIMARY KEY ("WeekPlanSlotId", "AbsentStaffId"),
+        CONSTRAINT "FK_WeekPlanSlotSubstitutes_Staff_AbsentStaffId" FOREIGN KEY ("AbsentStaffId") REFERENCES "Staff" ("Id") ON DELETE CASCADE,
+        CONSTRAINT "FK_WeekPlanSlotSubstitutes_Staff_SubstituteId" FOREIGN KEY ("SubstituteId") REFERENCES "Staff" ("Id") ON DELETE RESTRICT,
+        CONSTRAINT "FK_WeekPlanSlotSubstitutes_WeekPlanSlots_WeekPlanSlotId" FOREIGN KEY ("WeekPlanSlotId") REFERENCES "WeekPlanSlots" ("Id") ON DELETE CASCADE
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261230205721_One_Staff_List_Per_Lesson') THEN
+    CREATE INDEX "IX_SchemaSlotStaff_StaffId" ON "SchemaSlotStaff" ("StaffId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261230205721_One_Staff_List_Per_Lesson') THEN
+    CREATE INDEX "IX_WeekPlanSlotSubstitutes_AbsentStaffId" ON "WeekPlanSlotSubstitutes" ("AbsentStaffId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261230205721_One_Staff_List_Per_Lesson') THEN
+    CREATE INDEX "IX_WeekPlanSlotSubstitutes_SubstituteId" ON "WeekPlanSlotSubstitutes" ("SubstituteId");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261230205721_One_Staff_List_Per_Lesson') THEN
+    INSERT INTO "SchemaSlotStaff" ("SchemaSlotId", "StaffId", "TenantId", "Position")
+    SELECT "Id", "TeacherId", "TenantId", 0 FROM "SchemaSlots";
+
+    INSERT INTO "SchemaSlotStaff" ("SchemaSlotId", "StaffId", "TenantId", "Position")
+    SELECT "Id", "AideId", "TenantId", 1 FROM "SchemaSlots" WHERE "AideId" <> "TeacherId";
+
+    INSERT INTO "WeekPlanSlotSubstitutes" ("WeekPlanSlotId", "AbsentStaffId", "TenantId", "SubstituteId")
+    SELECT w."Id", s."TeacherId", w."TenantId", w."SubstituteTeacherId"
+    FROM "WeekPlanSlots" w JOIN "SchemaSlots" s ON s."Id" = w."SchemaSlotId"
+    WHERE w."SubstituteTeacherId" IS NOT NULL;
+
+    -- A vikar for a pædagog who has since been taken off the lektion has nobody to belong to, and is dropped.
+    INSERT INTO "WeekPlanSlotSubstitutes" ("WeekPlanSlotId", "AbsentStaffId", "TenantId", "SubstituteId")
+    SELECT w."Id", s."AideId", w."TenantId", w."SubstituteAideId"
+    FROM "WeekPlanSlots" w JOIN "SchemaSlots" s ON s."Id" = w."SchemaSlotId"
+    WHERE w."SubstituteAideId" IS NOT NULL AND s."AideId" IS NOT NULL
+    ON CONFLICT DO NOTHING;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261230205721_One_Staff_List_Per_Lesson') THEN
+    ALTER TABLE "SchemaSlots" DROP CONSTRAINT "FK_SchemaSlots_Staff_AideId";
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261230205721_One_Staff_List_Per_Lesson') THEN
+    ALTER TABLE "SchemaSlots" DROP CONSTRAINT "FK_SchemaSlots_Staff_TeacherId";
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261230205721_One_Staff_List_Per_Lesson') THEN
+    ALTER TABLE "WeekPlanSlots" DROP CONSTRAINT "FK_WeekPlanSlots_Staff_SubstituteAideId";
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261230205721_One_Staff_List_Per_Lesson') THEN
+    ALTER TABLE "WeekPlanSlots" DROP CONSTRAINT "FK_WeekPlanSlots_Staff_SubstituteTeacherId";
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261230205721_One_Staff_List_Per_Lesson') THEN
+    DROP INDEX "IX_WeekPlanSlots_SubstituteAideId";
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261230205721_One_Staff_List_Per_Lesson') THEN
+    DROP INDEX "IX_WeekPlanSlots_SubstituteTeacherId";
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261230205721_One_Staff_List_Per_Lesson') THEN
+    DROP INDEX "IX_SchemaSlots_AideId";
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261230205721_One_Staff_List_Per_Lesson') THEN
+    DROP INDEX "IX_SchemaSlots_TeacherId";
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261230205721_One_Staff_List_Per_Lesson') THEN
+    ALTER TABLE "WeekPlanSlots" DROP COLUMN "SubstituteAideId";
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261230205721_One_Staff_List_Per_Lesson') THEN
+    ALTER TABLE "WeekPlanSlots" DROP COLUMN "SubstituteTeacherId";
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261230205721_One_Staff_List_Per_Lesson') THEN
+    ALTER TABLE "SchemaSlots" DROP COLUMN "AideId";
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261230205721_One_Staff_List_Per_Lesson') THEN
+    ALTER TABLE "SchemaSlots" DROP COLUMN "TeacherId";
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261230205721_One_Staff_List_Per_Lesson') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261230205721_One_Staff_List_Per_Lesson', '10.0.16');
+    END IF;
+END $EF$;
+COMMIT;
+

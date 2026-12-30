@@ -81,7 +81,7 @@ public sealed class SubstituteTests(ApiFactory factory)
 
 		// Create schema slot with regular teacher
 		await _client.PutAsJsonAsync($"/api/v1/classes/{klass.Id}/schemas/{schema.Id}/slots",
-			new { timeSlotId = timeSlot.Id, weekday = (int)DayOfWeek.Tuesday, courseId = course.Id, teacherId = regularTeacher.Id });
+			new { timeSlotId = timeSlot.Id, weekday = (int)DayOfWeek.Tuesday, courseId = course.Id, staffIds = new[] { regularTeacher.Id } });
 
 		// Get the schema slot id
 		var planResponse = await _client.GetAsync(
@@ -94,15 +94,15 @@ public sealed class SubstituteTests(ApiFactory factory)
 			$"/api/v1/classes/{klass.Id}/week-plan/slots?isoYear={TestYear}&isoWeek={TestWeek}",
 			new WeekPlanController.UpsertWeekPlanSlotRequest(schemaSlotId, null, null, null));
 		upsertResponse.EnsureSuccessStatusCode();
-		var slotDto = await upsertResponse.Content.ReadFromJsonAsync<WeekPlanController.WeekPlanSlotDto>(JsonOpts);
+		var slotDto = await upsertResponse.Content.ReadFromJsonAsync<WeekPlanService.WeekPlanSlotDto>(JsonOpts);
 		var weekPlanSlotId = slotDto!.Id;
 		var weekPlanId = slotDto.WeekPlanId;
 
 		// Assign substitute
 		var assignResponse = await _client.PutAsJsonAsync(
 			$"/api/v1/week-plans/{weekPlanId}/slots/{weekPlanSlotId}/substitute",
-			new AssignSubstituteRequest(substituteStaff.Id, null));
-		await Assert.That(assignResponse.StatusCode).IsEqualTo(HttpStatusCode.OK);
+			new AssignSubstituteRequest(regularTeacher.Id, substituteStaff.Id));
+		await Assert.That(assignResponse.StatusCode).IsEqualTo(HttpStatusCode.NoContent);
 
 		// Now check availability — substitute should be busy
 		var availResponse = await _client.GetAsync(
@@ -127,7 +127,7 @@ public sealed class SubstituteTests(ApiFactory factory)
 		var (klass, schema) = await TestDataBuilder.CreateClassWithSchemaAsync(_factory.Services, _tenantId, "3.b");
 
 		await _client.PutAsJsonAsync($"/api/v1/classes/{klass.Id}/schemas/{schema.Id}/slots",
-			new { timeSlotId = timeSlot.Id, weekday = (int)DayOfWeek.Wednesday, courseId = course.Id, teacherId = teacher.Id });
+			new { timeSlotId = timeSlot.Id, weekday = (int)DayOfWeek.Wednesday, courseId = course.Id, staffIds = new[] { teacher.Id } });
 
 		var planResponse1 = await _client.GetAsync(
 			$"/api/v1/classes/{klass.Id}/week-plan?isoYear={TestYear}&isoWeek={TestWeek}");
@@ -138,28 +138,29 @@ public sealed class SubstituteTests(ApiFactory factory)
 			$"/api/v1/classes/{klass.Id}/week-plan/slots?isoYear={TestYear}&isoWeek={TestWeek}",
 			new WeekPlanController.UpsertWeekPlanSlotRequest(schemaSlotId, null, null, null));
 		upsertResponse.EnsureSuccessStatusCode();
-		var slotDto = await upsertResponse.Content.ReadFromJsonAsync<WeekPlanController.WeekPlanSlotDto>(JsonOpts);
+		var slotDto = await upsertResponse.Content.ReadFromJsonAsync<WeekPlanService.WeekPlanSlotDto>(JsonOpts);
 
 		// Assign substitute
 		var assignResponse = await _client.PutAsJsonAsync(
 			$"/api/v1/week-plans/{slotDto!.WeekPlanId}/slots/{slotDto.Id}/substitute",
-			new AssignSubstituteRequest(substitute.Id, null));
-		await Assert.That(assignResponse.StatusCode).IsEqualTo(HttpStatusCode.OK);
+			new AssignSubstituteRequest(teacher.Id, substitute.Id));
+		await Assert.That(assignResponse.StatusCode).IsEqualTo(HttpStatusCode.NoContent);
 
 		// GET week-plan — substitute should be visible on the slot
 		var planResponse2 = await _client.GetAsync(
 			$"/api/v1/classes/{klass.Id}/week-plan?isoYear={TestYear}&isoWeek={TestWeek}");
 		var planDto2 = await planResponse2.Content.ReadFromJsonAsync<WeekPlanController.WeekPlanDto>(JsonOpts);
 		var slot = planDto2!.Slots.First(s => s.SchemaSlotId == schemaSlotId);
-		await Assert.That(slot.SubstituteTeacherId).IsEqualTo(substitute.Id);
-		await Assert.That(slot.SubstituteTeacherName).IsEqualTo("Vikar Pedersen");
+		await Assert.That(slot.SubstituteNames).IsEquivalentTo(["Vikar Pedersen"]);
+		await Assert.That(slot.Staff.Single()).IsEqualTo(new WeekPlanService.WeekPlanPersonDto(
+			teacher.Id, "Klassens Lærer", new LessonPersonDto(substitute.Id, "Vikar Pedersen"), HasLeft: false));
 	}
 
 	/// <summary>
-	/// Assigning the same person as both teacher and aide returns 400.
+	/// A vikar for someone who isn't on the lektion returns 409: the page showing them is out of date.
 	/// </summary>
 	[Test]
-	public async Task AssignSubstitute_SamePersonBothRoles_Returns400()
+	public async Task AssignSubstitute_ForSomeoneNotOnTheLesson_Returns409()
 	{
 		var timeSlot = await TestDataBuilder.CreateTimeSlotAsync(_factory.Services, _tenantId,
 			new TimeOnly(11, 0), new TimeOnly(11, 45), sortOrder: 4);
@@ -169,7 +170,7 @@ public sealed class SubstituteTests(ApiFactory factory)
 		var (klass, schema) = await TestDataBuilder.CreateClassWithSchemaAsync(_factory.Services, _tenantId, "4.c");
 
 		await _client.PutAsJsonAsync($"/api/v1/classes/{klass.Id}/schemas/{schema.Id}/slots",
-			new { timeSlotId = timeSlot.Id, weekday = (int)DayOfWeek.Thursday, courseId = course.Id, teacherId = teacher.Id });
+			new { timeSlotId = timeSlot.Id, weekday = (int)DayOfWeek.Thursday, courseId = course.Id, staffIds = new[] { teacher.Id } });
 
 		var planResponse = await _client.GetAsync(
 			$"/api/v1/classes/{klass.Id}/week-plan?isoYear={TestYear}&isoWeek={TestWeek}");
@@ -180,17 +181,17 @@ public sealed class SubstituteTests(ApiFactory factory)
 			$"/api/v1/classes/{klass.Id}/week-plan/slots?isoYear={TestYear}&isoWeek={TestWeek}",
 			new WeekPlanController.UpsertWeekPlanSlotRequest(schemaSlotId, null, null, null));
 		upsertResponse.EnsureSuccessStatusCode();
-		var slotDto = await upsertResponse.Content.ReadFromJsonAsync<WeekPlanController.WeekPlanSlotDto>(JsonOpts);
+		var slotDto = await upsertResponse.Content.ReadFromJsonAsync<WeekPlanService.WeekPlanSlotDto>(JsonOpts);
 
 		var response = await _client.PutAsJsonAsync(
 			$"/api/v1/week-plans/{slotDto!.WeekPlanId}/slots/{slotDto.Id}/substitute",
-			new AssignSubstituteRequest(substitute.Id, substitute.Id));
+			new AssignSubstituteRequest(Guid.NewGuid(), substitute.Id));
 
-		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
+		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.Conflict);
 	}
 
 	/// <summary>
-	/// Clearing a substitute (both null) removes it from the slot.
+	/// Clearing a substitute (null) removes it from the slot.
 	/// </summary>
 	[Test]
 	public async Task AssignSubstitute_Clear_RemovesSubstitute()
@@ -203,7 +204,7 @@ public sealed class SubstituteTests(ApiFactory factory)
 		var (klass, schema) = await TestDataBuilder.CreateClassWithSchemaAsync(_factory.Services, _tenantId, "5.a");
 
 		await _client.PutAsJsonAsync($"/api/v1/classes/{klass.Id}/schemas/{schema.Id}/slots",
-			new { timeSlotId = timeSlot.Id, weekday = (int)DayOfWeek.Friday, courseId = course.Id, teacherId = teacher.Id });
+			new { timeSlotId = timeSlot.Id, weekday = (int)DayOfWeek.Friday, courseId = course.Id, staffIds = new[] { teacher.Id } });
 
 		var planResponse = await _client.GetAsync(
 			$"/api/v1/classes/{klass.Id}/week-plan?isoYear={TestYear}&isoWeek={TestWeek}");
@@ -214,27 +215,27 @@ public sealed class SubstituteTests(ApiFactory factory)
 			$"/api/v1/classes/{klass.Id}/week-plan/slots?isoYear={TestYear}&isoWeek={TestWeek}",
 			new WeekPlanController.UpsertWeekPlanSlotRequest(schemaSlotId, null, null, null));
 		upsertResponse.EnsureSuccessStatusCode();
-		var slotDto = await upsertResponse.Content.ReadFromJsonAsync<WeekPlanController.WeekPlanSlotDto>(JsonOpts);
+		var slotDto = await upsertResponse.Content.ReadFromJsonAsync<WeekPlanService.WeekPlanSlotDto>(JsonOpts);
 
 		// Assign
 		var assignResponse = await _client.PutAsJsonAsync(
 			$"/api/v1/week-plans/{slotDto!.WeekPlanId}/slots/{slotDto.Id}/substitute",
-			new AssignSubstituteRequest(substitute.Id, null));
-		await Assert.That(assignResponse.StatusCode).IsEqualTo(HttpStatusCode.OK);
+			new AssignSubstituteRequest(teacher.Id, substitute.Id));
+		await Assert.That(assignResponse.StatusCode).IsEqualTo(HttpStatusCode.NoContent);
 
 		// Clear
 		var clearResponse = await _client.PutAsJsonAsync(
 			$"/api/v1/week-plans/{slotDto.WeekPlanId}/slots/{slotDto.Id}/substitute",
-			new AssignSubstituteRequest(null, null));
-		await Assert.That(clearResponse.StatusCode).IsEqualTo(HttpStatusCode.OK);
+			new AssignSubstituteRequest(teacher.Id, null));
+		await Assert.That(clearResponse.StatusCode).IsEqualTo(HttpStatusCode.NoContent);
 
 		// Verify cleared in GET
 		var planResponse2 = await _client.GetAsync(
 			$"/api/v1/classes/{klass.Id}/week-plan?isoYear={TestYear}&isoWeek={TestWeek}");
 		var planDto2 = await planResponse2.Content.ReadFromJsonAsync<WeekPlanController.WeekPlanDto>(JsonOpts);
 		var slot = planDto2!.Slots.First(s => s.SchemaSlotId == schemaSlotId);
-		await Assert.That(slot.SubstituteTeacherId).IsNull();
-		await Assert.That(slot.SubstituteTeacherName).IsNull();
+		await Assert.That(slot.SubstituteNames).IsEmpty();
+		await Assert.That(slot.Staff.Single().Substitute).IsNull();
 	}
 
 	/// <summary>
@@ -252,7 +253,7 @@ public sealed class SubstituteTests(ApiFactory factory)
 		var (_, otherSchema) = await TestDataBuilder.CreateClassWithSchemaAsync(_factory.Services, _tenantId, "7.c");
 
 		await _client.PutAsJsonAsync($"/api/v1/classes/{klass.Id}/schemas/{schema.Id}/slots",
-			new { timeSlotId = timeSlot.Id, weekday = (int)DayOfWeek.Monday, courseId = course.Id, teacherId = teacher.Id });
+			new { timeSlotId = timeSlot.Id, weekday = (int)DayOfWeek.Monday, courseId = course.Id, staffIds = new[] { teacher.Id } });
 		await TestDataBuilder.CreateSchemaSlotAsync(_factory.Services, _tenantId,
 			otherSchema.Id, timeSlot.Id, course.Id, busy.Id, DayOfWeek.Monday);
 
@@ -265,14 +266,15 @@ public sealed class SubstituteTests(ApiFactory factory)
 			$"/api/v1/classes/{klass.Id}/week-plan/slots?isoYear={TestYear}&isoWeek={TestWeek}",
 			new WeekPlanController.UpsertWeekPlanSlotRequest(schemaSlotId, null, null, null));
 		upsertResponse.EnsureSuccessStatusCode();
-		var slotDto = await upsertResponse.Content.ReadFromJsonAsync<WeekPlanController.WeekPlanSlotDto>(JsonOpts);
+		var slotDto = await upsertResponse.Content.ReadFromJsonAsync<WeekPlanService.WeekPlanSlotDto>(JsonOpts);
 
 		var response = await _client.PutAsJsonAsync(
 			$"/api/v1/week-plans/{slotDto!.WeekPlanId}/slots/{slotDto.Id}/substitute",
-			new AssignSubstituteRequest(busy.Id, null));
+			new AssignSubstituteRequest(teacher.Id, busy.Id));
 
 		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.Conflict);
 	}
+
 	[Test]
 	public async Task GetAvailable_AsParent_Returns403()
 	{
@@ -307,7 +309,7 @@ public sealed class SubstituteTests(ApiFactory factory)
 		var upsertResponse = await _client.PutAsJsonAsync(
 			$"/api/v1/classes/{klass.Id}/week-plan/slots?isoYear={TestYear}&isoWeek={TestWeek}",
 			new WeekPlanController.UpsertWeekPlanSlotRequest(planDto!.Slots[0].SchemaSlotId, null, null, null));
-		var slotDto = await upsertResponse.Content.ReadFromJsonAsync<WeekPlanController.WeekPlanSlotDto>(JsonOpts);
+		var slotDto = await upsertResponse.Content.ReadFromJsonAsync<WeekPlanService.WeekPlanSlotDto>(JsonOpts);
 
 		await TestDataBuilder.CreateParentAsync(_factory.Services, _tenantId, "parent-sub-substitute");
 		using var parent = _factory.CreateClient();
@@ -316,7 +318,7 @@ public sealed class SubstituteTests(ApiFactory factory)
 
 		var response = await parent.PutAsJsonAsync(
 			$"/api/v1/week-plans/{slotDto!.WeekPlanId}/slots/{slotDto.Id}/substitute",
-			new AssignSubstituteRequest(substitute.Id, null));
+			new AssignSubstituteRequest(teacher.Id, substitute.Id));
 
 		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.Forbidden);
 	}

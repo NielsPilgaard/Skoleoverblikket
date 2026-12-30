@@ -319,7 +319,7 @@ public sealed class AttendanceTests(ApiFactory factory)
 		var (vikar, vikarStaff) = await _kit.TeacherAsync("cover-vikar", "Vikar Pedersen");
 
 		(await _admin.PutAsJsonAsync($"/api/v1/classes/{classId}/schemas/{schema.Id}/slots",
-			new { timeSlotId = timeSlot.Id, weekday = (int)day.DayOfWeek, courseId = course.Id, teacherId = owner.Id }))
+			new { timeSlotId = timeSlot.Id, weekday = (int)day.DayOfWeek, courseId = course.Id, staffIds = new[] { owner.Id } }))
 			.EnsureSuccessStatusCode();
 
 		var date = day.ToDateTime(TimeOnly.MinValue);
@@ -329,13 +329,13 @@ public sealed class AttendanceTests(ApiFactory factory)
 		var upsert = await _admin.PutAsJsonAsync($"/api/v1/classes/{classId}/week-plan/slots?{week}",
 			new WeekPlanController.UpsertWeekPlanSlotRequest(plan!.Slots[0].SchemaSlotId, null, null, null));
 		upsert.EnsureSuccessStatusCode();
-		var slot = await upsert.Content.ReadFromJsonAsync<WeekPlanController.WeekPlanSlotDto>(JsonOpts);
+		var slot = await upsert.Content.ReadFromJsonAsync<WeekPlanService.WeekPlanSlotDto>(JsonOpts);
 
 		var before = await vikar.GetAsync($"/api/v1/attendance/classes/{classId}?date={day:yyyy-MM-dd}");
 		await Assert.That(before.StatusCode).IsEqualTo(HttpStatusCode.Forbidden);
 
 		(await _admin.PutAsJsonAsync($"/api/v1/week-plans/{slot!.WeekPlanId}/slots/{slot.Id}/substitute",
-			new AssignSubstituteRequest(vikarStaff.Id, null))).EnsureSuccessStatusCode();
+			new AssignSubstituteRequest(owner.Id, vikarStaff.Id))).EnsureSuccessStatusCode();
 
 		var get = await vikar.GetAsync($"/api/v1/attendance/classes/{classId}?date={day:yyyy-MM-dd}");
 		var put = await SaveAttendanceAsync(vikar, classId, day, AttendanceCheckpoint.StartOfDay);
