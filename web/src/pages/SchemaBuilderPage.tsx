@@ -248,9 +248,9 @@ function AssignmentPanel({
     <Modal
       isOpen
       onClose={onClose}
-      contentClassName="bg-white rounded-2xl shadow-xl w-full max-w-md"
+      contentClassName="bg-white rounded-2xl shadow-xl w-full max-w-md flex flex-col max-h-[90dvh]"
     >
-      <form onSubmit={handleSubmit}>
+      <form onSubmit={handleSubmit} className="flex flex-col min-h-0">
         <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between">
           <h2 className="font-display text-lg font-semibold text-gray-900">
             {WEEKDAY_LABELS[weekday - 1]}
@@ -275,7 +275,7 @@ function AssignmentPanel({
           </button>
         </div>
 
-        <div className="px-6 py-5 space-y-4">
+        <div className="px-6 py-5 space-y-4 overflow-y-auto">
           <SelectField
             label="Fag"
             required

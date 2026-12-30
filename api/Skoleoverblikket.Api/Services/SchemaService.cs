@@ -158,14 +158,15 @@ public sealed class SchemaService(
 			db.SchemaSlots.Add(slot);
 		}
 
+		await db.Entry(slot).Collection(s => s.ExtraTeachers).LoadAsync(cancellationToken);
+		var before = LessonSeats.Of(slot);
 		slot.CourseId = req.CourseId;
 		slot.TeacherId = req.TeacherId;
 		slot.RoomId = req.RoomId;
 		slot.AideId = req.AideId;
-		await db.Entry(slot).Collection(s => s.ExtraTeachers).LoadAsync(cancellationToken);
 		SetExtraTeachers(slot, req.ExtraTeacherIds ?? []);
 		await db.SaveChangesAsync(cancellationToken);
-		await substitutes.ClearForTeachersWhoLeftAsync([slot.Id], cancellationToken);
+		await substitutes.FollowStaffAsync(new Dictionary<Guid, LessonSeats> { [slot.Id] = before }, cancellationToken);
 		await transaction.CommitAsync(cancellationToken);
 		return SaveSlotStatus.Ok;
 	}
@@ -317,8 +318,8 @@ public sealed class SchemaService(
 		{
 			// Before the move, while the lektioner still have the day the vikarer were booked for.
 			await substitutes.ClearFromThisWeekAsync(moved, cancellationToken);
-			var kept = import.Lessons.Select(l => l.ExistingSlotId).ToHashSet();
-			db.SchemaSlots.RemoveRange(existing.Values.Where(s => !kept.Contains(s.Id)));
+			var kept = import.Lessons.Select(l => l.ExistingSlotId).OfType<Guid>().ToDictionary(id => id, id => LessonSeats.Of(existing[id]));
+			db.SchemaSlots.RemoveRange(existing.Values.Where(s => !kept.ContainsKey(s.Id)));
 			foreach (var lesson in import.Lessons)
 			{
 				if (lesson.ExistingSlotId is { } id)
@@ -332,7 +333,7 @@ public sealed class SchemaService(
 			}
 
 			await db.SaveChangesAsync(cancellationToken);
-			await substitutes.ClearForTeachersWhoLeftAsync(kept.OfType<Guid>().ToList(), cancellationToken);
+			await substitutes.FollowStaffAsync(kept, cancellationToken);
 			return;
 		}
 
@@ -360,7 +361,7 @@ public sealed class SchemaService(
 		await substitutes.ClearFromAsync(moved, import.StartDate, cancellationToken);
 		await weekPlans.MoveToNewLessonsAsync(newIdByOldId, import.StartDate, cancellationToken);
 		await db.SaveChangesAsync(cancellationToken);
-		await substitutes.ClearForTeachersWhoLeftAsync(newIdByOldId.Values, cancellationToken);
+		await substitutes.FollowStaffAsync(newIdByOldId.ToDictionary(n => n.Value, n => LessonSeats.Of(existing[n.Key])), cancellationToken);
 	}
 
 	public async Task<(DateRangeStatus Status, SchemaDto? Schema)> SetDateRangeAsync(

@@ -99,6 +99,9 @@ public sealed class StaffController(StaffService staffService, AccountService ac
 			StaffService.DeleteResult.HasLessons => Problem(
 				detail: "Medarbejderen er tildelt en eller flere lektioner og kan ikke slettes. Fjern medarbejderen fra alle lektioner først.",
 				statusCode: StatusCodes.Status409Conflict),
+			StaffService.DeleteResult.IsSubstitute => Problem(
+				detail: "Medarbejderen står som vikar i en eller flere ugeplaner, måske i uger, der er gået, og kan ikke slettes. Fjern medarbejderen som vikar først.",
+				statusCode: StatusCodes.Status409Conflict),
 			_ => NotFound(),
 		};
 

@@ -30,7 +30,7 @@ public record UpsertTimeSlotTemplateRequest(
 /// undoing a change to the school day brings its lessons back.
 /// </summary>
 public sealed class TimeSlotService(
-	AppDbContext db, ITenantContext tenant, IObjectStorage storage, ILogger<TimeSlotService> logger)
+	AppDbContext db, ITenantContext tenant, IObjectStorage storage, SubstituteService substitutes, ILogger<TimeSlotService> logger)
 {
 	public enum SaveStatus { Ok, NotFound, InvalidBreak, LosesLessons }
 
@@ -210,9 +210,15 @@ public sealed class TimeSlotService(
 			return RestoreStatus.Unreadable;
 		}
 
+		await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+		var lessons = await db.SchemaSlots.Include(s => s.ExtraTeachers).ToDictionaryAsync(s => s.Id, cancellationToken);
+		var staffBefore = backup.SchemaSlots
+			.Where(s => lessons.ContainsKey(s.Id))
+			.ToDictionary(s => s.Id, s => LessonSeats.Of(lessons[s.Id]));
+
 		// Lessons first: removing a time slot also removes the lessons still pointing at it.
 		Sync(
-			await db.SchemaSlots.ToDictionaryAsync(s => s.Id, cancellationToken),
+			lessons,
 			backup.SchemaSlots.ToDictionary(s => s.Id, s => new SchemaSlot
 			{
 				Id = s.Id,
@@ -265,6 +271,8 @@ public sealed class TimeSlotService(
 		try
 		{
 			await db.SaveChangesAsync(cancellationToken);
+			await substitutes.FollowStaffAsync(staffBefore, cancellationToken);
+			await transaction.CommitAsync(cancellationToken);
 			return RestoreStatus.Ok;
 		}
 		catch (DbUpdateException ex)

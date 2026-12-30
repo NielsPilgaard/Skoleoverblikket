@@ -2917,7 +2917,7 @@ namespace Skoleoverblikket.Api.Data.Migrations
                     b.HasOne("Skoleoverblikket.Api.Models.Staff", "Substitute")
                         .WithMany()
                         .HasForeignKey("SubstituteId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.HasOne("Skoleoverblikket.Api.Models.WeekPlanSlot", "WeekPlanSlot")

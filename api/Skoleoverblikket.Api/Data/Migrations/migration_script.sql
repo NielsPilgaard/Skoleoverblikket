@@ -3132,3 +3132,28 @@ BEGIN
 END $EF$;
 COMMIT;
 
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261230192625_Keep_Vikar_When_Staff_Is_Deleted') THEN
+    ALTER TABLE "WeekPlanSlotSubstitutes" DROP CONSTRAINT "FK_WeekPlanSlotSubstitutes_Staff_SubstituteId";
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261230192625_Keep_Vikar_When_Staff_Is_Deleted') THEN
+    ALTER TABLE "WeekPlanSlotSubstitutes" ADD CONSTRAINT "FK_WeekPlanSlotSubstitutes_Staff_SubstituteId" FOREIGN KEY ("SubstituteId") REFERENCES "Staff" ("Id") ON DELETE RESTRICT;
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261230192625_Keep_Vikar_When_Staff_Is_Deleted') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261230192625_Keep_Vikar_When_Staff_Is_Deleted', '10.0.16');
+    END IF;
+END $EF$;
+COMMIT;
+

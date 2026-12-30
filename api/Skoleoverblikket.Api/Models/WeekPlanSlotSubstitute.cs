@@ -26,6 +26,6 @@ public sealed class WeekPlanSlotSubstitute : ITenantScoped, IEntityTypeConfigura
 		builder.HasKey(s => new { s.WeekPlanSlotId, s.AbsentStaffId });
 		builder.HasOne(s => s.WeekPlanSlot).WithMany(w => w.ExtraSubstitutes).HasForeignKey(s => s.WeekPlanSlotId).OnDelete(DeleteBehavior.Cascade);
 		builder.HasOne(s => s.AbsentStaff).WithMany().HasForeignKey(s => s.AbsentStaffId).OnDelete(DeleteBehavior.Cascade);
-		builder.HasOne(s => s.Substitute).WithMany().HasForeignKey(s => s.SubstituteId).OnDelete(DeleteBehavior.Cascade);
+		builder.HasOne(s => s.Substitute).WithMany().HasForeignKey(s => s.SubstituteId).OnDelete(DeleteBehavior.Restrict);
 	}
 }

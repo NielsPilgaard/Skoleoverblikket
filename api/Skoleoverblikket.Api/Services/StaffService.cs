@@ -42,6 +42,7 @@ public sealed class StaffService(
 		NotFound,
 		Self,
 		HasLessons,
+		IsSubstitute,
 	}
 
 	public enum AvatarResult
@@ -221,6 +222,12 @@ public sealed class StaffService(
 		if (await db.SchemaSlots.AnyAsync(LessonStaff.Includes(id), cancellationToken))
 		{
 			return DeleteResult.HasLessons;
+		}
+
+		// Past weeks count too: without the vikar, the ugeplan would say the absent lærer taught.
+		if (await db.WeekPlanSlots.AnyAsync(SubstituteService.IsCoveredBy(id), cancellationToken))
+		{
+			return DeleteResult.IsSubstitute;
 		}
 
 		if (!string.IsNullOrWhiteSpace(staff.KeycloakSubject))

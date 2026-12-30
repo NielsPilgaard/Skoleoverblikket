@@ -21,6 +21,10 @@ Friskoler run a lot of projekt and tværfaglig undervisning. Two things blocked 
 Choices made while building:
 
 - **A vikar for an extra lærer** is a row in `WeekPlanSlotSubstitute`, by the absent lærer. Taking that lærer off the lektion removes the booking from today on. Past weeks keep it.
+- **Vikarer follow the person, not the seat.** When the main and an extra lærer change places, also through an Untis import or an undo of the school day, each keeps their own vikar, past weeks included.
+- **One vikar covers one person per lektion.** Someone who already covers a lærer on it isn't offered for another.
+- **A double booking counts whatever the seats are**: also when someone is lærer in one class and pædagog in another.
+- **A vikar can't be deleted while a ugeplan names them**, in past weeks too. The message says so. Before, it failed with "Der opstod en fejl". Deleting them anyway would make the ugeplan say the absent lærer taught.
 - **Each lærer gets the lektion's full length** in the hours reports. Someone who is both lærer and pædagog now has one row with the sum, not two.
 - **The Untis file decides who the lærere are**, so an extra one it no longer has goes away on the next import. The preview shows it. A pædagog the file doesn't mention stays, as before.
 - **"Tildel vikar" in the ugeplan still covers the main lærer only.** Vikarer for the others are shown there, with a link to Vikardækning.

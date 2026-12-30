@@ -84,7 +84,7 @@ Admin fills cells by selecting:
 4. Room (optional but recommended)
 5. Aide (optional)
 
-`SchemaSlot.TeacherId` is the main teacher, and the others are in `SchemaSlotTeacher`. They count the same everywhere: conflicts, own schedule, hours (each gets the lektion's full length), the class's staff, writing in the ugeplan and fremmøde. Ask [LessonStaff.cs](../api/Skoleoverblikket.Api/Services/LessonStaff.cs) who is on a lektion instead of comparing `TeacherId` and `AideId`. An absent extra teacher gets a vikar of their own (`WeekPlanSlotSubstitute`), booked under Vikardækning.
+`SchemaSlot.TeacherId` is the main teacher, and the others are in `SchemaSlotTeacher`. They count the same everywhere: conflicts, own schedule, hours (each gets the lektion's full length), the class's staff, writing in the ugeplan and fremmøde. Ask [LessonStaff.cs](../api/Skoleoverblikket.Api/Services/LessonStaff.cs) who is on a lektion instead of comparing `TeacherId` and `AideId`. An absent extra teacher gets a vikar of their own (`WeekPlanSlotSubstitute`), booked under Vikardækning. When people on a lektion change seats, each vikar stays with the person they stand in for (`SubstituteService.FollowStaffAsync`).
 
 ### Conflict detection
 
@@ -95,6 +95,8 @@ Conflicts are detected **in real time** as the admin builds the schema. A confli
 | Teacher double-booking | A teacher, main or extra, is assigned to two different classes at the same time. |
 | Room double-booking | A room is assigned to two different classes at the same time. |
 | Aide double-booking | An aide is assigned to two different classes at the same time. |
+
+Someone who is teacher on one lektion and aide on the other is double-booked too.
 
 Conflicts are shown visually on the grid (highlight the conflicting cell) and in a summary panel. The admin must resolve conflicts before the schema can be marked as complete.
 

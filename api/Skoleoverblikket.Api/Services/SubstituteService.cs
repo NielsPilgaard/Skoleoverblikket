@@ -38,10 +38,27 @@ public sealed record LessonCover(CoverPerson? Teacher, CoverPerson? Aide, IReadO
 		SubstituteSeat.Aide => Aide,
 		_ => ExtraTeachers.GetValueOrDefault(absentStaffId),
 	};
+
+	/// <summary>Whether they already cover someone else on the lektion than the one in this seat.</summary>
+	public bool HasInOtherSeat(Guid substituteId, SubstituteSeat seat, Guid absentStaffId) =>
+		(seat != SubstituteSeat.Teacher && Teacher?.Id == substituteId)
+		|| (seat != SubstituteSeat.Aide && Aide?.Id == substituteId)
+		|| ExtraTeachers.Any(x => x.Value.Id == substituteId && (seat != SubstituteSeat.ExtraTeacher || x.Key != absentStaffId));
 }
 
-/// <summary>One lektion on a date to find free vikar candidates for.</summary>
-public sealed record CandidateLesson(DateOnly Date, Guid SchemaSlotId, TimeOnly Start, TimeOnly End);
+/// <summary>One lektion on a date to find free vikar candidates for, and whose seat they are to take.</summary>
+public sealed record CandidateLesson(
+	DateOnly Date, Guid SchemaSlotId, TimeOnly Start, TimeOnly End, SubstituteSeat Seat, Guid AbsentStaffId);
+
+/// <summary>Who is on a lektion, and in which seat.</summary>
+public sealed record LessonSeats(Guid TeacherId, Guid? AideId, IReadOnlySet<Guid> ExtraTeacherIds)
+{
+	/// <summary>The slot's extra lærere must be loaded.</summary>
+	public static LessonSeats Of(SchemaSlot slot) =>
+		new(slot.TeacherId, slot.AideId, slot.ExtraTeachers.Select(t => t.StaffId).ToHashSet());
+
+	public bool Has(Guid staffId) => staffId == TeacherId || staffId == AideId || ExtraTeacherIds.Contains(staffId);
+}
 
 public enum SetSubstituteResult { Saved, NotFound, SamePersonBothRoles, UnknownStaff, StaffBusy }
 
@@ -102,7 +119,8 @@ public sealed class SubstituteService(AppDbContext db, ITenantContext tenant, We
 	/// <summary>
 	/// Free staff for each lektion on its date, ranked: vikarer first, then everyone else, by name. The
 	/// absent staff member is never a candidate (they are busy by their own absence). The lektion
-	/// itself does not make anyone busy, so its aide can be offered to take over from the teacher.
+	/// itself does not make anyone busy, so its aide can be offered to take over from the teacher, but a
+	/// vikar who already covers someone else on it can't cover this one too.
 	/// Staff and the bookings for every date are each loaded in one go, so the query count is fixed
 	/// however many days and lektioner there are. Results are in the same order as <paramref name="lessons"/>.
 	/// </summary>
@@ -123,6 +141,7 @@ public sealed class SubstituteService(AppDbContext db, ITenantContext tenant, We
 		}
 
 		var bookings = await LoadBookingsAsync(lessons.Select(l => l.Date).Distinct().ToList(), cancellationToken);
+		var covers = await GetAssignmentsAsync(lessons.Select(l => l.SchemaSlotId).Distinct().ToList(), cancellationToken);
 		var bookingsByDate = new Dictionary<DateOnly, DayBookings>();
 		var result = new List<List<AvailableStaffDto>>(lessons.Count);
 		foreach (var lesson in lessons)
@@ -134,7 +153,10 @@ public sealed class SubstituteService(AppDbContext db, ITenantContext tenant, We
 			}
 
 			var conflicts = day.ConflictsAt(lesson.Start, lesson.End, ignoreSchemaSlotId: lesson.SchemaSlotId);
-			result.Add(allStaff.Where(s => !conflicts.ContainsKey(s.Id)).ToList());
+			var cover = CoverOn(covers, lesson.Date, lesson.SchemaSlotId);
+			result.Add(allStaff
+				.Where(s => !conflicts.ContainsKey(s.Id) && cover?.HasInOtherSeat(s.Id, lesson.Seat, lesson.AbsentStaffId) != true)
+				.ToList());
 		}
 
 		return result;
@@ -192,7 +214,10 @@ public sealed class SubstituteService(AppDbContext db, ITenantContext tenant, We
 			var conflicts = await GetConflictsAsync(
 				date, slot.SchemaSlot.TimeSlot.StartTime, slot.SchemaSlot.TimeSlot.EndTime, cancellationToken,
 				ignoreSchemaSlotId: slot.SchemaSlotId);
-			if (newlyAssigned.Any(conflicts.ContainsKey))
+			// The request sets the lærer's and pædagog's seats, so only an extra lærer's vikar can be on the lektion already.
+			if (newlyAssigned.Any(conflicts.ContainsKey)
+				|| await db.WeekPlanSlotSubstitutes.AnyAsync(
+					s => s.WeekPlanSlotId == slotId && newlyAssigned.Contains(s.SubstituteId), cancellationToken))
 			{
 				return (SetSubstituteResult.StaffBusy, null);
 			}
@@ -264,7 +289,8 @@ public sealed class SubstituteService(AppDbContext db, ITenantContext tenant, We
 			await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({lockKey})", cancellationToken);
 
 			var conflicts = await GetConflictsAsync(date, lesson.StartTime, lesson.EndTime, cancellationToken, ignoreSchemaSlotId: schemaSlotId);
-			if (conflicts.ContainsKey(staffId.Value))
+			var cover = CoverOn(await GetAssignmentsAsync([schemaSlotId], cancellationToken), date, schemaSlotId);
+			if (conflicts.ContainsKey(staffId.Value) || cover?.HasInOtherSeat(staffId.Value, seat, absentStaffId) == true)
 			{
 				return AssignLessonResult.CandidateBusy;
 			}
@@ -382,20 +408,26 @@ public sealed class SubstituteService(AppDbContext db, ITenantContext tenant, We
 		await row.ExecuteDeleteAsync(cancellationToken);
 		if (staffId is { } substituteId)
 		{
-			var cover = new WeekPlanSlotSubstitute
-			{
-				TenantId = tenant.TenantId,
-				WeekPlanSlotId = weekPlanSlotId,
-				AbsentStaffId = absentStaffId,
-				SubstituteId = substituteId,
-			};
-			db.WeekPlanSlotSubstitutes.Add(cover);
+			var cover = AddExtraTeacherCover(weekPlanSlotId, absentStaffId, substituteId);
 			await db.SaveChangesAsync(cancellationToken);
 			// The next booking in this request deletes the row in the database, behind EF's back.
 			db.Entry(cover).State = EntityState.Detached;
 		}
 
 		return (true, before);
+	}
+
+	private WeekPlanSlotSubstitute AddExtraTeacherCover(Guid weekPlanSlotId, Guid absentStaffId, Guid substituteId)
+	{
+		var cover = new WeekPlanSlotSubstitute
+		{
+			TenantId = tenant.TenantId,
+			WeekPlanSlotId = weekPlanSlotId,
+			AbsentStaffId = absentStaffId,
+			SubstituteId = substituteId,
+		};
+		db.WeekPlanSlotSubstitutes.Add(cover);
+		return cover;
 	}
 
 	private static void SetSeat(WeekPlanSlot slot, SubstituteSeat seat, Guid? staffId)
@@ -492,21 +524,107 @@ public sealed class SubstituteService(AppDbContext db, ITenantContext tenant, We
 	}
 
 	/// <summary>
-	/// Removes the vikarer from today on for extra lærere who are no longer on these lektioner. Without the lærer there
-	/// is nothing to cover, but the vikar would still count as busy. Call it after saving who is on them.
+	/// Keeps every vikar with the person they stand in for when the staff of these lektioner change, in past weeks too.
+	/// The main lærer's and the pædagog's vikar are stored by seat, so they move along when someone changes seat. When
+	/// someone new takes over a seat from one who leaves, that seat's vikar stays. Vikarer from today on for extra lærere
+	/// who are no longer on the lektion are removed: there is nothing to cover, but they would still count as busy.
+	/// Call it in the transaction that changes the lektioner, after saving them.
 	/// </summary>
-	public async Task ClearForTeachersWhoLeftAsync(IReadOnlyCollection<Guid> schemaSlotIds, CancellationToken cancellationToken)
+	/// <param name="before">Who was on each lektion before the change.</param>
+	public async Task FollowStaffAsync(IReadOnlyDictionary<Guid, LessonSeats> before, CancellationToken cancellationToken)
 	{
-		var left = await db.WeekPlanSlotSubstitutes
-			.Include(s => s.WeekPlanSlot).ThenInclude(w => w.WeekPlan)
-			.Include(s => s.WeekPlanSlot).ThenInclude(w => w.SchemaSlot)
-			.Where(s => schemaSlotIds.Contains(s.WeekPlanSlot.SchemaSlotId)
-				&& !s.WeekPlanSlot.SchemaSlot.ExtraTeachers.Any(t => t.StaffId == s.AbsentStaffId))
+		var ids = before.Keys.ToList();
+		await weekPlans.LockContentAsync(ids, cancellationToken);
+		var slots = await db.WeekPlanSlots
+			.Include(s => s.WeekPlan)
+			.Where(s => ids.Contains(s.SchemaSlotId)
+				&& (s.SubstituteTeacherId != null || s.SubstituteAideId != null || s.ExtraSubstitutes.Any()))
 			.ToListAsync(cancellationToken);
+		if (slots.Count == 0)
+		{
+			return;
+		}
+
+		var after = await db.SchemaSlots
+			.AsNoTracking()
+			.Where(s => ids.Contains(s.Id))
+			.Select(s => new { s.Id, s.Weekday, s.TeacherId, s.AideId, Extra = s.ExtraTeachers.Select(t => t.StaffId).ToList() })
+			.ToDictionaryAsync(s => s.Id, s => (s.Weekday, Seats: new LessonSeats(s.TeacherId, s.AideId, s.Extra.ToHashSet())), cancellationToken);
+		var extraCovers = (await db.WeekPlanSlotSubstitutes
+				.Where(s => ids.Contains(s.WeekPlanSlot.SchemaSlotId))
+				.ToListAsync(cancellationToken))
+			.ToLookup(s => s.WeekPlanSlotId);
+
 		var today = SchoolDayCalendar.Today();
-		db.WeekPlanSlotSubstitutes.RemoveRange(left.Where(s => DateOnly.FromDateTime(ISOWeek.ToDateTime(
-			s.WeekPlanSlot.WeekPlan.IsoYear, s.WeekPlanSlot.WeekPlan.IsoWeek, s.WeekPlanSlot.SchemaSlot.Weekday)) >= today));
+		foreach (var slot in slots)
+		{
+			var (weekday, now) = after[slot.SchemaSlotId];
+			var covers = extraCovers[slot.Id].ToDictionary(c => c.AbsentStaffId, c => c.SubstituteId);
+			MoveSeatCovers(slot, before[slot.SchemaSlotId], now, covers);
+
+			var isPast = DateOnly.FromDateTime(ISOWeek.ToDateTime(slot.WeekPlan.IsoYear, slot.WeekPlan.IsoWeek, weekday)) < today;
+			foreach (var cover in extraCovers[slot.Id])
+			{
+				if (covers.Remove(cover.AbsentStaffId, out var substituteId) && (isPast || now.ExtraTeacherIds.Contains(cover.AbsentStaffId)))
+				{
+					cover.SubstituteId = substituteId;
+				}
+				else
+				{
+					db.WeekPlanSlotSubstitutes.Remove(cover);
+				}
+			}
+
+			foreach (var (absentStaffId, substituteId) in covers.Where(c => isPast || now.ExtraTeacherIds.Contains(c.Key)))
+			{
+				AddExtraTeacherCover(slot.Id, absentStaffId, substituteId);
+			}
+		}
+
 		await db.SaveChangesAsync(cancellationToken);
+	}
+
+	/// <summary>
+	/// Moves the vikarer of those who changed seat between the lærer's and pædagog's seats on <paramref name="slot"/>
+	/// and <paramref name="extraCovers"/>, which is by the absent lærer.
+	/// </summary>
+	private static void MoveSeatCovers(WeekPlanSlot slot, LessonSeats before, LessonSeats now, Dictionary<Guid, Guid> extraCovers)
+	{
+		bool ChangedSeat(Guid? old, Guid? current) => old != current
+			&& ((current is { } c && (before.Has(c) || extraCovers.ContainsKey(c))) || (old is { } o && now.Has(o)));
+		var teacherChanged = ChangedSeat(before.TeacherId, now.TeacherId);
+		var aideChanged = ChangedSeat(before.AideId, now.AideId);
+
+		// Out of both seats first, so two who swap don't overwrite each other.
+		if (teacherChanged && slot.SubstituteTeacherId is { } forTeacher)
+		{
+			extraCovers[before.TeacherId] = forTeacher;
+			slot.SubstituteTeacherId = null;
+		}
+
+		if (aideChanged && before.AideId is { } oldAide && slot.SubstituteAideId is { } forAide)
+		{
+			extraCovers[oldAide] = forAide;
+			slot.SubstituteAideId = null;
+		}
+
+		if (teacherChanged && extraCovers.Remove(now.TeacherId, out var newTeacherCover))
+		{
+			slot.SubstituteTeacherId = newTeacherCover;
+		}
+
+		if (aideChanged && now.AideId is { } newAide && extraCovers.Remove(newAide, out var newAideCover))
+		{
+			slot.SubstituteAideId = newAideCover;
+		}
+	}
+
+	/// <summary>The vikarer on a lektion on a date, from <see cref="GetAssignmentsAsync"/>. Null when it has none.</summary>
+	public static LessonCover? CoverOn(
+		IReadOnlyDictionary<(int IsoYear, int IsoWeek, Guid SchemaSlotId), LessonCover> assignments, DateOnly date, Guid schemaSlotId)
+	{
+		var dateTime = date.ToDateTime(TimeOnly.MinValue);
+		return assignments.GetValueOrDefault((ISOWeek.GetYear(dateTime), ISOWeek.GetWeekOfYear(dateTime), schemaSlotId));
 	}
 
 	/// <summary>Current vikar per (date, lektion) for the given ISO weeks — keyed by week plan.</summary>
@@ -647,7 +765,8 @@ public sealed class SubstituteService(AppDbContext db, ITenantContext tenant, We
 		return released;
 	}
 
-	private static Expression<Func<WeekPlanSlot, bool>> IsCoveredBy(Guid staffId) =>
+	/// <summary>The lektioner, in any week, that the person covers as vikar.</summary>
+	public static Expression<Func<WeekPlanSlot, bool>> IsCoveredBy(Guid staffId) =>
 		s => s.SubstituteTeacherId == staffId || s.SubstituteAideId == staffId || s.ExtraSubstitutes.Any(x => x.SubstituteId == staffId);
 
 	/// <summary>Staff id → why they are busy for a time range on a date.</summary>

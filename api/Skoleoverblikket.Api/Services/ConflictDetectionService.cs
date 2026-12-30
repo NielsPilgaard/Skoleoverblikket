@@ -33,17 +33,21 @@ public sealed record ConflictLesson(
 	Guid TeacherId, string TeacherName, Guid? RoomId, string? RoomName, Guid? AideId, string? AideName,
 	string CourseName, string ClassName, IReadOnlyList<LessonTeacherDto> ExtraTeachers)
 {
-	/// <summary>All its lærere, the main one first.</summary>
-	public IEnumerable<LessonTeacherDto> Teachers => ExtraTeachers.Prepend(new LessonTeacherDto(TeacherId, TeacherName));
+	/// <summary>Everyone on it, once each: its lærere, the main one first, then its pædagog.</summary>
+	public IEnumerable<(Guid Id, string Name, ConflictType Type)> Staff =>
+		ExtraTeachers.Prepend(new LessonTeacherDto(TeacherId, TeacherName))
+			.Select(t => (t.Id, t.Name, Type: ConflictType.TeacherDoubleBooked))
+			.Concat(AideId is { } aideId ? [(aideId, AideName ?? string.Empty, ConflictType.AideDoubleBooked)] : [])
+			.DistinctBy(p => p.Id);
 }
 
 public sealed class ConflictDetectionService(AppDbContext db)
 {
 	/// <summary>
 	/// Every double-booked teacher, room or aide in the schema: two lektioner on the same weekday that overlap in
-	/// clock time. Compares with the skemaer of other classes that run in the same period, not with those running
-	/// today, so next year can be planned. The class's other skemaer don't count: they are drafts or versions, and
-	/// the class only follows one at a time.
+	/// clock time. Someone who is lærer on one and pædagog on the other counts too. Compares with the skemaer of
+	/// other classes that run in the same period, not with those running today, so next year can be planned.
+	/// The class's other skemaer don't count: they are drafts or versions, and the class only follows one at a time.
 	/// </summary>
 	public async Task<IReadOnlyList<ConflictInfo>> DetectAsync(Guid schemaId, CancellationToken cancellationToken = default)
 	{
@@ -68,9 +72,8 @@ public sealed class ConflictDetectionService(AppDbContext db)
 		}
 
 		var weekdays = own.Select(l => l.Weekday).Distinct().ToList();
-		var teacherIds = own.SelectMany(l => l.Teachers).Select(t => t.Id).Distinct().ToList();
+		var staffIds = own.SelectMany(l => l.Staff).Select(p => p.Id).Distinct().ToList();
 		var roomIds = own.Select(l => l.RoomId).OfType<Guid>().Distinct().ToList();
-		var aideIds = own.Select(l => l.AideId).OfType<Guid>().Distinct().ToList();
 		// Other classes' lektioner on days they follow that skema during this one's period.
 		var inUse = (await ActiveSchemas.LoadAsync(db, cancellationToken)).Between(schema.StartDate, schema.EndDate);
 		var others = await db.SchemaSlots
@@ -78,10 +81,10 @@ public sealed class ConflictDetectionService(AppDbContext db)
 			.Where(s => inUse.Contains(s.SchemaId)
 					 && s.Schema.ClassId != schema.ClassId
 					 && weekdays.Contains(s.Weekday)
-					 && (teacherIds.Contains(s.TeacherId)
-						 || s.ExtraTeachers.Any(t => teacherIds.Contains(t.StaffId))
-						 || (s.RoomId != null && roomIds.Contains(s.RoomId.Value))
-						 || (s.AideId != null && aideIds.Contains(s.AideId.Value))))
+					 && (staffIds.Contains(s.TeacherId)
+						 || s.ExtraTeachers.Any(t => staffIds.Contains(t.StaffId))
+						 || (s.AideId != null && staffIds.Contains(s.AideId.Value))
+						 || (s.RoomId != null && roomIds.Contains(s.RoomId.Value))))
 			.Select(ToLesson)
 			.ToListAsync(cancellationToken);
 
@@ -129,19 +132,14 @@ public sealed class ConflictDetectionService(AppDbContext db)
 					continue;
 				}
 
-				foreach (var teacher in a.Teachers.Where(t => b.Teachers.Any(other => other.Id == t.Id)))
+				foreach (var person in a.Staff.Where(p => b.Staff.Any(other => other.Id == p.Id)))
 				{
-					conflicts.Add(Conflict(ConflictType.TeacherDoubleBooked, a, b, teacher.Id, teacher.Name));
+					conflicts.Add(Conflict(person.Type, a, b, person.Id, person.Name));
 				}
 
 				if (a.RoomId is { } roomId && roomId == b.RoomId)
 				{
 					conflicts.Add(Conflict(ConflictType.RoomDoubleBooked, a, b, roomId, a.RoomName));
-				}
-
-				if (a.AideId is { } aideId && aideId == b.AideId)
-				{
-					conflicts.Add(Conflict(ConflictType.AideDoubleBooked, a, b, aideId, a.AideName));
 				}
 			}
 		}

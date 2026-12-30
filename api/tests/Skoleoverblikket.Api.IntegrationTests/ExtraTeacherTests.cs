@@ -6,6 +6,7 @@ using Skoleoverblikket.Api.Controllers;
 using Skoleoverblikket.Api.IntegrationTests.Infrastructure;
 using Skoleoverblikket.Api.Models;
 using Skoleoverblikket.Api.Services;
+using TUnit.Assertions.Enums;
 using static Skoleoverblikket.Api.IntegrationTests.Infrastructure.AbsenceTestKit;
 
 namespace Skoleoverblikket.Api.IntegrationTests;
@@ -79,7 +80,7 @@ public sealed class ExtraTeacherTests(ApiFactory factory)
 	}
 
 	[Test]
-	public async Task ExtraTeacher_IsDoubleBooked_AgainstBothMainAndExtraTeachers()
+	public async Task ExtraTeacher_IsDoubleBooked_AgainstMainAndExtraTeachersAndAides()
 	{
 		var other = await TestDataBuilder.CreateStaffAsync(factory.Services, _kit.TenantId, "Otto Other");
 		foreach (var (name, main, extra) in new[] { ("8.a", _extra.Id, other.Id), ("8.b", other.Id, _extra.Id) })
@@ -89,6 +90,10 @@ public sealed class ExtraTeacherTests(ApiFactory factory)
 				factory.Services, _kit.TenantId, schema.Id, _first.Id, _course, main, DayOfWeek.Monday, extra);
 		}
 
+		var (withAide, aideSchema) = await TestDataBuilder.CreateClassWithSchemaAsync(factory.Services, _kit.TenantId, "8.c");
+		(await _admin.PutAsJsonAsync($"/api/v1/classes/{withAide.Id}/schemas/{aideSchema.Id}/slots",
+			Request(other.Id, _extra.Id), JsonOpts)).EnsureSuccessStatusCode();
+
 		var response = await SaveRawAsync(Request(_main.Id, null, _extra.Id));
 		var conflicts = (await response.Content.ReadFromJsonAsync<SlotsAndConflictsDto>(JsonOpts))!.Conflicts;
 
@@ -96,6 +101,7 @@ public sealed class ExtraTeacherTests(ApiFactory factory)
 		[
 			(ConflictType.TeacherDoubleBooked, "Erik Ekstra", "8.a"),
 			(ConflictType.TeacherDoubleBooked, "Erik Ekstra", "8.b"),
+			(ConflictType.TeacherDoubleBooked, "Erik Ekstra", "8.c"),
 		]);
 	}
 
@@ -240,6 +246,103 @@ public sealed class ExtraTeacherTests(ApiFactory factory)
 	}
 
 	[Test]
+	public async Task ChangingSeats_KeepsEachVikarWithTheirTeacher()
+	{
+		var lesson = await SaveAsync(_main.Id, null, _extra.Id);
+		var mainVikar = await VikarAsync("Vikar Et");
+		var extraVikar = await VikarAsync("Vikar To");
+		var lastWeek = _monday.AddDays(-7);
+		var absences = new List<(Guid Main, Guid Extra)>();
+		foreach (var date in new[] { lastWeek, _monday })
+		{
+			var (mainAbsence, extraAbsence) = (await ReportAsync(_main.Id, date), await ReportAsync(_extra.Id, date));
+			await AssignAsync(mainAbsence, lesson.Id, mainVikar.Id, date);
+			await AssignAsync(extraAbsence, lesson.Id, extraVikar.Id, date);
+			absences.Add((mainAbsence, extraAbsence));
+		}
+
+		async Task AssertCoverAsync(params string?[] expected)
+		{
+			var shown = new List<string?>();
+			foreach (var (main, extra) in absences)
+			{
+				shown.Add((await LessonOfAsync(main)).SubstituteName);
+				shown.Add((await LessonOfAsync(extra)).SubstituteName);
+			}
+
+			await Assert.That(shown).IsEquivalentTo(expected, CollectionOrdering.Matching);
+		}
+
+		await SaveAsync(_extra.Id, null, _main.Id);
+		await AssertCoverAsync("Vikar Et", "Vikar To", "Vikar Et", "Vikar To");
+		await SaveAsync(_main.Id, _extra.Id);
+		await AssertCoverAsync("Vikar Et", "Vikar To", "Vikar Et", "Vikar To");
+
+		// The main lærer leaves and the extra one takes over. Coming back, only what already happened is still there.
+		await SaveAsync(_extra.Id, null);
+		await SaveAsync(_extra.Id, null, _main.Id);
+		await AssertCoverAsync("Vikar Et", "Vikar To", null, "Vikar To");
+	}
+
+	[Test]
+	public async Task Vikar_CannotCoverTwoTeachersOnTheSameLesson()
+	{
+		var lesson = await SaveAsync(_main.Id, null, _extra.Id);
+		var vikar = await VikarAsync("Vikar Et");
+		var mainAbsence = await ReportAsync(_main.Id);
+		var extraAbsence = await ReportAsync(_extra.Id);
+		await AssignAsync(mainAbsence, lesson.Id, vikar.Id);
+
+		// Still a choice where they are booked, but not for the other lærer.
+		await Assert.That((await LessonOfAsync(mainAbsence)).Candidates.Select(c => c.Id)).Contains(vikar.Id);
+		await Assert.That((await LessonOfAsync(extraAbsence)).Candidates.Select(c => c.Id)).DoesNotContain(vikar.Id);
+		await AssignAsync(mainAbsence, lesson.Id, vikar.Id);
+		await AssignAsync(extraAbsence, lesson.Id, vikar.Id, expected: HttpStatusCode.Conflict);
+
+		await AssignAsync(mainAbsence, lesson.Id, null);
+		await AssignAsync(extraAbsence, lesson.Id, vikar.Id);
+		var shown = await WeekPlanLessonAsync(lesson.Id);
+		var inUgeplan = await _admin.PutAsJsonAsync(
+			$"/api/v1/week-plans/{shown.WeekPlanId}/slots/{shown.Id}/substitute", new AssignSubstituteRequest(vikar.Id, null), JsonOpts);
+		await Assert.That(inUgeplan.StatusCode).IsEqualTo(HttpStatusCode.Conflict);
+	}
+
+	[Test]
+	[Arguments(true)]
+	[Arguments(false)]
+	public async Task Vikar_CannotBeDeleted_BeforeTheyAreTakenOffTheUgeplan(bool forExtraTeacher)
+	{
+		var lesson = await SaveAsync(_main.Id, null, _extra.Id);
+		var vikar = await VikarAsync("Vikar Et");
+		var lastWeek = _monday.AddDays(-7);
+		var absence = await ReportAsync(forExtraTeacher ? _extra.Id : _main.Id, lastWeek);
+		await AssignAsync(absence, lesson.Id, vikar.Id, lastWeek);
+
+		await Assert.That((await _admin.DeleteAsync($"/api/v1/staff/{vikar.Id}")).StatusCode).IsEqualTo(HttpStatusCode.Conflict);
+		await Assert.That((await LessonOfAsync(absence)).SubstituteId).IsEqualTo(vikar.Id);
+
+		await AssignAsync(absence, lesson.Id, null, lastWeek);
+		await Assert.That((await _admin.DeleteAsync($"/api/v1/staff/{vikar.Id}")).StatusCode).IsEqualTo(HttpStatusCode.NoContent);
+	}
+
+	[Test]
+	public async Task UndoOfTheSchoolDay_FreesTheVikarOfATeacherItTakesOff()
+	{
+		await SaveAsync(_main.Id, null);
+		var day = new UpsertTimeSlotTemplateRequest(45, new(8, 0), new(8, 45), "1,2,3,4,5", []);
+		(await _admin.PutAsJsonAsync("/api/v1/time-slot-template", day, JsonOpts)).EnsureSuccessStatusCode();
+		var lesson = await SaveAsync(_main.Id, null, _extra.Id);
+		var (vikarClient, vikar) = await _kit.TeacherAsync("extra-undo-vikar", "Vikar Et");
+		await AssignAsync(await ReportAsync(_extra.Id), lesson.Id, vikar.Id);
+		await Assert.That((await SubstitutionsAsync(vikarClient)).Count).IsEqualTo(1);
+
+		(await _admin.PostAsync("/api/v1/time-slot-template/restore", null)).EnsureSuccessStatusCode();
+
+		await Assert.That((await LessonsAsync(_classId, _schemaId)).Single().ExtraTeachers).IsEmpty();
+		await Assert.That(await SubstitutionsAsync(vikarClient)).IsEmpty();
+	}
+
+	[Test]
 	public async Task MovingTheLesson_RemovesTheExtraTeachersVikar_AndSaysSo()
 	{
 		var second = await TestDataBuilder.CreateTimeSlotAsync(factory.Services, _kit.TenantId, new(9, 0), new(9, 45), 2);
@@ -290,10 +393,13 @@ public sealed class ExtraTeacherTests(ApiFactory factory)
 	private async Task<List<SchemaSlotDto>> LessonsAsync(Guid classId, Guid schemaId) =>
 		(await _admin.GetFromJsonAsync<List<SchemaSlotDto>>($"/api/v1/classes/{classId}/schemas/{schemaId}/slots", JsonOpts))!;
 
-	private async Task<Guid> ReportAsync(Guid staffId)
+	private Task<Staff> VikarAsync(string name) =>
+		TestDataBuilder.CreateStaffAsync(factory.Services, _kit.TenantId, name, StaffRole.Substitute);
+
+	private async Task<Guid> ReportAsync(Guid staffId, DateOnly? date = null)
 	{
 		var response = await _admin.PostAsJsonAsync("/api/v1/staff-absences",
-			new ReportStaffAbsenceRequest(staffId, _monday, null, "Syg"), JsonOpts);
+			new ReportStaffAbsenceRequest(staffId, date ?? _monday, null, "Syg"), JsonOpts);
 		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.Created);
 		return (await response.Content.ReadFromJsonAsync<CreatedDto>(JsonOpts))!.Id;
 	}
@@ -301,11 +407,12 @@ public sealed class ExtraTeacherTests(ApiFactory factory)
 	private async Task<AffectedLessonDto> LessonOfAsync(Guid absenceId) =>
 		(await _admin.GetFromJsonAsync<StaffAbsenceDetailDto>($"/api/v1/staff-absences/{absenceId}", JsonOpts))!.Lessons.Single();
 
-	private async Task AssignAsync(Guid absenceId, Guid lessonId, Guid staffId)
+	private async Task AssignAsync(
+		Guid absenceId, Guid lessonId, Guid? staffId, DateOnly? date = null, HttpStatusCode expected = HttpStatusCode.NoContent)
 	{
 		var response = await _admin.PutAsJsonAsync($"/api/v1/staff-absences/{absenceId}/substitute",
-			new AssignAbsenceSubstituteRequest(lessonId, _monday, staffId), JsonOpts);
-		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.NoContent);
+			new AssignAbsenceSubstituteRequest(lessonId, date ?? _monday, staffId), JsonOpts);
+		await Assert.That(response.StatusCode).IsEqualTo(expected);
 	}
 
 	private async Task<List<MySubstitutionDto>> SubstitutionsAsync(HttpClient client) =>

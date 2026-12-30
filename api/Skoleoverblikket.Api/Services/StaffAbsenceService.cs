@@ -299,7 +299,7 @@ public sealed class StaffAbsenceService(
 		}
 
 		var candidates = await substitutes.GetCandidatesAsync(
-			absence.Lessons.Select(l => new CandidateLesson(l.Date, l.Lesson.SchemaSlotId, l.Lesson.StartTime, l.Lesson.EndTime)).ToList(),
+			absence.Lessons.Select(l => ToCandidateLesson(l, absence.StaffId)).ToList(),
 			cancellationToken);
 
 		var lessons = absence.Lessons.Select((l, i) => new AffectedLessonDto(
@@ -361,7 +361,7 @@ public sealed class StaffAbsenceService(
 		var uncovered = absence.Lessons.Where(l => l.SubstituteId is null).ToList();
 		// Pre-filter on availability so lektioner they can't take don't create empty week plans.
 		var candidates = await substitutes.GetCandidatesAsync(
-			uncovered.Select(l => new CandidateLesson(l.Date, l.Lesson.SchemaSlotId, l.Lesson.StartTime, l.Lesson.EndTime)).ToList(),
+			uncovered.Select(l => ToCandidateLesson(l, absence.StaffId)).ToList(),
 			cancellationToken);
 
 		var assigned = new List<(DateOnly Date, Guid SchemaSlotId)>();
@@ -505,7 +505,7 @@ public sealed class StaffAbsenceService(
 					.Where(l => l.Date >= range.Date && l.Date <= range.Last && InWindow(l.Lesson, range))
 					.Select(l =>
 					{
-						var substitute = CurrentSubstitute(assignments, l.Date, l.Lesson, a.StaffId);
+						var substitute = SubstituteService.CoverOn(assignments, l.Date, l.Lesson.SchemaSlotId)?.For(l.Lesson.Seat, a.StaffId);
 						return new LoadedLesson(l.Date, l.Lesson, substitute?.Id, substitute?.Name);
 					})
 					.ToList();
@@ -608,7 +608,7 @@ public sealed class StaffAbsenceService(
 		var assignments = await substitutes.GetAssignmentsAsync(lessons.Select(l => l.Lesson.SchemaSlotId).Distinct().ToList(), cancellationToken);
 		foreach (var (date, lesson) in lessons)
 		{
-			if (CurrentSubstitute(assignments, date, lesson, staffId) is not null)
+			if (SubstituteService.CoverOn(assignments, date, lesson.SchemaSlotId)?.For(lesson.Seat, staffId) is not null)
 			{
 				await substitutes.AssignForLessonAsync(
 					date, lesson.SchemaSlotId, lesson.Seat, staffId, null, notify: false, cancellationToken);
@@ -687,17 +687,8 @@ public sealed class StaffAbsenceService(
 		return result;
 	}
 
-	private static CoverPerson? CurrentSubstitute(
-		Dictionary<(int IsoYear, int IsoWeek, Guid SchemaSlotId), LessonCover> assignments,
-		DateOnly date,
-		LessonRow lesson,
-		Guid absentStaffId)
-	{
-		var dateTime = date.ToDateTime(TimeOnly.MinValue);
-		return assignments
-			.GetValueOrDefault((ISOWeek.GetYear(dateTime), ISOWeek.GetWeekOfYear(dateTime), lesson.SchemaSlotId))
-			?.For(lesson.Seat, absentStaffId);
-	}
+	private static CandidateLesson ToCandidateLesson(LoadedLesson l, Guid absentStaffId) =>
+		new(l.Date, l.Lesson.SchemaSlotId, l.Lesson.StartTime, l.Lesson.EndTime, l.Lesson.Seat, absentStaffId);
 
 	private static string FormatRange(Range range) =>
 		range switch
