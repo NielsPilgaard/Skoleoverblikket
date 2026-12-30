@@ -11,7 +11,7 @@ Built features beyond the core schema planner, with the controllers and services
 - Min konto / account security (`AccountController`, `AccountService`, `SuperAdminLoginsController`, `AccountPage`) — every login changes its password, turns tofaktor (authenticator app or passkey, plus recovery codes) on or off and logs out on all devices through Keycloak application-initiated actions; admins reset a person's tofaktor from the staff, parent and board lists, the superadmin for shared logins. See [task 64](../tasks/64-account-self-service-mfa.md)
 - Parent module (`ParentsController`, `ParentMeController`, `ParentInvitationsController`, `ParentInvitationService`) — parent portal with schema/calendar/ugeplan views
 - Fravær / student absence register (`AbsenceController`, `AttendanceController`, `AbsenceService`, `AbsenceStatsService`) — daily fremmøde per class, three legal categories, parent sick reports and leave requests, quarterly stats with 10%/15% ulovligt flags, retention of current + previous school year (`AbsenceRetentionJob`)
-- Kontakt directory (`ContactDirectoryController`) — role-filtered parent directory with `ShareContactInfo` consent
+- Kontakt directory (`ContactDirectoryController`, `ContactDirectoryService`) — role-filtered parent directory with `ShareContactInfo` consent
 - Kontaktbog (`ContactThreadsController`, `ContactThreadService`) — per-child parent↔teacher message threads
 - Klassechat (`ClassChatController`, `ClassChatService`, `ClassChatAttachmentSweeper`) — one group thread per klasse for its parents, schema staff and admins, with file attachments; membership is derived via `ClassMembershipService`, never stored
 - Beskeder (`MessagesController`, `MessageRecipientService`) — flat inbox for all tenant users with consent rules

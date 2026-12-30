@@ -66,6 +66,7 @@ public static class ServicesExtensions
 		services.AddScoped<SchoolSettingsService>();
 		services.AddScoped<MessageRecipientService>();
 		services.AddScoped<ContactThreadService>();
+		services.AddScoped<ContactDirectoryService>();
 		services.AddScoped<INotificationService, NotificationService>();
 		services.AddSingleton<NotificationEmailQueue>();
 		services.AddHostedService(sp => sp.GetRequiredService<NotificationEmailQueue>());
