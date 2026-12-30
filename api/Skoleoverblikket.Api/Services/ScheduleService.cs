@@ -22,7 +22,7 @@ public sealed class ScheduleService(AppDbContext db)
 			? await ActiveSlotsAsync(s => s.Schema.ClassId == classId, cancellationToken)
 			: null;
 
-	/// <summary>Lektioner the staff member teaches or assists in. Null when the staff member does not exist.</summary>
+	/// <summary>Lektioner the staff member is on. Null when the staff member does not exist.</summary>
 	public async Task<List<ScheduleSlotDto>?> GetStaffScheduleAsync(Guid staffId, CancellationToken cancellationToken) =>
 		await db.Staff.AnyAsync(s => s.Id == staffId, cancellationToken)
 			? await ActiveSlotsAsync(LessonStaff.Includes(staffId), cancellationToken)
@@ -35,8 +35,8 @@ public sealed class ScheduleService(AppDbContext db)
 			: null;
 
 	/// <summary>
-	/// Weekly hours for everyone on a lektion in the skemaer the classes follow today, by name. All of a lektion's
-	/// lærere get its full length.
+	/// Weekly hours for everyone on a lektion in the skemaer the classes follow today, by name. All of them get its
+	/// full length.
 	/// </summary>
 	public async Task<List<HoursPerStaff>> GetHoursPerStaffAsync(CancellationToken cancellationToken)
 	{
@@ -49,17 +49,11 @@ public sealed class ScheduleService(AppDbContext db)
 			{
 				s.TimeSlot.StartTime,
 				s.TimeSlot.EndTime,
-				s.TeacherId,
-				s.AideId,
-				Extra = s.ExtraTeachers.Select(t => t.StaffId).ToList(),
+				StaffIds = s.Staff.Select(t => t.StaffId).ToList(),
 			})
 			.ToListAsync(cancellationToken);
 		var hoursById = lessons
-			.SelectMany(l => l.Extra
-				.Append(l.TeacherId)
-				.Concat(l.AideId is { } aideId ? [aideId] : [])
-				.Distinct()
-				.Select(id => (StaffId: id, (l.EndTime - l.StartTime).TotalHours)))
+			.SelectMany(l => l.StaffIds.Select(id => (StaffId: id, (l.EndTime - l.StartTime).TotalHours)))
 			.GroupBy(l => l.StaffId, l => l.TotalHours)
 			.ToDictionary(g => g.Key, g => Math.Round(g.Sum(), 2));
 		var staff = await db.Staff
@@ -95,11 +89,7 @@ public sealed class ScheduleService(AppDbContext db)
 				s.SchemaId,
 				s.RoomId,
 				s.Room != null ? s.Room.Name : null,
-				s.AideId,
-				s.Aide != null ? s.Aide.Name : null,
-				s.TeacherId,
-				s.Teacher.Name,
-				s.ExtraTeachers.OrderBy(t => t.Staff.Name).Select(t => new LessonTeacherDto(t.StaffId, t.Staff.Name)).ToList()))
+				s.Staff.OrderBy(t => t.Position).Select(t => new LessonPersonDto(t.StaffId, t.Staff.Name)).ToList()))
 			.ToListAsync(cancellationToken);
 	}
 }

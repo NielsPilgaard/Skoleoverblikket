@@ -17,9 +17,7 @@ export interface ParentWeekPlanSlot {
   description?: string | null
   lektier?: string | null
   files?: { id: string; fileName: string; url: string }[]
-  substituteTeacherName?: string | null
-  substituteAideName?: string | null
-  extraSubstituteNames?: string[]
+  substituteNames?: string[]
 }
 
 export interface ParentWeekPlanData {

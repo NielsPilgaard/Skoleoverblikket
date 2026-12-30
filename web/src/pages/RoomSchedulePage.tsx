@@ -7,7 +7,7 @@ import {
 import type { ScheduleSlotDto } from '../api/client'
 import { buildSlotGrid, buildTimeAxis } from '../lib/timeAxis'
 import { WEEKDAYS } from '../lib/weekdays'
-import { teacherNames } from '../lib/lessonStaff'
+import { staffNames } from '../lib/lessonStaff'
 
 export default function RoomSchedulePage() {
   const { roomId } = useParams<{ roomId: string }>()
@@ -159,10 +159,8 @@ export default function RoomSchedulePage() {
                               {slot.courseName}
                             </p>
                             <p className="text-xs text-gray-500 truncate">{slot.className}</p>
-                            {slot.teacherName && (
-                              <p className="text-xs text-gray-400">
-                                {teacherNames(slot).join(', ')}
-                              </p>
+                            {staffNames(slot) && (
+                              <p className="text-xs text-gray-400">{staffNames(slot)}</p>
                             )}
                           </div>
                         ))}

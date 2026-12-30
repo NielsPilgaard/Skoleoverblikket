@@ -5,8 +5,8 @@ using Skoleoverblikket.Api.Data;
 namespace Skoleoverblikket.Api.Models;
 
 /// <summary>
-/// The vikar for one of a lektion's extra lærere (<see cref="SchemaSlotTeacher"/>) in one week. Names the absent
-/// lærer, not the row that puts them on the lektion, so past weeks still say who taught after they leave it.
+/// The vikar for one person on a lektion in one week. Names the absent person, not the row that puts them on the
+/// lektion (<see cref="SchemaSlotStaff"/>), so past weeks still say who taught after they leave it.
 /// </summary>
 public sealed class WeekPlanSlotSubstitute : ITenantScoped, IEntityTypeConfiguration<WeekPlanSlotSubstitute>
 {
@@ -24,7 +24,7 @@ public sealed class WeekPlanSlotSubstitute : ITenantScoped, IEntityTypeConfigura
 	public void Configure(EntityTypeBuilder<WeekPlanSlotSubstitute> builder)
 	{
 		builder.HasKey(s => new { s.WeekPlanSlotId, s.AbsentStaffId });
-		builder.HasOne(s => s.WeekPlanSlot).WithMany(w => w.ExtraSubstitutes).HasForeignKey(s => s.WeekPlanSlotId).OnDelete(DeleteBehavior.Cascade);
+		builder.HasOne(s => s.WeekPlanSlot).WithMany(w => w.Substitutes).HasForeignKey(s => s.WeekPlanSlotId).OnDelete(DeleteBehavior.Cascade);
 		builder.HasOne(s => s.AbsentStaff).WithMany().HasForeignKey(s => s.AbsentStaffId).OnDelete(DeleteBehavior.Cascade);
 		builder.HasOne(s => s.Substitute).WithMany().HasForeignKey(s => s.SubstituteId).OnDelete(DeleteBehavior.Restrict);
 	}

@@ -58,8 +58,7 @@ Schools that don't use fixed breaks can skip the break questions entirely — th
 |---|---|---|
 | Class | Klasse | A group of students (e.g. 2.b, 5.a, 9.a). Each class has its own schema. |
 | Course | Fag | A subject (e.g. dansk, matematik, idræt). Courses are taught by teachers. |
-| Teacher | Lærer | A staff member who teaches one or more courses. |
-| Aide | Pædagog / vikar | A support staff member who assists in lessons. |
+| Staff member | Lærer, pædagog or vikar | Someone who can be on a lesson. Their role only decides how they are labelled. |
 | Room | Lokale | A physical location (e.g. "Lokale 12", "Gymnastiksalen", "Musiklokalet"). |
 | Time slot | Lektion | A time period in the weekly grid (e.g. Monday 8:00–8:45). |
 
@@ -73,18 +72,20 @@ The schema builder is the primary admin interface. It displays a weekly grid for
 
 - **Columns**: weekdays (Monday–Friday, configurable)
 - **Rows**: time slots (inherited from school default or overridden per class)
-- **Cells**: each cell represents one lesson. A cell is assigned a **course**, a **teacher**, and optionally **more teachers**, a **room** and/or an **aide**.
+- **Cells**: each cell represents one lesson. A cell is assigned a **course**, **one or more staff members**, and optionally a **room**.
 
 ### Assigning lessons
 
 Admin fills cells by selecting:
 1. Course (required)
-2. Teacher (required)
-3. More teachers (optional, **+ Tilføj lærer**), for example in projektundervisning
-4. Room (optional but recommended)
-5. Aide (optional)
+2. Staff (**Personale**, at least one). **+ Tilføj person** adds another, for example in projektundervisning or when a pædagog joins
+3. Room (optional but recommended)
 
-`SchemaSlot.TeacherId` is the main teacher, and the others are in `SchemaSlotTeacher`. They count the same everywhere: conflicts, own schedule, hours (each gets the lektion's full length), the class's staff, writing in the ugeplan and fremmøde. Ask [LessonStaff.cs](../api/Skoleoverblikket.Api/Services/LessonStaff.cs) who is on a lektion instead of comparing `TeacherId` and `AideId`. An absent extra teacher gets a vikar of their own (`WeekPlanSlotSubstitute`), booked under Vikardækning. When people on a lektion change seats, each vikar stays with the person they stand in for (`SubstituteService.FollowStaffAsync`).
+A lektion has one list of people, `SchemaSlotStaff`, and there is no main teacher. Everyone on it counts the same: conflicts, own schedule, hours (each gets the lektion's full length), the class's staff, writing in the ugeplan and fremmøde. The list keeps its order, so the person picked first is shown first in the skema and in print. Use [LessonStaff.cs](../api/Skoleoverblikket.Api/Services/LessonStaff.cs) to ask who is on a lektion and to change it.
+
+### Vikarer
+
+A vikar stands in for one person on one lektion in one week (`WeekPlanSlotSubstitute`, keyed by the absent person). They are booked from the ugeplan (**Tildel vikar**) or from **Vikardækning**, and `SubstituteService` is the only writer. When someone is taken off a lektion, their vikarer from today on are removed, since there is nobody left to cover, and the skema names them so the school can tell them. Past weeks keep theirs, because that is who taught. One vikar covers one person per lektion.
 
 ### Conflict detection
 
@@ -92,11 +93,8 @@ Conflicts are detected **in real time** as the admin builds the schema. A confli
 
 | Conflict type | Description |
 |---|---|
-| Teacher double-booking | A teacher, main or extra, is assigned to two different classes at the same time. |
+| Staff double-booking | Someone is assigned to two different classes at the same time, whatever their role. |
 | Room double-booking | A room is assigned to two different classes at the same time. |
-| Aide double-booking | An aide is assigned to two different classes at the same time. |
-
-Someone who is teacher on one lektion and aide on the other is double-booked too.
 
 Conflicts are shown visually on the grid (highlight the conflicting cell) and in a summary panel. The admin must resolve conflicts before the schema can be marked as complete.
 
@@ -148,9 +146,8 @@ Files (PDFs, documents, images) can be uploaded and linked to courses.
 | Stat | Description |
 |---|---|
 | Hours per course per class | How many hours of dansk does 5.a have this week? Towards minimumstimetal. |
-| Hours per teacher | How many teaching hours does Thomas have this week? |
-| Hours per aide | How many hours is Mikkel scheduled for? |
-| Unassigned slots | Which class has time slots without a course/teacher assigned? |
+| Hours per staff member | How many hours are Thomas and Mikkel scheduled for this week? |
+| Unassigned slots | Which class has time slots without a lesson assigned? |
 
 Stats are shown on the admin dashboard and are exportable.
 

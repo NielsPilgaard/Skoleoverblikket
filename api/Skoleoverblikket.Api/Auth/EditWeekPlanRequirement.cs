@@ -16,7 +16,7 @@ public sealed class EditWeekPlanRequirement : IAuthorizationRequirement { }
 ///   3. No staff row → deny.
 ///   4. No ClassPermission rows for this class → open (no restrictions set).
 ///   5. Staff has a ClassPermission row for this class → allow.
-///   6. Staff is the Teacher or Aide on the requested SchemaSlot → allow (own lesson).
+///   6. Staff is on the requested SchemaSlot → allow (own lesson).
 ///   7. Otherwise → deny.
 /// </summary>
 public sealed class EditWeekPlanAuthorizationHandler(AppDbContext db, ITenantContext tenant)
@@ -68,7 +68,7 @@ public sealed class EditWeekPlanAuthorizationHandler(AppDbContext db, ITenantCon
 			return;
 		}
 
-		// Teacher or aide assigned to the specific schema slot can edit that slot.
+		// Anyone on the specific schema slot can edit that slot.
 		var isAssigned = await db.SchemaSlots
 			.Where(LessonStaff.Includes(staff.Id))
 			.AnyAsync(s => s.Id == resource.SchemaSlotId);

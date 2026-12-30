@@ -20,9 +20,8 @@ const REASONS: Record<LeftOutReason, string> = {
 }
 
 const RESOURCES: Record<string, string> = {
-  TeacherDoubleBooked: 'Lærer',
+  StaffDoubleBooked: 'Medarbejder',
   RoomDoubleBooked: 'Lokale',
-  AideDoubleBooked: 'Pædagog',
 }
 
 const shortDate = (iso: string) =>
@@ -32,8 +31,7 @@ const lessonText = (l: ScheduleImportLessonDto) =>
   [
     `${weekdayLabel(l.weekday)} ${l.startTime.slice(0, 5)}`,
     l.courseName,
-    [l.teacherName, ...(l.extraTeacherNames ?? [])].join(', '),
-    l.aideName,
+    (l.staffNames ?? []).join(', '),
     l.roomName,
   ]
     .filter(Boolean)

@@ -745,9 +745,7 @@ public sealed class AbsenceService(
 				s.Schema.ClassId,
 				s.TimeSlot.StartTime,
 				s.TimeSlot.EndTime,
-				s.TeacherId,
-				s.AideId,
-				ExtraTeacherIds = s.ExtraTeachers.Select(t => t.StaffId).ToList(),
+				StaffIds = s.Staff.Select(t => t.StaffId).ToList(),
 				CourseName = s.Course.Name,
 			})
 			.ToListAsync(cancellationToken);
@@ -760,13 +758,11 @@ public sealed class AbsenceService(
 			.Where(w => w.WeekPlan.IsoYear == isoYear
 					 && w.WeekPlan.IsoWeek == isoWeek
 					 && w.SchemaSlot.Weekday == today.DayOfWeek
-					 && (w.SubstituteTeacherId != null || w.SubstituteAideId != null || w.OverrideCourseId != null || w.ExtraSubstitutes.Any()))
+					 && (w.OverrideCourseId != null || w.Substitutes.Any()))
 			.Select(w => new
 			{
 				w.SchemaSlotId,
-				w.SubstituteTeacherId,
-				w.SubstituteAideId,
-				ExtraSubstitutes = w.ExtraSubstitutes.Select(x => new { x.AbsentStaffId, x.SubstituteId }).ToList(),
+				Substitutes = w.Substitutes.Select(x => new { x.AbsentStaffId, x.SubstituteId }).ToList(),
 				OverrideCourseName = w.OverrideCourse != null ? w.OverrideCourse.Name : null,
 			})
 			.ToListAsync(cancellationToken))
@@ -777,17 +773,14 @@ public sealed class AbsenceService(
 			.Select(l =>
 			{
 				var change = weekChanges.GetValueOrDefault(l.Id);
-				var teacher = change?.SubstituteTeacherId ?? l.TeacherId;
-				var aide = change?.SubstituteAideId ?? l.AideId;
-				var extraTeachers = l.ExtraTeacherIds
-					.Select(id => change?.ExtraSubstitutes.Find(x => x.AbsentStaffId == id)?.SubstituteId ?? id);
+				var present = l.StaffIds.Select(id => change?.Substitutes.Find(x => x.AbsentStaffId == id)?.SubstituteId ?? id);
 				return new
 				{
 					l.ClassId,
 					l.StartTime,
 					l.EndTime,
 					CourseName = change?.OverrideCourseName ?? l.CourseName,
-					IsMine = teacher == staffId || aide == staffId || extraTeachers.Contains(staffId.Value),
+					IsMine = present.Contains(staffId.Value),
 				};
 			})
 			.Where(l => l.IsMine)
@@ -1173,7 +1166,7 @@ public sealed class AbsenceService(
 			w.WeekPlan.IsoYear == isoYear
 			&& w.WeekPlan.IsoWeek == isoWeek
 			&& lessonIds.Contains(w.SchemaSlotId)
-			&& (w.SubstituteTeacherId == staffId || w.SubstituteAideId == staffId || w.ExtraSubstitutes.Any(x => x.SubstituteId == staffId)),
+			&& w.Substitutes.Any(x => x.SubstituteId == staffId),
 			cancellationToken);
 	}
 

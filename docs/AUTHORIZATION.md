@@ -131,9 +131,9 @@ When ClassPermission rows exist for any class, the class list is filtered for no
 
 ### Week plan writes (`EditWeekPlan`)
 
-`WeekPlanController` writes use the `EditWeekPlan` policy (`EditWeekPlanAuthorizationHandler`). It follows the `EditClass` steps 1–5 above, plus one more: in a restricted class, a teacher or aide on the schema slot being written may still edit that slot.
+`WeekPlanController` writes use the `EditWeekPlan` policy (`EditWeekPlanAuthorizationHandler`). It follows the `EditClass` steps 1–5 above, plus one more: in a restricted class, anyone on the schema slot being written may still edit that slot.
 
-A staff member can appear in a schema slot (as one of its teachers or its aide) without having a `ClassPermission` row for that class. In that case:
+A staff member can appear in a schema slot (as one of the people on it) without having a `ClassPermission` row for that class. In that case:
 
 - They **can** read the week plan for that class — any staff member can read any class's week plan, without a class permission
 - They **cannot** edit the underlying schema (no `EditClass` access) — they would need an explicit `ClassPermission` row for that class
@@ -194,7 +194,7 @@ A bare `[Authorize]` admits any login: parents, board members and logins with no
 | `GET/POST/DELETE /api/v1/classes/{id}/permissions` | `[Authorize(Roles = "admin")]` | |
 | Schema mutations (`SchemasController` writes) | `EditClass` policy | Enforces ClassPermission logic |
 | `GET /api/v1/classes/{id}/week-plan` | `[Authorize(Roles = "staff,parent")]` + `ParentClassAccess` | Staff: any class. Parents: only their children's classes. Board: 403 |
-| `PUT /api/v1/classes/{id}/week-plan/slots`, `PUT …/notes` | `EditWeekPlan` policy | `EditClass` rules plus the slot's own teachers or aide |
+| `PUT /api/v1/classes/{id}/week-plan/slots`, `PUT …/notes` | `EditWeekPlan` policy | `EditClass` rules plus anyone on the slot |
 | `POST/DELETE /api/v1/classes/{id}/week-plan/slots/{slotId}/files` | `EditWeekPlan` policy | |
 | `POST /api/v1/absence`, `GET mine`, `DELETE {id}` | `[Authorize(Roles = "parent")]` | Own children only, checked in `AbsenceService` |
 | `GET /api/v1/absence`, `GET stats` | `[Authorize(Roles = "staff")]` | Filtered to classes the caller passes `EditClass` for (admins: all) |

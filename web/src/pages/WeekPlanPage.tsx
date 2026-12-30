@@ -13,7 +13,7 @@ import {
   getApiV1CoursesOptions,
   getApiV1ClassesOptions,
 } from '../api/generated/@tanstack/react-query.gen'
-import type { ClassDto } from '../api/client'
+import type { ClassDto, WeekPlanPersonDto } from '../api/client'
 import { usePageTitle } from '../hooks/usePageTitle'
 import { AssignSubstitutePanel } from '../components/substitute/AssignSubstitutePanel'
 import { useWeekNavigation } from '../hooks/useWeekNavigation'
@@ -42,11 +42,8 @@ interface WeekPlanSlotDto {
   description: string | null
   lektier: string | null
   files: WeekPlanSlotFileDto[]
-  substituteTeacherId: string | null
-  substituteTeacherName: string | null
-  substituteAideId: string | null
-  substituteAideName: string | null
-  extraSubstituteNames: string[]
+  substituteNames: string[]
+  staff: WeekPlanPersonDto[]
   weekPlanId: string
 }
 
@@ -355,6 +352,7 @@ export default function WeekPlanPage() {
         </div>
         <WeekStepper
           {...stepper}
+          nextTestId="weekplan-next-week"
           jumps={[weekJump]}
           className="min-w-48 flex-1 max-w-xs order-last md:order-none basis-full md:basis-auto"
         />
@@ -662,11 +660,7 @@ export default function WeekPlanPage() {
               courseName={slot.courseName}
               weekdayLabel={WEEKDAYS[WEEKDAY_KEYS.indexOf(slot.weekday)] ?? ''}
               startTime={slot.startTime}
-              currentSubstituteTeacherId={slot.substituteTeacherId}
-              currentSubstituteTeacherName={slot.substituteTeacherName}
-              currentSubstituteAideId={slot.substituteAideId}
-              currentSubstituteAideName={slot.substituteAideName}
-              extraSubstituteNames={slot.extraSubstituteNames}
+              staff={slot.staff}
               schemaId={schemaId}
               onClose={() => setSubstituteSchemaSlotId(null)}
             />

@@ -7,7 +7,7 @@ tags: ['product', 'schema-planner']
 supersedes: ''
 superseded_by: ''
 description: >-
-  Teacher/room/aide double-booking is detected in real time as the admin
+  Staff/room double-booking is detected in real time as the admin
   assigns lessons, comparing actual clock-time overlap rather than time slot
   index — this is the core value proposition of the product.
 ---
@@ -16,7 +16,7 @@ description: >-
 
 ## TL;DR
 
-The schema builder validates teacher, room, and aide double-booking in real time as lessons are assigned — not after saving. Because classes can have different (unaligned) time slot structures, conflicts are detected by comparing actual clock-time overlap, not matching slot indices. This is the core value proposition of the product.
+The schema builder validates staff and room double-booking in real time as lessons are assigned — not after saving. Because classes can have different (unaligned) time slot structures, conflicts are detected by comparing actual clock-time overlap, not matching slot indices. This is the core value proposition of the product.
 
 ## Status
 
@@ -28,7 +28,7 @@ Manual conflict detection is the #1 pain point schools face when building schedu
 
 ## Decision
 
-Conflicts (teacher double-booking, room double-booking, aide double-booking) are shown immediately as the admin assigns a lesson — not after saving.
+Conflicts (staff double-booking, room double-booking) are shown immediately as the admin assigns a lesson — not after saving.
 
 ## Consequences
 

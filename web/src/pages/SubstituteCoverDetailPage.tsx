@@ -251,9 +251,6 @@ export default function SubstituteCoverDetailPage() {
                     {l.startTime.slice(0, 5)}–{l.endTime.slice(0, 5)} · {l.className} ·{' '}
                     {l.courseName}
                   </p>
-                  <p className="text-xs text-gray-500">
-                    {l.seat === 'Aide' ? 'Som pædagog' : 'Som lærer'}
-                  </p>
                 </div>
                 {l.substituteId ? (
                   <div className="flex items-center gap-2">

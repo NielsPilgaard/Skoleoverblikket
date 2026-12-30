@@ -45,7 +45,7 @@ import {
 import type {
   SchemaDetailDto,
   SlotsAndConflictsDto,
-  MovedSlotDto,
+  SavedSlotDto,
   RemovedSubstituteDto,
   TimeSlotDto,
   CourseDto,
@@ -56,12 +56,13 @@ import type {
 } from '../api/client'
 import { Select } from '../components/ui/select'
 import { formatLongDate } from '../lib/absence'
-import { teacherNames } from '../lib/lessonStaff'
+import { staffNames } from '../lib/lessonStaff'
 import { problemDetail } from '../lib/problem'
+import { STAFF_ROLE_LABELS } from '../lib/staffRole'
 import { WEEKDAY_KEYS, WEEKDAY_LABELS, weekdayLabel } from '../lib/weekdays'
 
 const SESSION_KEY_COURSE = 'schema-last-courseId'
-const SESSION_KEY_TEACHER = 'schema-last-teacherId'
+const SESSION_KEY_PERSON = 'schema-last-staffId'
 
 const COURSE_COLORS = [
   'bg-blue-100 text-blue-800 border-blue-200',
@@ -106,6 +107,7 @@ function decodeDragId(id: string): { timeSlotId: string; weekday: number } {
 
 interface SelectFieldProps {
   label: string
+  hideLabel?: boolean
   required?: boolean
   options: { id: string; label: string }[]
   value: string
@@ -117,6 +119,7 @@ interface SelectFieldProps {
 
 function SelectField({
   label,
+  hideLabel,
   required,
   options,
   value,
@@ -128,6 +131,7 @@ function SelectField({
   return (
     <Select
       label={required ? `${label} *` : label}
+      hideLabel={hideLabel}
       options={[
         { value: '', label: emptyLabel },
         ...options.map((o) => ({ value: o.id, label: o.label })),
@@ -149,6 +153,23 @@ function SelectField({
 
 // ─── Assignment panel ────────────────────────────────────────────────────────
 
+const STAFF_ROLE_ORDER = Object.keys(STAFF_ROLE_LABELS)
+
+/** Lærere first, since most lektioner have one, then pædagoger and vikarer with their role shown. */
+function personOptions(staff: StaffDto[]) {
+  return [...staff]
+    .sort(
+      (a, b) =>
+        STAFF_ROLE_ORDER.indexOf(a.role) - STAFF_ROLE_ORDER.indexOf(b.role) ||
+        a.name.localeCompare(b.name, 'da')
+    )
+    .map((s) => ({
+      id: s.id,
+      label:
+        s.role === 'Teacher' ? s.name : `${s.name} (${STAFF_ROLE_LABELS[s.role].toLowerCase()})`,
+    }))
+}
+
 interface AssignmentPanelProps {
   classId: string
   schemaId: string
@@ -162,7 +183,7 @@ interface AssignmentPanelProps {
   onCourseChange?: (courseId: string) => void
   onClose: () => void
   onDeleted: () => void
-  onSaved: (updated: SlotsAndConflictsDto) => void
+  onSaved: (updated: SavedSlotDto) => void
 }
 
 function AssignmentPanel({
@@ -192,33 +213,21 @@ function AssignmentPanel({
     return () => document.removeEventListener('keydown', handleKeyDown)
   }, [onClose])
 
-  const [teacherId, setTeacherId] = useState(
-    existing?.teacherId ?? sessionStorage.getItem(SESSION_KEY_TEACHER) ?? ''
-  )
   const [roomId, setRoomId] = useState(existing?.roomId ?? '')
-  const [aideId, setAideId] = useState(existing?.aideId ?? '')
-
-  // One entry per select below the main lærer, '' until someone is picked.
-  const [extraTeacherIds, setExtraTeacherIds] = useState<string[]>(
-    existing?.extraTeachers?.map((t) => t.id) ?? []
+  // One entry per select, '' until someone is picked.
+  const [people, setPeople] = useState<string[]>(
+    existing?.staff?.map((p) => p.id) ?? [sessionStorage.getItem(SESSION_KEY_PERSON) ?? '']
   )
-
-  const teachers = staff.filter((s) => s.role === 'Teacher')
-  /** Lærere not picked in another select, and whoever has this one: an import can put a pædagog here. */
-  const extraTeacherOptions = (own: string) =>
-    staff.filter(
-      (s) =>
-        s.id === own ||
-        (s.role === 'Teacher' && s.id !== teacherId && !extraTeacherIds.includes(s.id ?? ''))
-    )
-  const aides = staff.filter((s) => s.role === 'Aide' || s.role === 'Substitute')
+  const staffIds = people.filter((id) => staff.some((s) => s.id === id))
+  const canSave = !!courseId && staffIds.length > 0
+  const options = personOptions(staff)
 
   const saveMutation = useMutation({
     ...putApiV1ClassesByClassIdSchemasBySchemaIdSlotsMutation(),
     onSuccess: (data) => {
       sessionStorage.setItem(SESSION_KEY_COURSE, courseId)
-      sessionStorage.setItem(SESSION_KEY_TEACHER, teacherId)
-      onSaved(data as SlotsAndConflictsDto)
+      sessionStorage.setItem(SESSION_KEY_PERSON, staffIds[0])
+      onSaved(data as SavedSlotDto)
     },
   })
 
@@ -229,17 +238,15 @@ function AssignmentPanel({
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    if (!(courseId && teacherId) || saveMutation.isPending) return
+    if (!canSave || saveMutation.isPending) return
     saveMutation.mutate({
       path: { classId, schemaId },
       body: {
         timeSlotId,
         weekday: WEEKDAY_KEYS[weekday - 1],
         courseId,
-        teacherId,
         roomId: roomId || null,
-        aideId: aideId || null,
-        extraTeacherIds: extraTeacherIds.filter(Boolean),
+        staffIds,
       },
     })
   }
@@ -289,51 +296,45 @@ function AssignmentPanel({
             emptyLabel="Vælg fag..."
             data-testid="slot-course-input"
           />
-          <SelectField
-            label="Lærer"
-            required
-            options={teachers.map((s) => ({ id: s.id ?? '', label: s.name ?? '' }))}
-            value={teacherId}
-            onChange={(id) => setTeacherId(id)}
-            emptyLabel="Vælg lærer..."
-            data-testid="slot-teacher-input"
-          />
-          {extraTeacherIds.map((id, i) => (
-            <div key={i} className="flex items-end gap-2">
-              <div className="flex-1 min-w-0">
-                <SelectField
-                  label={`Lærer ${i + 2}`}
-                  options={extraTeacherOptions(id).map((s) => ({
-                    id: s.id ?? '',
-                    label: s.name ?? '',
-                  }))}
-                  value={id}
-                  onChange={(picked) =>
-                    setExtraTeacherIds((ids) => ids.map((old, j) => (j === i ? picked : old)))
-                  }
-                  emptyLabel="Vælg lærer..."
-                  data-testid={`slot-extra-teacher-input-${i}`}
-                />
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-bold text-gray-800 mb-1">Personale *</legend>
+            {people.map((id, i) => (
+              <div key={i} className="flex items-center gap-2">
+                <div className="flex-1 min-w-0">
+                  <SelectField
+                    label={`Person ${i + 1}`}
+                    hideLabel
+                    options={options.filter((o) => o.id === id || !people.includes(o.id))}
+                    value={id}
+                    onChange={(picked) =>
+                      setPeople((ids) => ids.map((old, j) => (j === i ? picked : old)))
+                    }
+                    emptyLabel="Vælg person..."
+                    data-testid={`slot-person-${i}`}
+                  />
+                </div>
+                {people.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => setPeople((ids) => ids.filter((_, j) => j !== i))}
+                    aria-label={`Fjern person ${i + 1}`}
+                    data-testid={`slot-person-remove-${i}`}
+                    className="min-h-11 px-3 text-sm text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                  >
+                    Fjern
+                  </button>
+                )}
               </div>
-              <button
-                type="button"
-                onClick={() => setExtraTeacherIds((ids) => ids.filter((_, j) => j !== i))}
-                aria-label={`Fjern lærer ${i + 2}`}
-                data-testid={`slot-extra-teacher-remove-${i}`}
-                className="min-h-11 px-3 text-sm text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-              >
-                Fjern
-              </button>
-            </div>
-          ))}
-          <button
-            type="button"
-            onClick={() => setExtraTeacherIds((ids) => [...ids, ''])}
-            data-testid="slot-add-teacher"
-            className="-mt-2 min-h-11 text-sm font-medium text-brand-600 hover:text-brand-700"
-          >
-            + Tilføj lærer
-          </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => setPeople((ids) => [...ids, ''])}
+              data-testid="slot-add-person"
+              className="min-h-11 text-sm font-medium text-brand-600 hover:text-brand-700"
+            >
+              + Tilføj person
+            </button>
+          </fieldset>
           <SelectField
             label="Lokale"
             options={rooms.map((r) => ({ id: r.id ?? '', label: r.name ?? '' }))}
@@ -342,16 +343,10 @@ function AssignmentPanel({
             emptyLabel="Intet lokale"
             data-testid="slot-room-input"
           />
-          <SelectField
-            label="Pædagog / Vikar"
-            options={aides.map((s) => ({ id: s.id ?? '', label: s.name ?? '' }))}
-            value={aideId}
-            onChange={(id) => setAideId(id)}
-            emptyLabel="Ingen"
-            data-testid="slot-aide-input"
-          />
           {(saveMutation.isError || deleteMutation.isError) && (
-            <p className="text-sm text-red-600">Der opstod en fejl. Prøv igen.</p>
+            <p className="text-sm text-red-600">
+              {problemDetail(saveMutation.error) ?? 'Der opstod en fejl. Prøv igen.'}
+            </p>
           )}
         </div>
 
@@ -381,7 +376,7 @@ function AssignmentPanel({
             </button>
             <button
               type="submit"
-              disabled={!(courseId && teacherId) || saveMutation.isPending}
+              disabled={!canSave || saveMutation.isPending}
               data-testid="slot-save"
               className="px-4 py-2 text-sm bg-brand-600 text-white rounded-lg hover:bg-brand-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             >
@@ -426,9 +421,8 @@ interface SlotCardProps {
 }
 
 function SlotCard({ slot, isConflict, colorClass, colorStyle, isDragging }: SlotCardProps) {
-  const names = teacherNames(slot)
-  const teachers = names.join(', ')
-  const initials = names.map(deriveInitials).join(' ')
+  const people = staffNames(slot)
+  const initials = (slot.staff ?? []).map((p) => deriveInitials(p.name)).join(' ')
   if (isConflict) {
     return (
       <div
@@ -455,10 +449,10 @@ function SlotCard({ slot, isConflict, colorClass, colorStyle, isDragging }: Slot
         </div>
         <div className="flex items-center gap-1">
           <span
-            title={teachers}
+            title={people}
             className="text-xs text-red-600 leading-tight line-clamp-1 flex-1 min-w-0"
           >
-            {teachers}
+            {people}
           </span>
           <span className="text-xs text-red-500 font-medium truncate max-w-1/2">{initials}</span>
         </div>
@@ -478,10 +472,10 @@ function SlotCard({ slot, isConflict, colorClass, colorStyle, isDragging }: Slot
       <span className="text-xs font-semibold leading-tight line-clamp-2">{slot.courseName}</span>
       <div className="flex items-center gap-1">
         <span
-          title={teachers}
+          title={people}
           className="text-xs opacity-75 leading-tight line-clamp-1 flex-1 min-w-0"
         >
-          {teachers}
+          {people}
         </span>
         <span className="text-xs text-gray-500 font-medium truncate max-w-1/2">{initials}</span>
       </div>
@@ -755,8 +749,16 @@ function SchemaBuilderPage() {
     [qc, classId, schemaId]
   )
 
-  // Kept across moves until dismissed: these vikarer still think they are coming.
+  // Kept across changes until dismissed: these vikarer still think they are coming.
   const [removedSubstitutes, setRemovedSubstitutes] = useState<RemovedSubstituteDto[]>([])
+
+  const showSavedSlot = useCallback(
+    (saved: SavedSlotDto) => {
+      showSaved(saved)
+      setRemovedSubstitutes((prev) => [...prev, ...(saved.removedSubstitutes ?? [])])
+    },
+    [showSaved]
+  )
 
   const {
     mutate: moveSlot,
@@ -764,11 +766,7 @@ function SchemaBuilderPage() {
     ...moveMutation
   } = useMutation({
     ...postApiV1ClassesByClassIdSchemasBySchemaIdSlotsBySlotIdMoveMutation(),
-    onSuccess: (data) => {
-      const moved = data as MovedSlotDto
-      showSaved(moved)
-      setRemovedSubstitutes((prev) => [...prev, ...(moved.removedSubstitutes ?? [])])
-    },
+    onSuccess: (data) => showSavedSlot(data as SavedSlotDto),
     onError: () => {
       // Back to the last saved state. Refetched too, since the grid or the lesson can have changed meanwhile.
       setLocalSlots(null)
@@ -786,7 +784,7 @@ function SchemaBuilderPage() {
   const upsertSlotMutation = useMutation({
     ...putApiV1ClassesByClassIdSchemasBySchemaIdSlotsMutation(),
     onSuccess: (data) => {
-      showSaved(data as SlotsAndConflictsDto)
+      showSavedSlot(data as SavedSlotDto)
       clearMoveError()
     },
   })
@@ -825,7 +823,7 @@ function SchemaBuilderPage() {
     setSuggestionError(null)
     try {
       for (const suggestion of accepted) {
-        const { timeSlotId, weekday, courseId, teacherId, roomId, existing } = suggestion
+        const { timeSlotId, weekday, courseId, teacherId, roomId, staffIds } = suggestion
         if (!(courseId && teacherId)) continue
         await upsertSlotMutation.mutateAsync({
           path: { classId: classId!, schemaId: schemaId! },
@@ -833,10 +831,8 @@ function SchemaBuilderPage() {
             timeSlotId,
             weekday,
             courseId,
-            teacherId,
             roomId,
-            aideId: existing?.aideId ?? null,
-            extraTeacherIds: existing?.extraTeachers?.map((t) => t.id) ?? [],
+            staffIds,
           },
         })
         suggestions.remove(suggestion)
@@ -873,12 +869,12 @@ function SchemaBuilderPage() {
   )
 
   const handleCellSaved = useCallback(
-    (updated: SlotsAndConflictsDto) => {
-      showSaved(updated)
+    (updated: SavedSlotDto) => {
+      showSavedSlot(updated)
       clearMoveError()
       setPanelCell(null)
     },
-    [showSaved, clearMoveError]
+    [showSavedSlot, clearMoveError]
   )
 
   const handlePanelClose = useCallback(() => {
@@ -1339,11 +1335,11 @@ function SchemaBuilderPage() {
                 <div
                   role="status"
                   className="mb-4 px-4 py-3 text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg flex items-start justify-between gap-4"
-                  data-testid="schema-move-substitutes"
+                  data-testid="schema-removed-substitutes"
                 >
                   <div>
                     <p className="font-medium">
-                      Der er ikke længere vikar på, fordi lektionen er flyttet:
+                      Disse vikarer er fjernet, fordi lektionen er ændret:
                     </p>
                     <ul className="my-1 list-disc pl-5">
                       {removedSubstitutes.map((s, i) => (
@@ -1352,13 +1348,13 @@ function SchemaBuilderPage() {
                         </li>
                       ))}
                     </ul>
-                    <p>Giv vikaren besked, og find en vikar til den nye tid i ugeplanen.</p>
+                    <p>Giv dem besked. Mangler der stadig en vikar, så find en i ugeplanen.</p>
                   </div>
                   <button
                     type="button"
                     onClick={() => setRemovedSubstitutes([])}
                     className="shrink-0 px-3 py-1.5 font-medium rounded-lg border border-amber-300 hover:bg-amber-100"
-                    data-testid="schema-move-substitutes-close"
+                    data-testid="schema-removed-substitutes-close"
                   >
                     Luk
                   </button>
@@ -1637,21 +1633,15 @@ function SchemaBuilderPage() {
                       return (
                         <div key={i} className="px-5 py-3">
                           <p className="text-sm font-medium text-red-800">
-                            {c.type === 'TeacherDoubleBooked' && (
+                            {c.type === 'StaffDoubleBooked' && (
                               <>
-                                Lærer <span className="font-semibold">{c.resourceName}</span> er
-                                booket to gange
+                                <span className="font-semibold">{c.resourceName}</span> er booket to
+                                gange
                               </>
                             )}
                             {c.type === 'RoomDoubleBooked' && (
                               <>
                                 Lokale <span className="font-semibold">{c.resourceName}</span> er
-                                booket to gange
-                              </>
-                            )}
-                            {c.type === 'AideDoubleBooked' && (
-                              <>
-                                Pædagog <span className="font-semibold">{c.resourceName}</span> er
                                 booket to gange
                               </>
                             )}

@@ -88,7 +88,7 @@ public sealed class ReportsController(ExcelReportBuilder excel, ScheduleService 
 				Start: s.TimeSlot.StartTime.ToString("HH:mm"),
 				End: s.TimeSlot.EndTime.ToString("HH:mm"),
 				Course: s.Course.Name,
-				Teacher: string.Join(", ", s.ExtraTeachers.Select(t => t.Staff.Name).Order().Prepend(s.Teacher.Name)),
+				Staff: string.Join(", ", s.Staff.OrderBy(t => t.Position).Select(t => t.Staff.Name)),
 				Room: s.Room?.Name ?? string.Empty))
 			.ToList();
 
@@ -99,7 +99,7 @@ public sealed class ReportsController(ExcelReportBuilder excel, ScheduleService 
 		ws.Cell(1, 3).Value = "Start";
 		ws.Cell(1, 4).Value = "Slut";
 		ws.Cell(1, 5).Value = "Fag";
-		ws.Cell(1, 6).Value = "Lærer";
+		ws.Cell(1, 6).Value = "Personale";
 		ws.Cell(1, 7).Value = "Lokale";
 		ExcelReportBuilder.StyleHeader(ws.Row(1));
 
@@ -110,7 +110,7 @@ public sealed class ReportsController(ExcelReportBuilder excel, ScheduleService 
 			ws.Cell(i + 2, 3).Value = rows[i].Start;
 			ws.Cell(i + 2, 4).Value = rows[i].End;
 			ws.Cell(i + 2, 5).Value = rows[i].Course;
-			ws.Cell(i + 2, 6).Value = rows[i].Teacher;
+			ws.Cell(i + 2, 6).Value = rows[i].Staff;
 			ws.Cell(i + 2, 7).Value = rows[i].Room;
 		}
 

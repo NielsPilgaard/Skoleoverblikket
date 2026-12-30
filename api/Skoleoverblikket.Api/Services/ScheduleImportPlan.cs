@@ -28,8 +28,7 @@ public static class ScheduleImportPlan
 	public sealed record Row(ScheduleRow Source, Guid? CourseId, Person? Teacher, Guid? RoomId, Guid? TimeSlotId);
 
 	public sealed record Existing(
-		Guid Id, DayOfWeek Weekday, Guid TimeSlotId, Guid CourseId, Guid TeacherId, Guid? RoomId, Guid? AideId, string? ExternalKey,
-		IReadOnlyList<Guid> ExtraTeacherIds);
+		Guid Id, DayOfWeek Weekday, Guid TimeSlotId, Guid CourseId, Guid? RoomId, string? ExternalKey, IReadOnlyList<Person> Staff);
 
 	/// <param name="Current">The lektion the klasse already has, null for a new one.</param>
 	/// <param name="Period">The lesson number in the file, to find the same lektion in other klasser.</param>
@@ -38,9 +37,11 @@ public static class ScheduleImportPlan
 		public bool IsMoved => Current is not null && (Current.Weekday, Current.TimeSlotId) != (Lesson.Weekday, Lesson.TimeSlotId);
 
 		public bool IsChanged => IsMoved || (Current is not null
-			&& ((Current.CourseId, Current.TeacherId, Current.RoomId, Current.AideId)
-					!= (Lesson.CourseId, Lesson.TeacherId, Lesson.RoomId, Lesson.AideId)
-				|| !Current.ExtraTeacherIds.ToHashSet().SetEquals(Lesson.ExtraTeacherIds)));
+			&& ((Current.CourseId, Current.RoomId) != (Lesson.CourseId, Lesson.RoomId)
+				|| !Current.Staff.Select(p => p.Id).ToHashSet().SetEquals(Lesson.StaffIds)));
+
+		/// <summary>Those on the lektion today who are no longer on it afterwards.</summary>
+		public IEnumerable<Person> Leavers => Current?.Staff.Where(p => !Lesson.StaffIds.Contains(p.Id)) ?? [];
 	}
 
 	public sealed record Result(
@@ -73,19 +74,22 @@ public static class ScheduleImportPlan
 			var candidates = new List<(SchemaImportLesson Lesson, List<Row> Rows)>();
 			foreach (var sameLesson in cell.GroupBy(r => (r.Source.LessonKey, r.CourseId)).Select(g => g.ToList()))
 			{
-				var staff = sameLesson.Select(r => r.Teacher).OfType<Person>().DistinctBy(p => p.Id).ToList();
-				var teacher = staff.Find(p => p.Role != StaffRole.Aide) ?? staff.FirstOrDefault();
-				if (teacher is null)
+				// The first is the one shown first, which is a lærer when there is one.
+				var staffIds = sameLesson.Select(r => r.Teacher).OfType<Person>()
+					.OrderBy(p => p.Role == StaffRole.Aide)
+					.Select(p => p.Id)
+					.Distinct()
+					.ToList();
+				if (staffIds.Count == 0)
 				{
 					leftOut.Add((sameLesson[0], LeftOutReason.NoTeacher));
 					continue;
 				}
 
-				var aide = staff.Find(p => p.Role == StaffRole.Aide && p.Id != teacher.Id);
 				candidates.Add((new SchemaImportLesson(
-					null, cell.Key.Weekday, cell.Key.TimeSlotId, sameLesson[0].CourseId!.Value, teacher.Id,
-					sameLesson.Select(r => r.RoomId).FirstOrDefault(id => id is not null), aide?.Id, sameLesson[0].Source.LessonKey,
-					[.. staff.Where(p => p != teacher && p != aide).Select(p => p.Id)]), sameLesson));
+					null, cell.Key.Weekday, cell.Key.TimeSlotId, sameLesson[0].CourseId!.Value,
+					sameLesson.Select(r => r.RoomId).FirstOrDefault(id => id is not null), sameLesson[0].Source.LessonKey,
+					staffIds), sameLesson));
 			}
 
 			if (candidates.Count == 0)
@@ -136,21 +140,25 @@ public static class ScheduleImportPlan
 
 	/// <summary>
 	/// A file without a lokale or pædagog says nothing about them, so what was added here stays. Like the other
-	/// imports: an empty cell never clears a field. It does say who the lærere are, so an extra one it no longer has
-	/// goes away.
+	/// imports: an empty cell never clears a field. It does say who the lærere are, so one it no longer has goes away.
 	/// </summary>
-	private static SchemaImportLesson Keep(SchemaImportLesson lesson, Existing? current) =>
-		current is null
-			? lesson
-			: lesson with
-			{
-				ExistingSlotId = current.Id,
-				RoomId = lesson.RoomId ?? current.RoomId,
-				AideId = lesson.AideId ?? (IsTeacher(lesson, current.AideId) ? null : current.AideId),
-			};
+	private static SchemaImportLesson Keep(SchemaImportLesson lesson, Existing? current)
+	{
+		if (current is null)
+		{
+			return lesson;
+		}
 
-	private static bool IsTeacher(SchemaImportLesson lesson, Guid? staffId) =>
-		staffId is { } id && (id == lesson.TeacherId || lesson.ExtraTeacherIds.Contains(id));
+		var staffIds = lesson.StaffIds.Concat(current.Staff.Where(p => p.Role != StaffRole.Teacher).Select(p => p.Id)).Distinct().ToList();
+		var currentIds = current.Staff.Select(p => p.Id).ToList();
+		return lesson with
+		{
+			ExistingSlotId = current.Id,
+			RoomId = lesson.RoomId ?? current.RoomId,
+			// The same people keep the order they were given here.
+			StaffIds = staffIds.ToHashSet().SetEquals(currentIds) ? currentIds : staffIds,
+		};
+	}
 
 	private static bool IsSameCell(SchemaImportLesson lesson, Existing existing) =>
 		(lesson.Weekday, lesson.TimeSlotId) == (existing.Weekday, existing.TimeSlotId);

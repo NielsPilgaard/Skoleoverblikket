@@ -18,6 +18,12 @@ namespace Skoleoverblikket.Api.Controllers;
 [Authorize]
 public sealed class WeekPlanController(AppDbContext db, IAuthorizationService authz, WeekPlanService weekPlans, IObjectStorage storage) : ControllerBase
 {
+	/// <param name="Substitute">Their vikar that week. Null when they have none.</param>
+	/// <param name="HasLeft">Taken off the lektion since. Listed because the ugeplan still names their vikar.</param>
+	public record WeekPlanPersonDto(Guid Id, string Name, LessonPersonDto? Substitute, bool HasLeft);
+
+	/// <param name="SubstituteNames">Each vikar once.</param>
+	/// <param name="Staff">Who has which vikar. Empty for parents: who is away is for the school's own staff.</param>
 	public record WeekPlanSlotDto(
 		Guid Id,
 		Guid SchemaSlotId,
@@ -33,11 +39,8 @@ public sealed class WeekPlanController(AppDbContext db, IAuthorizationService au
 		string? Description,
 		string? Lektier,
 		IReadOnlyList<WeekPlanSlotFileDto> Files,
-		Guid? SubstituteTeacherId,
-		string? SubstituteTeacherName,
-		Guid? SubstituteAideId,
-		string? SubstituteAideName,
-		IReadOnlyList<string> ExtraSubstituteNames,
+		IReadOnlyList<string> SubstituteNames,
+		IReadOnlyList<WeekPlanPersonDto> Staff,
 		Guid WeekPlanId);
 
 	public record HolidayDayDto(DayOfWeek Weekday, string Title);
@@ -139,12 +142,11 @@ public sealed class WeekPlanController(AppDbContext db, IAuthorizationService au
 			.Include(w => w.Slots)
 				.ThenInclude(s => s.OverrideCourse)
 			.Include(w => w.Slots)
-				.ThenInclude(s => s.SubstituteTeacher)
-			.Include(w => w.Slots)
-				.ThenInclude(s => s.SubstituteAide)
-			.Include(w => w.Slots)
-				.ThenInclude(s => s.ExtraSubstitutes)
+				.ThenInclude(s => s.Substitutes)
 					.ThenInclude(x => x.Substitute)
+			.Include(w => w.Slots)
+				.ThenInclude(s => s.Substitutes)
+					.ThenInclude(x => x.AbsentStaff)
 			.AsSplitQuery()
 			.FirstOrDefaultAsync(w => w.ClassId == classId && w.IsoYear == isoYear.Value && w.IsoWeek == isoWeek.Value, cancellationToken);
 
@@ -243,6 +245,20 @@ public sealed class WeekPlanController(AppDbContext db, IAuthorizationService au
 	{
 		var course = content?.OverrideCourse ?? lesson.Course;
 		var hasOtherCourse = content?.OverrideCourseId is not null;
+		var covers = (content?.Substitutes ?? []).ToDictionary(x => x.AbsentStaffId);
+		var onLesson = lesson.Staff
+			.OrderBy(t => t.Position)
+			.Select(t => new WeekPlanPersonDto(
+				t.StaffId, t.Staff.Name,
+				covers.Remove(t.StaffId, out var cover) ? new LessonPersonDto(cover.SubstituteId, cover.Substitute.Name) : null,
+				HasLeft: false))
+			.ToList();
+		var staff = onLesson
+			.Concat(covers.Values
+				.OrderBy(x => x.AbsentStaff.Name)
+				.Select(x => new WeekPlanPersonDto(
+					x.AbsentStaffId, x.AbsentStaff.Name, new LessonPersonDto(x.SubstituteId, x.Substitute.Name), HasLeft: true)))
+			.ToList();
 		return new WeekPlanSlotDto(
 			Id: content?.Id ?? Guid.Empty,
 			SchemaSlotId: lesson.Id,
@@ -260,11 +276,8 @@ public sealed class WeekPlanController(AppDbContext db, IAuthorizationService au
 			Files: (content?.Files ?? [])
 				.Select(f => new WeekPlanSlotFileDto(f.Id, f.SchoolFileId, f.SchoolFile.FileName, storage.GetDownloadUrl(f.SchoolFile.StorageKey)))
 				.ToList(),
-			SubstituteTeacherId: content?.SubstituteTeacherId,
-			SubstituteTeacherName: content?.SubstituteTeacher?.Name,
-			SubstituteAideId: content?.SubstituteAideId,
-			SubstituteAideName: content?.SubstituteAide?.Name,
-			ExtraSubstituteNames: (content?.ExtraSubstitutes ?? []).Select(x => x.Substitute.Name).Order().ToList(),
+			SubstituteNames: staff.Select(p => p.Substitute).OfType<LessonPersonDto>().DistinctBy(s => s.Id).Select(s => s.Name).ToList(),
+			Staff: User.IsInRole(Roles.Staff) ? staff : [],
 			WeekPlanId: weekPlanId);
 	}
 

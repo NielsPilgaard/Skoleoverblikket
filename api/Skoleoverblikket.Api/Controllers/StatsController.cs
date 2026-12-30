@@ -52,7 +52,7 @@ public sealed class StatsController(
 		IReadOnlyList<PendingAttendanceDto>? PendingAttendance,
 		IReadOnlyList<MySubstitutionDto> UpcomingSubstitutions);
 
-	/// <param name="SubstituteName">Set when a vikar covers the caller's seat in this lektion today.</param>
+	/// <param name="SubstituteName">Set when a vikar covers the caller in this lektion today.</param>
 	public record TodayLektion(
 		Guid SlotId,
 		TimeOnly StartTime,
@@ -177,8 +177,6 @@ public sealed class StatsController(
 				CourseName = s.Course.Name,
 				ClassName = s.Schema.Class.Name,
 				RoomName = s.Room != null ? s.Room.Name : null,
-				Seat = s.TeacherId == staff.Id ? SubstituteSeat.Teacher
-					: s.AideId == staff.Id ? SubstituteSeat.Aide : SubstituteSeat.ExtraTeacher,
 			})
 			.ToListAsync(cancellationToken);
 
@@ -189,7 +187,7 @@ public sealed class StatsController(
 			.Select(s =>
 				new TodayLektion(
 					s.Id, s.StartTime, s.EndTime, s.CourseName, s.ClassName, s.RoomName,
-					cover.GetValueOrDefault((isoYear, isoWeek, s.Id))?.For(s.Seat, staff.Id)?.Name))
+					cover.GetValueOrDefault((isoYear, isoWeek, s.Id))?.For(staff.Id)?.Name))
 			.ToList();
 
 		var (unreadMessages, unreadKontaktbog) = await GetUnreadCountsAsync(cancellationToken);

@@ -11,7 +11,7 @@ import { buildSlotGrid, buildTimeAxis } from '../../lib/timeAxis'
 import { WEEKDAYS } from '../../lib/weekdays'
 import { usePageTitle } from '../../hooks/usePageTitle'
 import { Select } from '../../components/ui/select'
-import { teacherNames } from '../../lib/lessonStaff'
+import { staffNames } from '../../lib/lessonStaff'
 
 function ClassScheduleGrid({ classId, className }: { classId: string; className: string }) {
   const {
@@ -75,9 +75,7 @@ function ClassScheduleGrid({ classId, className }: { classId: string; className:
                           }}
                         >
                           <div className="font-medium text-gray-900">{s.courseName}</div>
-                          {s.teacherName && (
-                            <div className="text-gray-500">{teacherNames(s).join(', ')}</div>
-                          )}
+                          {staffNames(s) && <div className="text-gray-500">{staffNames(s)}</div>}
                           {s.roomName && <div className="text-gray-400">{s.roomName}</div>}
                         </div>
                       ))}

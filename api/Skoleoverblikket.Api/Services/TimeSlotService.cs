@@ -53,8 +53,12 @@ public sealed class TimeSlotService(
 	private sealed record BackupTimeSlot(
 		Guid Id, Guid? ClassId, Guid? SchemaId, int SortOrder, TimeOnly StartTime, TimeOnly EndTime, string? Label, bool IsBreak);
 	private sealed record BackupSchemaSlot(
-		Guid Id, Guid SchemaId, Guid TimeSlotId, DayOfWeek Weekday, Guid CourseId, Guid TeacherId, Guid? RoomId, Guid? AideId,
-		string? ExternalKey = null, IReadOnlyList<Guid>? ExtraTeacherIds = null);
+		Guid Id, Guid SchemaId, Guid TimeSlotId, DayOfWeek Weekday, Guid CourseId, Guid? RoomId,
+		string? ExternalKey = null, IReadOnlyList<Guid>? StaffIds = null, Guid? TeacherId = null, Guid? AideId = null)
+	{
+		/// <summary>Backups from before a lektion had a list of staff name a lærer and perhaps a pædagog.</summary>
+		public IReadOnlyList<Guid> GetStaffIds() => StaffIds ?? [.. new[] { TeacherId, AideId }.OfType<Guid>()];
+	}
 	private sealed record BackupBreak(Guid Id, TimeOnly StartTime, int DurationMinutes);
 	private sealed record BackupTemplate(
 		int LessonDurationMinutes, TimeOnly DayStartTime, TimeOnly DayEndTime, string ActiveDays, IReadOnlyList<BackupBreak> Breaks);
@@ -211,39 +215,28 @@ public sealed class TimeSlotService(
 		}
 
 		await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
-		var lessons = await db.SchemaSlots.Include(s => s.ExtraTeachers).ToDictionaryAsync(s => s.Id, cancellationToken);
-		var staffBefore = backup.SchemaSlots
-			.Where(s => lessons.ContainsKey(s.Id))
-			.ToDictionary(s => s.Id, s => LessonSeats.Of(lessons[s.Id]));
+		// Before reading the lessons: a save or a vikar booking under way finishes first, and later ones wait.
+		await SchemaLocks.HoldAllAsync(db, tenant.TenantId, cancellationToken);
+		var lessons = await db.SchemaSlots.Include(s => s.Staff).ToDictionaryAsync(s => s.Id, cancellationToken);
+		var wantedLessons = backup.SchemaSlots.ToDictionary(s => s.Id, s => new SchemaSlot
+		{
+			Id = s.Id,
+			TenantId = tenant.TenantId,
+			SchemaId = s.SchemaId,
+			TimeSlotId = s.TimeSlotId,
+			Weekday = s.Weekday,
+			CourseId = s.CourseId,
+			RoomId = s.RoomId,
+			ExternalKey = s.ExternalKey,
+		});
 
 		// Lessons first: removing a time slot also removes the lessons still pointing at it.
-		Sync(
-			lessons,
-			backup.SchemaSlots.ToDictionary(s => s.Id, s => new SchemaSlot
-			{
-				Id = s.Id,
-				TenantId = tenant.TenantId,
-				SchemaId = s.SchemaId,
-				TimeSlotId = s.TimeSlotId,
-				Weekday = s.Weekday,
-				CourseId = s.CourseId,
-				TeacherId = s.TeacherId,
-				RoomId = s.RoomId,
-				AideId = s.AideId,
-				ExternalKey = s.ExternalKey,
-			}));
-		var extraTeachers = backup.SchemaSlots
-			.SelectMany(s => s.ExtraTeacherIds ?? [], (s, staffId) => (SchemaSlotId: s.Id, StaffId: staffId))
-			.ToHashSet();
-		// Remove is true for one that stays, which leaves only the missing ones.
-		db.SchemaSlotTeachers.RemoveRange(
-			(await db.SchemaSlotTeachers.ToListAsync(cancellationToken)).Where(t => !extraTeachers.Remove((t.SchemaSlotId, t.StaffId))));
-		db.SchemaSlotTeachers.AddRange(extraTeachers.Select(t => new SchemaSlotTeacher
+		Sync(lessons, wantedLessons);
+		foreach (var lesson in backup.SchemaSlots)
 		{
-			TenantId = tenant.TenantId,
-			SchemaSlotId = t.SchemaSlotId,
-			StaffId = t.StaffId,
-		}));
+			LessonStaff.Set(db, tenant.TenantId, lessons.GetValueOrDefault(lesson.Id, wantedLessons[lesson.Id]), lesson.GetStaffIds());
+		}
+
 		Sync(
 			await db.TimeSlots.Where(s => s.ClassId == null || s.SchemaId != null).ToDictionaryAsync(s => s.Id, cancellationToken),
 			backup.SchoolLevelSlots.Concat(backup.SchemaLevelSlots).ToDictionary(s => s.Id, s => new TimeSlot
@@ -271,7 +264,7 @@ public sealed class TimeSlotService(
 		try
 		{
 			await db.SaveChangesAsync(cancellationToken);
-			await substitutes.FollowStaffAsync(staffBefore, cancellationToken);
+			await substitutes.ClearForLeaversAsync(wantedLessons.Keys, cancellationToken);
 			await transaction.CommitAsync(cancellationToken);
 			return RestoreStatus.Ok;
 		}
@@ -382,8 +375,8 @@ public sealed class TimeSlotService(
 			.ToListAsync(cancellationToken);
 		var lessons = await db.SchemaSlots
 			.AsNoTracking()
-			.Select(s => new BackupSchemaSlot(s.Id, s.SchemaId, s.TimeSlotId, s.Weekday, s.CourseId, s.TeacherId, s.RoomId, s.AideId, s.ExternalKey,
-				s.ExtraTeachers.Select(t => t.StaffId).ToList()))
+			.Select(s => new BackupSchemaSlot(s.Id, s.SchemaId, s.TimeSlotId, s.Weekday, s.CourseId, s.RoomId, s.ExternalKey,
+				s.Staff.OrderBy(t => t.Position).Select(t => t.StaffId).ToList(), null, null))
 			.ToListAsync(cancellationToken);
 
 		var backup = new Backup(

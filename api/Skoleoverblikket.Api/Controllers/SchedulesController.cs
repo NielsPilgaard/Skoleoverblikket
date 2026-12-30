@@ -21,11 +21,7 @@ public sealed class SchedulesController(ScheduleService schedules, IAuthorizatio
 		Guid SchemaId,
 		Guid? RoomId,
 		string? RoomName,
-		Guid? AideId,
-		string? AideName,
-		Guid? TeacherId,
-		string? TeacherName,
-		IReadOnlyList<LessonTeacherDto> ExtraTeachers);
+		IReadOnlyList<LessonPersonDto> Staff);
 
 	/// <summary>
 	/// Weekly schedule for a class from its active schema.
@@ -49,7 +45,7 @@ public sealed class SchedulesController(ScheduleService schedules, IAuthorizatio
 	}
 
 	/// <summary>
-	/// Weekly schedule for a staff member (teacher or aide) across all active schemas.
+	/// Weekly schedule for a staff member across all active schemas.
 	/// </summary>
 	[HttpGet("staff/{staffId:guid}/schedule")]
 	[Authorize(Roles = Roles.Staff)]

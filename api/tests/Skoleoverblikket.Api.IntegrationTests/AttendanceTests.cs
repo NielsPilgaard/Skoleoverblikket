@@ -319,7 +319,7 @@ public sealed class AttendanceTests(ApiFactory factory)
 		var (vikar, vikarStaff) = await _kit.TeacherAsync("cover-vikar", "Vikar Pedersen");
 
 		(await _admin.PutAsJsonAsync($"/api/v1/classes/{classId}/schemas/{schema.Id}/slots",
-			new { timeSlotId = timeSlot.Id, weekday = (int)day.DayOfWeek, courseId = course.Id, teacherId = owner.Id }))
+			new { timeSlotId = timeSlot.Id, weekday = (int)day.DayOfWeek, courseId = course.Id, staffIds = new[] { owner.Id } }))
 			.EnsureSuccessStatusCode();
 
 		var date = day.ToDateTime(TimeOnly.MinValue);
@@ -335,7 +335,7 @@ public sealed class AttendanceTests(ApiFactory factory)
 		await Assert.That(before.StatusCode).IsEqualTo(HttpStatusCode.Forbidden);
 
 		(await _admin.PutAsJsonAsync($"/api/v1/week-plans/{slot!.WeekPlanId}/slots/{slot.Id}/substitute",
-			new AssignSubstituteRequest(vikarStaff.Id, null))).EnsureSuccessStatusCode();
+			new AssignSubstituteRequest(owner.Id, vikarStaff.Id))).EnsureSuccessStatusCode();
 
 		var get = await vikar.GetAsync($"/api/v1/attendance/classes/{classId}?date={day:yyyy-MM-dd}");
 		var put = await SaveAttendanceAsync(vikar, classId, day, AttendanceCheckpoint.StartOfDay);

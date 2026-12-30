@@ -97,16 +97,15 @@ public sealed class WeekPlanService(AppDbContext db, ITenantContext tenant, IObj
 			.AsNoTracking()
 			.Include(s => s.Files).ThenInclude(f => f.SchoolFile)
 			.Include(s => s.OverrideCourse)
-			.Include(s => s.SubstituteTeacher)
-			.Include(s => s.SubstituteAide)
-			.Include(s => s.ExtraSubstitutes).ThenInclude(x => x.Substitute)
+			.Include(s => s.Substitutes).ThenInclude(x => x.Substitute)
+			.Include(s => s.Substitutes).ThenInclude(x => x.AbsentStaff)
 			.AsSplitQuery()
 			.FirstAsync(s => s.Id == slot.Id, cancellationToken);
 	}
 
 	/// <summary>
 	/// The lektioner the klasse's ugeplan shows for the week that starts on <paramref name="monday"/>, with their time
-	/// slot and fag: each day from the skema the klasse follows that day, or all from <paramref name="schemaId"/>.
+	/// slot, fag and staff: each day from the skema the klasse follows that day, or all from <paramref name="schemaId"/>.
 	/// </summary>
 	public async Task<List<SchemaSlot>> GetLessonsAsync(
 		Guid classId, DateOnly monday, Guid? schemaId, CancellationToken cancellationToken)
@@ -117,6 +116,7 @@ public sealed class WeekPlanService(AppDbContext db, ITenantContext tenant, IObj
 			.AsNoTracking()
 			.Include(s => s.TimeSlot)
 			.Include(s => s.Course)
+			.Include(s => s.Staff).ThenInclude(t => t.Staff)
 			.Where(s => s.Schema.ClassId == classId && schemaIds.Contains(s.SchemaId))
 			.ToListAsync(cancellationToken);
 		return lessons.FindAll(s => s.SchemaId == (schemaId ?? byDay[s.Weekday]));

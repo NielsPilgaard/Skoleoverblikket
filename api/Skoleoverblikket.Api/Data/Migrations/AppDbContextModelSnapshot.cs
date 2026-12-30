@@ -1395,9 +1395,6 @@ namespace Skoleoverblikket.Api.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<Guid?>("AideId")
-                        .HasColumnType("uuid");
-
                     b.Property<Guid>("CourseId")
                         .HasColumnType("uuid");
 
@@ -1411,9 +1408,6 @@ namespace Skoleoverblikket.Api.Data.Migrations
                     b.Property<Guid>("SchemaId")
                         .HasColumnType("uuid");
 
-                    b.Property<Guid>("TeacherId")
-                        .HasColumnType("uuid");
-
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid");
 
@@ -1425,28 +1419,27 @@ namespace Skoleoverblikket.Api.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("AideId");
-
                     b.HasIndex("CourseId");
 
                     b.HasIndex("RoomId");
 
                     b.HasIndex("SchemaId");
 
-                    b.HasIndex("TeacherId");
-
                     b.HasIndex("TimeSlotId");
 
                     b.ToTable("SchemaSlots");
                 });
 
-            modelBuilder.Entity("Skoleoverblikket.Api.Models.SchemaSlotTeacher", b =>
+            modelBuilder.Entity("Skoleoverblikket.Api.Models.SchemaSlotStaff", b =>
                 {
                     b.Property<Guid>("SchemaSlotId")
                         .HasColumnType("uuid");
 
                     b.Property<Guid>("StaffId")
                         .HasColumnType("uuid");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer");
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid");
@@ -1455,7 +1448,7 @@ namespace Skoleoverblikket.Api.Data.Migrations
 
                     b.HasIndex("StaffId");
 
-                    b.ToTable("SchemaSlotTeachers");
+                    b.ToTable("SchemaSlotStaff");
                 });
 
             modelBuilder.Entity("Skoleoverblikket.Api.Models.School", b =>
@@ -2243,12 +2236,6 @@ namespace Skoleoverblikket.Api.Data.Migrations
                     b.Property<Guid>("SchemaSlotId")
                         .HasColumnType("uuid");
 
-                    b.Property<Guid?>("SubstituteAideId")
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid?>("SubstituteTeacherId")
-                        .HasColumnType("uuid");
-
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid");
 
@@ -2265,10 +2252,6 @@ namespace Skoleoverblikket.Api.Data.Migrations
                     b.HasIndex("OverrideCourseId");
 
                     b.HasIndex("SchemaSlotId");
-
-                    b.HasIndex("SubstituteAideId");
-
-                    b.HasIndex("SubstituteTeacherId");
 
                     b.HasIndex("WeekPlanId", "SchemaSlotId")
                         .IsUnique();
@@ -2593,11 +2576,6 @@ namespace Skoleoverblikket.Api.Data.Migrations
 
             modelBuilder.Entity("Skoleoverblikket.Api.Models.SchemaSlot", b =>
                 {
-                    b.HasOne("Skoleoverblikket.Api.Models.Staff", "Aide")
-                        .WithMany()
-                        .HasForeignKey("AideId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
                     b.HasOne("Skoleoverblikket.Api.Models.Course", "Course")
                         .WithMany()
                         .HasForeignKey("CourseId")
@@ -2614,19 +2592,11 @@ namespace Skoleoverblikket.Api.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("Skoleoverblikket.Api.Models.Staff", "Teacher")
-                        .WithMany()
-                        .HasForeignKey("TeacherId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
                     b.HasOne("Skoleoverblikket.Api.Models.TimeSlot", "TimeSlot")
                         .WithMany()
                         .HasForeignKey("TimeSlotId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
-
-                    b.Navigation("Aide");
 
                     b.Navigation("Course");
 
@@ -2634,15 +2604,13 @@ namespace Skoleoverblikket.Api.Data.Migrations
 
                     b.Navigation("Schema");
 
-                    b.Navigation("Teacher");
-
                     b.Navigation("TimeSlot");
                 });
 
-            modelBuilder.Entity("Skoleoverblikket.Api.Models.SchemaSlotTeacher", b =>
+            modelBuilder.Entity("Skoleoverblikket.Api.Models.SchemaSlotStaff", b =>
                 {
                     b.HasOne("Skoleoverblikket.Api.Models.SchemaSlot", "SchemaSlot")
-                        .WithMany("ExtraTeachers")
+                        .WithMany("Staff")
                         .HasForeignKey("SchemaSlotId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
@@ -2860,16 +2828,6 @@ namespace Skoleoverblikket.Api.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("Skoleoverblikket.Api.Models.Staff", "SubstituteAide")
-                        .WithMany()
-                        .HasForeignKey("SubstituteAideId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
-                    b.HasOne("Skoleoverblikket.Api.Models.Staff", "SubstituteTeacher")
-                        .WithMany()
-                        .HasForeignKey("SubstituteTeacherId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
                     b.HasOne("Skoleoverblikket.Api.Models.WeekPlan", "WeekPlan")
                         .WithMany("Slots")
                         .HasForeignKey("WeekPlanId")
@@ -2879,10 +2837,6 @@ namespace Skoleoverblikket.Api.Data.Migrations
                     b.Navigation("OverrideCourse");
 
                     b.Navigation("SchemaSlot");
-
-                    b.Navigation("SubstituteAide");
-
-                    b.Navigation("SubstituteTeacher");
 
                     b.Navigation("WeekPlan");
                 });
@@ -2921,7 +2875,7 @@ namespace Skoleoverblikket.Api.Data.Migrations
                         .IsRequired();
 
                     b.HasOne("Skoleoverblikket.Api.Models.WeekPlanSlot", "WeekPlanSlot")
-                        .WithMany("ExtraSubstitutes")
+                        .WithMany("Substitutes")
                         .HasForeignKey("WeekPlanSlotId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
@@ -2969,7 +2923,7 @@ namespace Skoleoverblikket.Api.Data.Migrations
 
             modelBuilder.Entity("Skoleoverblikket.Api.Models.SchemaSlot", b =>
                 {
-                    b.Navigation("ExtraTeachers");
+                    b.Navigation("Staff");
                 });
 
             modelBuilder.Entity("Skoleoverblikket.Api.Models.SchoolFileFolder", b =>
@@ -3011,9 +2965,9 @@ namespace Skoleoverblikket.Api.Data.Migrations
 
             modelBuilder.Entity("Skoleoverblikket.Api.Models.WeekPlanSlot", b =>
                 {
-                    b.Navigation("ExtraSubstitutes");
-
                     b.Navigation("Files");
+
+                    b.Navigation("Substitutes");
                 });
 #pragma warning restore 612, 618
         }

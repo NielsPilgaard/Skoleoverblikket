@@ -213,8 +213,8 @@ public sealed class StatsControllerTests(ApiFactory factory)
 
 		await TestDataBuilder.CreateSchemaSlotAsync(
 			_factory.Services, tenantId, schema.Id, timeSlot.Id, course.Id, teacher.Id, DayOfWeek.Monday);
-		var withAide = await TestDataBuilder.CreateSchemaSlotAsync(
-			_factory.Services, tenantId, schema.Id, timeSlot.Id, course.Id, teacher.Id, DayOfWeek.Tuesday);
+		await TestDataBuilder.CreateSchemaSlotAsync(
+			_factory.Services, tenantId, schema.Id, timeSlot.Id, course.Id, teacher.Id, DayOfWeek.Tuesday, aide.Id);
 		// An archived class's schema and lektioner stay out of every figure except the schema counts.
 		var (archived, archivedSchema) = await TestDataBuilder.CreateClassWithSchemaAsync(_factory.Services, tenantId, "9.x");
 		await TestDataBuilder.CreateSchemaSlotAsync(
@@ -222,8 +222,6 @@ public sealed class StatsControllerTests(ApiFactory factory)
 		using (var scope = _factory.Services.CreateScope())
 		{
 			var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-			var tracked = await db.SchemaSlots.IgnoreQueryFilters().FirstAsync(s => s.Id == withAide.Id);
-			tracked.AideId = aide.Id;
 			var archivedClass = await db.Classes.IgnoreQueryFilters().FirstAsync(c => c.Id == archived.Id);
 			archivedClass.ArchivedAt = DateTimeOffset.UtcNow;
 			await db.SaveChangesAsync();
@@ -564,15 +562,7 @@ public sealed class StatsControllerTests(ApiFactory factory)
 
 		var today = AbsenceTestKit.DanishToday().DayOfWeek;
 		var slot = await TestDataBuilder.CreateSchemaSlotAsync(
-			_factory.Services, tenantId, schema.Id, timeSlot.Id, course.Id, teacher.Id, today);
-
-		using (var scope = _factory.Services.CreateScope())
-		{
-			var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-			var tracked = await db.SchemaSlots.IgnoreQueryFilters().FirstAsync(s => s.Id == slot.Id);
-			tracked.AideId = aide.Id;
-			await db.SaveChangesAsync();
-		}
+			_factory.Services, tenantId, schema.Id, timeSlot.Id, course.Id, teacher.Id, today, aide.Id);
 
 		using var client = CreateClient(tenantId, "user", "my-dash-aide");
 		var stats = await client.GetFromJsonAsync<StatsController.MyDashboardStats>(

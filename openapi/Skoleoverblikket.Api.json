@@ -7321,17 +7321,17 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/SlotsAndConflictsDto"
+                  "$ref": "#/components/schemas/SavedSlotDto"
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SlotsAndConflictsDto"
+                  "$ref": "#/components/schemas/SavedSlotDto"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SlotsAndConflictsDto"
+                  "$ref": "#/components/schemas/SavedSlotDto"
                 }
               }
             }
@@ -7403,17 +7403,17 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/MovedSlotDto"
+                  "$ref": "#/components/schemas/SavedSlotDto"
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MovedSlotDto"
+                  "$ref": "#/components/schemas/SavedSlotDto"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MovedSlotDto"
+                  "$ref": "#/components/schemas/SavedSlotDto"
                 }
               }
             }
@@ -10106,24 +10106,7 @@
         },
         "responses": {
           "200": {
-            "description": "OK",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "$ref": "#/components/schemas/SubstituteAssignmentDto"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SubstituteAssignmentDto"
-                }
-              },
-              "text/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SubstituteAssignmentDto"
-                }
-              }
-            }
+            "description": "OK"
           }
         },
         "security": [
@@ -12724,7 +12707,6 @@
           "date",
           "endTime",
           "schemaSlotId",
-          "seat",
           "startTime"
         ],
         "type": "object",
@@ -12754,9 +12736,6 @@
           "endTime": {
             "type": "string",
             "format": "time"
-          },
-          "seat": {
-            "$ref": "#/components/schemas/SubstituteSeat"
           },
           "substituteId": {
             "type": "string",
@@ -12844,14 +12823,16 @@
         "additionalProperties": false
       },
       "AssignSubstituteRequest": {
+        "required": [
+          "absentStaffId"
+        ],
         "type": "object",
         "properties": {
-          "substituteTeacherId": {
+          "absentStaffId": {
             "type": "string",
-            "format": "uuid",
-            "nullable": true
+            "format": "uuid"
           },
-          "substituteAideId": {
+          "substituteId": {
             "type": "string",
             "format": "uuid",
             "nullable": true
@@ -14233,9 +14214,8 @@
       },
       "ConflictType": {
         "enum": [
-          "TeacherDoubleBooked",
+          "StaffDoubleBooked",
           "RoomDoubleBooked",
-          "AideDoubleBooked",
           "SubstituteDoubleBooked"
         ],
         "type": "string"
@@ -15781,7 +15761,7 @@
         ],
         "type": "string"
       },
-      "LessonTeacherDto": {
+      "LessonPersonDto": {
         "required": [
           "id",
           "name"
@@ -16394,30 +16374,6 @@
           },
           "weekday": {
             "$ref": "#/components/schemas/DayOfWeek"
-          }
-        },
-        "additionalProperties": false
-      },
-      "MovedSlotDto": {
-        "type": "object",
-        "properties": {
-          "slots": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SchemaSlotDto"
-            }
-          },
-          "conflicts": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ConflictInfo"
-            }
-          },
-          "removedSubstitutes": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/RemovedSubstituteDto"
-            }
           }
         },
         "additionalProperties": false
@@ -17428,6 +17384,30 @@
         },
         "additionalProperties": false
       },
+      "SavedSlotDto": {
+        "type": "object",
+        "properties": {
+          "slots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SchemaSlotDto"
+            }
+          },
+          "conflicts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConflictInfo"
+            }
+          },
+          "removedSubstitutes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RemovedSubstituteDto"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "ScheduleImportAction": {
         "enum": [
           "Use",
@@ -17574,7 +17554,6 @@
           "courseName",
           "endTime",
           "startTime",
-          "teacherName",
           "weekday"
         ],
         "type": "object",
@@ -17593,18 +17572,11 @@
           "courseName": {
             "type": "string"
           },
-          "teacherName": {
-            "type": "string"
-          },
           "roomName": {
             "type": "string",
             "nullable": true
           },
-          "aideName": {
-            "type": "string",
-            "nullable": true
-          },
-          "extraTeacherNames": {
+          "staffNames": {
             "type": "array",
             "items": {
               "type": "string"
@@ -17810,28 +17782,10 @@
             "type": "string",
             "nullable": true
           },
-          "aideId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
-          },
-          "aideName": {
-            "type": "string",
-            "nullable": true
-          },
-          "teacherId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
-          },
-          "teacherName": {
-            "type": "string",
-            "nullable": true
-          },
-          "extraTeachers": {
+          "staff": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/LessonTeacherDto"
+              "$ref": "#/components/schemas/LessonPersonDto"
             }
           }
         },
@@ -17890,8 +17844,6 @@
           "courseId",
           "courseName",
           "id",
-          "teacherId",
-          "teacherName",
           "timeSlotId",
           "weekday"
         ],
@@ -17915,13 +17867,6 @@
           "courseName": {
             "type": "string"
           },
-          "teacherId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "teacherName": {
-            "type": "string"
-          },
           "roomId": {
             "type": "string",
             "format": "uuid",
@@ -17931,19 +17876,10 @@
             "type": "string",
             "nullable": true
           },
-          "aideId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
-          },
-          "aideName": {
-            "type": "string",
-            "nullable": true
-          },
-          "extraTeachers": {
+          "staff": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/LessonTeacherDto"
+              "$ref": "#/components/schemas/LessonPersonDto"
             }
           }
         },
@@ -19412,45 +19348,6 @@
         ],
         "type": "string"
       },
-      "SubstituteAssignmentDto": {
-        "required": [
-          "id"
-        ],
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "substituteTeacherId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
-          },
-          "substituteTeacherName": {
-            "type": "string",
-            "nullable": true
-          },
-          "substituteAideId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
-          },
-          "substituteAideName": {
-            "type": "string",
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "SubstituteSeat": {
-        "enum": [
-          "Teacher",
-          "Aide",
-          "ExtraTeacher"
-        ],
-        "type": "string"
-      },
       "SuperAdminFreeAccessController_GrantFreeAccessRequest": {
         "type": "object",
         "properties": {
@@ -19876,7 +19773,6 @@
       "UpsertSlotRequest": {
         "required": [
           "courseId",
-          "teacherId",
           "timeSlotId",
           "weekday"
         ],
@@ -19893,27 +19789,17 @@
             "type": "string",
             "format": "uuid"
           },
-          "teacherId": {
-            "type": "string",
-            "format": "uuid"
-          },
           "roomId": {
             "type": "string",
             "format": "uuid",
             "nullable": true
           },
-          "aideId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
-          },
-          "extraTeacherIds": {
+          "staffIds": {
             "type": "array",
             "items": {
               "type": "string",
               "format": "uuid"
-            },
-            "nullable": true
+            }
           }
         },
         "additionalProperties": false
@@ -20436,6 +20322,30 @@
         },
         "additionalProperties": false
       },
+      "WeekPlanController_WeekPlanPersonDto": {
+        "required": [
+          "hasLeft",
+          "id",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "substitute": {
+            "$ref": "#/components/schemas/LessonPersonDto"
+          },
+          "hasLeft": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
       "WeekPlanController_WeekPlanSlotDto": {
         "required": [
           "courseId",
@@ -20507,28 +20417,16 @@
               "$ref": "#/components/schemas/WeekPlanService_WeekPlanSlotFileDto"
             }
           },
-          "substituteTeacherId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
-          },
-          "substituteTeacherName": {
-            "type": "string",
-            "nullable": true
-          },
-          "substituteAideId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
-          },
-          "substituteAideName": {
-            "type": "string",
-            "nullable": true
-          },
-          "extraSubstituteNames": {
+          "substituteNames": {
             "type": "array",
             "items": {
               "type": "string"
+            }
+          },
+          "staff": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WeekPlanController_WeekPlanPersonDto"
             }
           },
           "weekPlanId": {

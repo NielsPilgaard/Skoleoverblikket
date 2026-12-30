@@ -14,11 +14,11 @@ status: 'Ready'
 
 ## TL;DR
 
-Lectio marks a cancelled or changed lesson in the schedule and tells the students and parents affected. We can put a vikar on a lektion (`WeekPlanSlot.SubstituteTeacherId`), but nothing says "this lektion doesn't happen on Tuesday" or "it's in the gym this time". Parents find out from a message, or not at all. Add a per-date **aflyst** flag and a per-date **lokale** override on `WeekPlanSlot`, show both in every schedule view, and send one notification per change to the klasse's parents and the teacher.
+Lectio marks a cancelled or changed lesson in the schedule and tells the students and parents affected. We can put a vikar on a lektion (`WeekPlanSlot.Substitutes`), but nothing says "this lektion doesn't happen on Tuesday" or "it's in the gym this time". Parents find out from a message, or not at all. Add a per-date **aflyst** flag and a per-date **lokale** override on `WeekPlanSlot`, show both in every schedule view, and send one notification per change to the klasse's parents and the teacher.
 
 ## Context
 
-- Per-date state already lives on `WeekPlanSlot` (one row per klasse, ISO week and `SchemaSlot`), owned by `WeekPlanService`. It has `Description`, `Lektier`, `OverrideCourse`, `SubstituteTeacher`, `SubstituteAide`. No cancel flag, no room override.
+- Per-date state already lives on `WeekPlanSlot` (one row per klasse, ISO week and `SchemaSlot`), owned by `WeekPlanService`. It has `Description`, `Lektier`, `OverrideCourse`, `Substitutes`. No cancel flag, no room override.
 - `NotificationType` already has `WeekPlanChanged` and `SubstituteAssigned`. A new `LessonCancelled` type gets its own opt-out via `NotificationPreference`.
 - `StaffAbsenceService` lists affected lektioner per absence. The admin chooses between a vikar and aflyst there: when no vikar is free, "Aflys lektionen" is the honest outcome.
 - [41 Uncovered lesson tracking](41-uncovered-lesson-tracking.md) counts affected lektioner with no vikar. An explicit aflyst flag makes that count exact, because it tells "aflyst on purpose" apart from "forgot to assign".

@@ -451,8 +451,6 @@ foreach ($cls in $classes) {
             $courseId = $courseByName[$courseName]
             if (-not $courseId) { continue }
 
-            # Use specialized teacher for some subjects, primary teacher otherwise
-            $teacherId = $primaryTeacher.Id
 
             $roomId = $subjectRooms[$courseName]
 
@@ -460,7 +458,7 @@ foreach ($cls in $classes) {
                 timeSlotId = $slot.id
                 weekday    = $day
                 courseId   = $courseId
-                teacherId  = $teacherId
+                staffIds   = @($primaryTeacher.Id)
             }
             if ($roomId) { $slotBody.roomId = $roomId }
 

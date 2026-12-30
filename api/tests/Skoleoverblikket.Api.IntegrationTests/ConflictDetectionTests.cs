@@ -69,7 +69,7 @@ public sealed class ConflictDetectionTests(ApiFactory factory)
 	}
 
 	[Test]
-	public async Task TeacherDoubleBooked_WhenAssignedToTwoOverlappingSlots()
+	public async Task StaffDoubleBooked_WhenAssignedToTwoOverlappingSlots()
 	{
 		var slot1 = await TestDataBuilder.CreateTimeSlotAsync(_factory.Services,
 																  _tenantId,
@@ -102,7 +102,7 @@ public sealed class ConflictDetectionTests(ApiFactory factory)
 		await Assert.That(result!.Conflicts.Count).IsGreaterThan(0);
 
 		var conflict = result.Conflicts[0];
-		await Assert.That(conflict.Type).IsEqualTo(ConflictType.TeacherDoubleBooked);
+		await Assert.That(conflict.Type).IsEqualTo(ConflictType.StaffDoubleBooked);
 		await Assert.That(conflict.ResourceId).IsEqualTo(teacher.Id);
 	}
 
@@ -269,11 +269,11 @@ public sealed class ConflictDetectionTests(ApiFactory factory)
 
 	private async Task<HttpResponseMessage> UpsertSlotAsync(
 		Guid classId, Guid schemaId, Guid timeSlotId, DayOfWeek weekday,
-		Guid courseId, Guid teacherId, Guid? roomId = null, Guid? aideId = null)
+		Guid courseId, Guid teacherId, Guid? roomId = null)
 	{
 		return await _client.PutAsJsonAsync(
 				   $"/api/v1/classes/{classId}/schemas/{schemaId}/slots",
-				   new { timeSlotId, weekday, courseId, teacherId, roomId, aideId });
+				   new { timeSlotId, weekday, courseId, roomId, staffIds = new[] { teacherId } });
 	}
 
 	private async Task<RoomsController.RoomDto> CreateRoomAsync(string name)
@@ -296,12 +296,9 @@ public sealed class ConflictDetectionTests(ApiFactory factory)
 		DayOfWeek Weekday,
 		Guid CourseId,
 		string CourseName,
-		Guid TeacherId,
-		string TeacherName,
 		Guid? RoomId,
 		string? RoomName,
-		Guid? AideId,
-		string? AideName);
+		IReadOnlyList<LessonPersonDto> Staff);
 
 	private record ConflictInfoDto(
 		ConflictType Type,

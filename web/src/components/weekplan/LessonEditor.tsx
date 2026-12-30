@@ -45,9 +45,7 @@ export interface LessonSlot {
   description: string | null
   lektier: string | null
   files: { id: string; schoolFileId: string; fileName: string; url: string }[]
-  substituteTeacherName: string | null
-  substituteAideName: string | null
-  extraSubstituteNames: string[]
+  substituteNames: string[]
 }
 
 interface LessonEditorProps {

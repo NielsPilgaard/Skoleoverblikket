@@ -4,8 +4,8 @@ using Skoleoverblikket.Api.Data;
 
 namespace Skoleoverblikket.Api.Models;
 
-/// <summary>A lærer on a lektion besides its main one, <see cref="SchemaSlot.TeacherId"/>.</summary>
-public sealed class SchemaSlotTeacher : ITenantScoped, IEntityTypeConfiguration<SchemaSlotTeacher>
+/// <summary>Someone on a lektion: a lærer, a pædagog or a vikar who has it every week. They all count the same.</summary>
+public sealed class SchemaSlotStaff : ITenantScoped, IEntityTypeConfiguration<SchemaSlotStaff>
 {
 	public Guid TenantId { get; set; }
 
@@ -15,10 +15,13 @@ public sealed class SchemaSlotTeacher : ITenantScoped, IEntityTypeConfiguration<
 	public Guid StaffId { get; set; }
 	public Staff Staff { get; set; } = null!;
 
-	public void Configure(EntityTypeBuilder<SchemaSlotTeacher> builder)
+	/// <summary>The order they are shown in, lowest first.</summary>
+	public int Position { get; set; }
+
+	public void Configure(EntityTypeBuilder<SchemaSlotStaff> builder)
 	{
 		builder.HasKey(t => new { t.SchemaSlotId, t.StaffId });
-		builder.HasOne(t => t.SchemaSlot).WithMany(s => s.ExtraTeachers).HasForeignKey(t => t.SchemaSlotId).OnDelete(DeleteBehavior.Cascade);
+		builder.HasOne(t => t.SchemaSlot).WithMany(s => s.Staff).HasForeignKey(t => t.SchemaSlotId).OnDelete(DeleteBehavior.Cascade);
 		builder.HasOne(t => t.Staff).WithMany().HasForeignKey(t => t.StaffId).OnDelete(DeleteBehavior.Restrict);
 	}
 }

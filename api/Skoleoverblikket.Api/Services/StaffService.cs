@@ -224,8 +224,8 @@ public sealed class StaffService(
 			return DeleteResult.HasLessons;
 		}
 
-		// Past weeks count too: without the vikar, the ugeplan would say the absent lærer taught.
-		if (await db.WeekPlanSlots.AnyAsync(SubstituteService.IsCoveredBy(id), cancellationToken))
+		// Past weeks count too: without the vikar, the ugeplan would say the absent person was there.
+		if (await db.WeekPlanSlotSubstitutes.AnyAsync(s => s.SubstituteId == id, cancellationToken))
 		{
 			return DeleteResult.IsSubstitute;
 		}

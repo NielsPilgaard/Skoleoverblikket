@@ -96,7 +96,6 @@ export type AffectedLessonDto = {
     courseName: string;
     startTime: string;
     endTime: string;
-    seat: SubstituteSeat;
     substituteId?: string | null;
     substituteName?: string | null;
     candidates?: Array<AvailableStaffDto>;
@@ -123,8 +122,8 @@ export type AssignAllSubstituteResponse = {
 };
 
 export type AssignSubstituteRequest = {
-    substituteTeacherId?: string | null;
-    substituteAideId?: string | null;
+    absentStaffId: string;
+    substituteId?: string | null;
 };
 
 export type AttendanceCheckDto = {
@@ -490,7 +489,7 @@ export type ConflictInfo = {
     slotBClassName: string;
 };
 
-export type ConflictType = 'TeacherDoubleBooked' | 'RoomDoubleBooked' | 'AideDoubleBooked' | 'SubstituteDoubleBooked';
+export type ConflictType = 'StaffDoubleBooked' | 'RoomDoubleBooked' | 'SubstituteDoubleBooked';
 
 export type ContactDirectoryControllerContactDirectoryParentDto = {
     id: string;
@@ -907,7 +906,7 @@ export type LeftOutLessonDto = {
 
 export type LeftOutReason = 'NoCourse' | 'NoTeacher' | 'Weekend' | 'NoTime' | 'Parallel';
 
-export type LessonTeacherDto = {
+export type LessonPersonDto = {
     id: string;
     name: string;
 };
@@ -1048,12 +1047,6 @@ export type ModuleItemDto = {
 export type MoveSlotRequest = {
     timeSlotId: string;
     weekday: DayOfWeek;
-};
-
-export type MovedSlotDto = {
-    slots?: Array<SchemaSlotDto>;
-    conflicts?: Array<ConflictInfo>;
-    removedSubstitutes?: Array<RemovedSubstituteDto>;
 };
 
 export type MySubstitutionDto = {
@@ -1320,6 +1313,12 @@ export type SaveAttendanceRequest = {
     absent?: Array<AbsentStudentRequest>;
 };
 
+export type SavedSlotDto = {
+    slots?: Array<SchemaSlotDto>;
+    conflicts?: Array<ConflictInfo>;
+    removedSubstitutes?: Array<RemovedSubstituteDto>;
+};
+
 export type ScheduleImportAction = 'Use' | 'Create' | 'Skip';
 
 export type ScheduleImportChangeDto = {
@@ -1362,10 +1361,8 @@ export type ScheduleImportLessonDto = {
     startTime: string;
     endTime: string;
     courseName: string;
-    teacherName: string;
     roomName?: string | null;
-    aideName?: string | null;
-    extraTeacherNames?: Array<string>;
+    staffNames?: Array<string>;
 };
 
 export type ScheduleImportPreview = {
@@ -1417,11 +1414,7 @@ export type SchedulesControllerScheduleSlotDto = {
     schemaId: string;
     roomId?: string | null;
     roomName?: string | null;
-    aideId?: string | null;
-    aideName?: string | null;
-    teacherId?: string | null;
-    teacherName?: string | null;
-    extraTeachers?: Array<LessonTeacherDto>;
+    staff?: Array<LessonPersonDto>;
 };
 
 export type SchemaDto = {
@@ -1443,13 +1436,9 @@ export type SchemaSlotDto = {
     weekday: DayOfWeek;
     courseId: string;
     courseName: string;
-    teacherId: string;
-    teacherName: string;
     roomId?: string | null;
     roomName?: string | null;
-    aideId?: string | null;
-    aideName?: string | null;
-    extraTeachers?: Array<LessonTeacherDto>;
+    staff?: Array<LessonPersonDto>;
 };
 
 export type SchemasControllerSchemaDetailDto = {
@@ -1837,16 +1826,6 @@ export type SubscriptionModule = 'ParentModule' | 'BoardModule';
 
 export type SubscriptionStatus = 'Trialing' | 'Active' | 'PastDue' | 'Canceled' | 'Unpaid';
 
-export type SubstituteAssignmentDto = {
-    id: string;
-    substituteTeacherId?: string | null;
-    substituteTeacherName?: string | null;
-    substituteAideId?: string | null;
-    substituteAideName?: string | null;
-};
-
-export type SubstituteSeat = 'Teacher' | 'Aide' | 'ExtraTeacher';
-
 export type SuperAdminFreeAccessControllerGrantFreeAccessRequest = {
     lastDay?: string | null;
 };
@@ -1961,10 +1940,8 @@ export type UpsertSlotRequest = {
     timeSlotId: string;
     weekday: DayOfWeek;
     courseId: string;
-    teacherId: string;
     roomId?: string | null;
-    aideId?: string | null;
-    extraTeacherIds?: Array<string> | null;
+    staffIds?: Array<string>;
 };
 
 export type UpsertTimeSlotRequest = {
@@ -2099,6 +2076,13 @@ export type WeekPlanControllerWeekPlanDto = {
     canSuggest: boolean;
 };
 
+export type WeekPlanControllerWeekPlanPersonDto = {
+    id: string;
+    name: string;
+    substitute?: LessonPersonDto;
+    hasLeft: boolean;
+};
+
 export type WeekPlanControllerWeekPlanSlotDto = {
     id: string;
     schemaSlotId: string;
@@ -2114,11 +2098,8 @@ export type WeekPlanControllerWeekPlanSlotDto = {
     description?: string | null;
     lektier?: string | null;
     files?: Array<WeekPlanServiceWeekPlanSlotFileDto>;
-    substituteTeacherId?: string | null;
-    substituteTeacherName?: string | null;
-    substituteAideId?: string | null;
-    substituteAideName?: string | null;
-    extraSubstituteNames?: Array<string>;
+    substituteNames?: Array<string>;
+    staff?: Array<WeekPlanControllerWeekPlanPersonDto>;
     weekPlanId: string;
 };
 
@@ -4946,7 +4927,7 @@ export type PutApiV1ClassesByClassIdSchemasBySchemaIdSlotsResponses = {
     /**
      * OK
      */
-    200: SlotsAndConflictsDto;
+    200: SavedSlotDto;
 };
 
 export type PutApiV1ClassesByClassIdSchemasBySchemaIdSlotsResponse = PutApiV1ClassesByClassIdSchemasBySchemaIdSlotsResponses[keyof PutApiV1ClassesByClassIdSchemasBySchemaIdSlotsResponses];
@@ -4966,7 +4947,7 @@ export type PostApiV1ClassesByClassIdSchemasBySchemaIdSlotsBySlotIdMoveResponses
     /**
      * OK
      */
-    200: MovedSlotDto;
+    200: SavedSlotDto;
 };
 
 export type PostApiV1ClassesByClassIdSchemasBySchemaIdSlotsBySlotIdMoveResponse = PostApiV1ClassesByClassIdSchemasBySchemaIdSlotsBySlotIdMoveResponses[keyof PostApiV1ClassesByClassIdSchemasBySchemaIdSlotsBySlotIdMoveResponses];
@@ -5963,10 +5944,8 @@ export type PutApiV1WeekPlansByWeekPlanIdSlotsBySlotIdSubstituteResponses = {
     /**
      * OK
      */
-    200: SubstituteAssignmentDto;
+    200: unknown;
 };
-
-export type PutApiV1WeekPlansByWeekPlanIdSlotsBySlotIdSubstituteResponse = PutApiV1WeekPlansByWeekPlanIdSlotsBySlotIdSubstituteResponses[keyof PutApiV1WeekPlansByWeekPlanIdSlotsBySlotIdSubstituteResponses];
 
 export type GetApiV1SubstitutionsMineData = {
     body?: never;

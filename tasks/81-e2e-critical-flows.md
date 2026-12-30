@@ -28,7 +28,7 @@ status: 'In review'
   - The SFO cell dialog kept the vagt as it was when opened, so a medarbejder Hanne added didn't show in the dialog and stayed in the picker. The dialog now reads the refetched vagt. `sfo.spec.ts` fails without the fix.
 - **Found, not fixed** (outside this task; each needs its own change):
   - Deleting a klasse whose schema has its own time slots fails with a 500: `FK_TimeSlots_Classes_ClassId` has no cascade. Hanne hits this from the Klasser page. Needs a migration.
-  - `PUT /classes/:id/schemas/:id/slots` without `teacherId` returns a 500 instead of a 400: `[Required]` on a non-nullable `Guid` doesn't reject a missing value. The UI always sends a lærer.
+  - `PUT /classes/:id/schemas/:id/slots` without `teacherId` returns a 500 instead of a 400: `[Required]` on a non-nullable `Guid` doesn't reject a missing value. The UI always sends a lærer. Fixed for people in [106](106-project-lessons.md): an empty list is a 400.
   - Årsrul renames klasser but leaves their klassetrin, so after the roll a "5.a" is still measured as 4. klasse in stå-mål-med. Product decision whether the roll should bump it.
 - **Choices to check:**
   - The ferieindmelding window is created through the API, not the create dialog: its calendar (react-day-picker) can't be driven by `data-testid`. Opening, registering, the detail page and closing go through the UI.

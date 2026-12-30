@@ -15,22 +15,18 @@ namespace Skoleoverblikket.Api.Services;
 public sealed class ClassMembershipService(AppDbContext db)
 {
 	/// <summary>
-	/// Distinct staff ids teaching or assisting in <paramref name="classId"/>, taken from the
+	/// Distinct staff ids on a lektion in <paramref name="classId"/>, taken from the
 	/// klasse's skema today, see <see cref="ActiveSchemas"/>.
 	/// </summary>
 	public async Task<List<Guid>> GetStaffIdsAsync(Guid classId, CancellationToken cancellationToken)
 	{
 		var schemaId = await ActiveSchemas.ForClassOnAsync(db, classId, SchoolDayCalendar.Today(), cancellationToken);
-		var slots = await db.SchemaSlots
+		return await db.SchemaSlotStaff
 			.AsNoTracking()
-			.Where(s => s.SchemaId == schemaId)
-			.Select(s => new { s.TeacherId, s.AideId, Extra = s.ExtraTeachers.Select(t => t.StaffId).ToList() })
-			.ToListAsync(cancellationToken);
-
-		return slots
-			.SelectMany(s => s.Extra.Append(s.TeacherId).Concat(s.AideId is { } aideId ? [aideId] : []))
+			.Where(s => s.SchemaSlot.SchemaId == schemaId)
+			.Select(s => s.StaffId)
 			.Distinct()
-			.ToList();
+			.ToListAsync(cancellationToken);
 	}
 
 	/// <summary>Class ids <paramref name="staffId"/> is on the roster for.</summary>
