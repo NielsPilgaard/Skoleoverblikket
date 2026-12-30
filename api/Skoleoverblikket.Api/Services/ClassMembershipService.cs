@@ -6,7 +6,7 @@ namespace Skoleoverblikket.Api.Services;
 
 /// <summary>
 /// Resolves who belongs to a klasse. No staff↔klasse junction table exists — the association is
-/// derived live from <see cref="SchemaSlot"/>.TeacherId/AideId on the klasse's schemas, which is
+/// derived live from who is on the lektioner of the klasse's schemas (<see cref="LessonStaff"/>), which is
 /// the same rule the schema grid itself uses. Substitutes are deliberately excluded: a vikar is a
 /// day-specific <see cref="WeekPlanSlot"/> assignment, too transient for persistent membership.
 ///
@@ -24,11 +24,11 @@ public sealed class ClassMembershipService(AppDbContext db)
 		var slots = await db.SchemaSlots
 			.AsNoTracking()
 			.Where(s => s.SchemaId == schemaId)
-			.Select(s => new { s.TeacherId, s.AideId })
+			.Select(s => new { s.TeacherId, s.AideId, Extra = s.ExtraTeachers.Select(t => t.StaffId).ToList() })
 			.ToListAsync(cancellationToken);
 
 		return slots
-			.SelectMany(s => s.AideId is null ? [s.TeacherId] : new[] { s.TeacherId, s.AideId.Value })
+			.SelectMany(s => s.Extra.Append(s.TeacherId).Concat(s.AideId is { } aideId ? [aideId] : []))
 			.Distinct()
 			.ToList();
 	}
@@ -39,7 +39,8 @@ public sealed class ClassMembershipService(AppDbContext db)
 		var inUse = await ActiveSchemas.InUseOnAsync(db, SchoolDayCalendar.Today(), cancellationToken);
 		return await db.SchemaSlots
 			.AsNoTracking()
-			.Where(s => inUse.Contains(s.SchemaId) && (s.TeacherId == staffId || s.AideId == staffId))
+			.Where(s => inUse.Contains(s.SchemaId))
+			.Where(LessonStaff.Includes(staffId))
 			.Select(s => s.Schema.ClassId)
 			.Distinct()
 			.ToListAsync(cancellationToken);

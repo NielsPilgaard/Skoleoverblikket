@@ -12,6 +12,7 @@ import {
 import type { ScheduleSlotDto } from '../api/client'
 import { buildSlotGrid, buildTimeAxis } from '../lib/timeAxis'
 import { WEEKDAY_LABELS } from '../lib/weekdays'
+import { teacherNames } from '../lib/lessonStaff'
 
 const WEEKDAYS = WEEKDAY_LABELS
 
@@ -89,7 +90,7 @@ function PrintGrid({
                             {slot.courseName}
                           </span>
                           {slot.teacherName && (
-                            <span className="print-info">{slot.teacherName}</span>
+                            <span className="print-info">{teacherNames(slot).join(', ')}</span>
                           )}
                           {slot.className && <span className="print-info">{slot.className}</span>}
                           {slot.roomName && (

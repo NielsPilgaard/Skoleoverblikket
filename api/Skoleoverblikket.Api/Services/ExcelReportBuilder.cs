@@ -20,8 +20,8 @@ public sealed class ExcelReportBuilder(AppDbContext db)
 			.Include(s => s.Schema).ThenInclude(sc => sc.Class)
 			.Include(s => s.TimeSlot)
 			.Include(s => s.Teacher)
+			.Include(s => s.ExtraTeachers).ThenInclude(t => t.Staff)
 			.Include(s => s.Room)
-			.Include(s => s.Aide)
 			.ToListAsync(cancellationToken);
 	}
 

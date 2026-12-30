@@ -24,7 +24,8 @@ public sealed class SchedulesController(ScheduleService schedules, IAuthorizatio
 		Guid? AideId,
 		string? AideName,
 		Guid? TeacherId,
-		string? TeacherName);
+		string? TeacherName,
+		IReadOnlyList<LessonTeacherDto> ExtraTeachers);
 
 	/// <summary>
 	/// Weekly schedule for a class from its active schema.

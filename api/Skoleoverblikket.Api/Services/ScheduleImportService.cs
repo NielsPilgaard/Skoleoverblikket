@@ -32,7 +32,8 @@ public sealed record ScheduleImportItemDto(
 	ScheduleImportKind Kind, string Key, string Name, ScheduleImportAction? Action, Guid? TargetId, int LessonCount);
 
 public sealed record ScheduleImportLessonDto(
-	DayOfWeek Weekday, TimeOnly StartTime, TimeOnly EndTime, string CourseName, string TeacherName, string? RoomName, string? AideName);
+	DayOfWeek Weekday, TimeOnly StartTime, TimeOnly EndTime, string CourseName, string TeacherName, string? RoomName, string? AideName,
+	IReadOnlyList<string> ExtraTeacherNames);
 
 public sealed record ScheduleImportChangeDto(ScheduleImportLessonDto Before, ScheduleImportLessonDto After);
 
@@ -329,7 +330,8 @@ public sealed class ScheduleImportService(
 			{
 				s.SchemaId,
 				Slot = new ScheduleImportPlan.Existing(
-					s.Id, s.Weekday, s.TimeSlotId, s.CourseId, s.TeacherId, s.RoomId, s.AideId, s.ExternalKey),
+					s.Id, s.Weekday, s.TimeSlotId, s.CourseId, s.TeacherId, s.RoomId, s.AideId, s.ExternalKey,
+					s.ExtraTeachers.Select(t => t.StaffId).ToList()),
 			})
 			.ToListAsync(cancellationToken))
 			.ToLookup(s => s.SchemaId, s => s.Slot);
@@ -428,7 +430,8 @@ public sealed class ScheduleImportService(
 				lesson.TeacherId, labels[lesson.TeacherId],
 				lesson.RoomId, Label(labels, lesson.RoomId),
 				lesson.AideId, Label(labels, lesson.AideId),
-				labels[lesson.CourseId], plan.Class.Name), plan.Current?.EndDate));
+				labels[lesson.CourseId], plan.Class.Name,
+				[.. lesson.ExtraTeacherIds.Select(t => new LessonTeacherDto(t, labels[t]))]), plan.Current?.EndDate));
 		}
 
 		var from = plans.Select(p => p.StartDate).Append(SchoolDayCalendar.Today()).Max();
@@ -479,6 +482,7 @@ public sealed class ScheduleImportService(
 					|| s.OverrideCourseId != null || s.Files.Any(),
 				Teacher = s.SubstituteTeacher != null ? s.SubstituteTeacher.Name : null,
 				Aide = s.SubstituteAide != null ? s.SubstituteAide.Name : null,
+				Extra = s.ExtraSubstitutes.OrderBy(x => x.Substitute.Name).Select(x => x.Substitute.Name).ToList(),
 			})
 			.ToListAsync(cancellationToken))
 			.ToLookup(s => s.SchemaSlotId);
@@ -490,7 +494,7 @@ public sealed class ScheduleImportService(
 				.Select(c => new LostDateDto(
 					DateOnly.FromDateTime(ISOWeek.ToDateTime(c.IsoYear, c.IsoWeek, slot.Weekday)),
 					isRemoved && c.HasWeekPlan,
-					[.. new[] { c.Teacher, c.Aide }.OfType<string>()]))
+					[.. new[] { c.Teacher, c.Aide }.OfType<string>().Concat(c.Extra)]))
 				.Where(d => d.HasWeekPlan || d.Substitutes.Count > 0)
 				.OrderBy(d => d.Date)
 				.ToList();
@@ -571,11 +575,12 @@ public sealed class ScheduleImportService(
 
 	private static ScheduleImportClassDto ToDto(ClassPlan plan, Dictionary<Guid, string> labels)
 	{
-		ScheduleImportLessonDto Show(DayOfWeek weekday, Guid timeSlotId, Guid courseId, Guid teacherId, Guid? roomId, Guid? aideId) => new(
+		ScheduleImportLessonDto Show(DayOfWeek weekday, Guid timeSlotId, Guid courseId, Guid teacherId, Guid? roomId, Guid? aideId, IReadOnlyList<Guid> extraTeacherIds) => new(
 			weekday, StartTimeOf(plan, timeSlotId), plan.TimeSlots.Find(s => s.Id == timeSlotId)?.EndTime ?? default,
-			labels[courseId], labels[teacherId], Label(labels, roomId), Label(labels, aideId));
-		ScheduleImportLessonDto After(SchemaImportLesson l) => Show(l.Weekday, l.TimeSlotId, l.CourseId, l.TeacherId, l.RoomId, l.AideId);
-		ScheduleImportLessonDto Before(ScheduleImportPlan.Existing e) => Show(e.Weekday, e.TimeSlotId, e.CourseId, e.TeacherId, e.RoomId, e.AideId);
+			labels[courseId], labels[teacherId], Label(labels, roomId), Label(labels, aideId),
+			[.. extraTeacherIds.Select(id => labels[id]).Order()]);
+		ScheduleImportLessonDto After(SchemaImportLesson l) => Show(l.Weekday, l.TimeSlotId, l.CourseId, l.TeacherId, l.RoomId, l.AideId, l.ExtraTeacherIds);
+		ScheduleImportLessonDto Before(ScheduleImportPlan.Existing e) => Show(e.Weekday, e.TimeSlotId, e.CourseId, e.TeacherId, e.RoomId, e.AideId, e.ExtraTeacherIds);
 
 		return new ScheduleImportClassDto(
 			plan.Class.Id,

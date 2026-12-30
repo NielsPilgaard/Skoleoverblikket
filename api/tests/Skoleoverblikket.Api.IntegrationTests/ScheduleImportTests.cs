@@ -402,8 +402,42 @@ public sealed class ScheduleImportTests(ApiFactory factory)
 
 		await ApplyAsync(new(Schedule(["12;3A;LK;DA;;1;1"]), Today, []));
 
-		await Assert.That((await LessonsAsync(_class3A, schema.Id)).Single())
-			.IsEqualTo(byHand with { TeacherId = _lars, TeacherName = "Lars Krog" });
+		var imported = (await LessonsAsync(_class3A, schema.Id)).Single();
+		await Assert.That(imported)
+			.IsEqualTo(byHand with { TeacherId = _lars, TeacherName = "Lars Krog", ExtraTeachers = imported.ExtraTeachers });
+		await Assert.That(imported.ExtraTeachers).IsEmpty();
+	}
+
+	[Test]
+	public async Task Import_TakesAllTheTeachers_AndFollowsTheFileWhenOneLeaves()
+	{
+		var pia = await TestDataBuilder.CreateStaffAsync(factory.Services, _tenantId, "Pia Pædagog", StaffRole.Aide);
+		var two = Schedule(["12;3A;PP;DA;;1;1", "12;3A;MHJ;DA;;1;1", "12;3A;LK;DA;;1;1"]);
+		await Assert.That((await PreviewAsync(new(two, Today, []))).Classes.Single().Added.Single().ExtraTeacherNames)
+			.IsEquivalentTo(["Lars Krog"]);
+
+		await ApplyAsync(new(two, Today, []));
+		var lesson = (await ActiveLessonsAsync(_class3A)).Single();
+		await Assert.That((lesson.TeacherId, lesson.AideId)).IsEqualTo((_mette, (Guid?)pia.Id));
+		await Assert.That(lesson.ExtraTeachers.Select(t => t.Id)).IsEquivalentTo([_lars]);
+		await Assert.That((await PreviewAsync(new(two, Today, []))).Classes.Single().UnchangedCount).IsEqualTo(1);
+
+		var one = Schedule(["12;3A;MHJ;DA;;1;1"]);
+		var change = (await PreviewAsync(new(one, Today, []))).Classes.Single().Changed.Single();
+		await Assert.That((change.Before.ExtraTeacherNames.Count, change.After.ExtraTeacherNames.Count)).IsEqualTo((1, 0));
+		await ApplyAsync(new(one, Today, []));
+		await Assert.That((await ActiveLessonsAsync(_class3A)).Single().ExtraTeachers).IsEmpty();
+	}
+
+	[Test]
+	public async Task Import_IntoANewSkema_TakesTheTeachersAlong()
+	{
+		await ApplyAsync(new(Schedule(["12;3A;MHJ;DA;;1;1"]), Today, []));
+		await ApplyAsync(new(Schedule(["12;3A;MHJ;DA;;1;1", "12;3A;LK;DA;;1;1"]), LaterMonday, []));
+
+		var later = (await SchemasAsync(_class3A)).Single(s => s.StartDate == LaterMonday);
+		await Assert.That((await LessonsAsync(_class3A, later.Id)).Single().ExtraTeachers.Select(t => t.Id)).IsEquivalentTo([_lars]);
+		await Assert.That((await ActiveLessonsAsync(_class3A)).Single().ExtraTeachers).IsEmpty();
 	}
 
 	[Test]
@@ -452,7 +486,7 @@ public sealed class ScheduleImportTests(ApiFactory factory)
 		await TestDataBuilder.CreateStaffAsync(factory.Services, _tenantId, "Pia Pædagog", StaffRole.Aide);
 		var schedule = Schedule(
 		[
-			"12;3A;PP;DA;;1;1", "12;3A;MHJ;DA;;1;1", "12;3A;LK;DA;;1;1", // pædagog, lærer and one more
+			"12;3A;PP;DA;;1;1", "12;3A;MHJ;DA;;1;1", // pædagog and lærer
 			"13;3A;LK;MA;;1;1", // at the same time
 			"14;3A;;MA;;2;1", "15;3A;LK;;;2;2", "16;3A;LK;MA;;6;1",
 		]);
@@ -461,7 +495,6 @@ public sealed class ScheduleImportTests(ApiFactory factory)
 
 		await Assert.That(preview.LeftOut.Select(l => (l.Reason, l.TeacherName))).IsEquivalentTo(
 		[
-			(LeftOutReason.ExtraTeacher, "Lars Krog"),
 			(LeftOutReason.Parallel, "Lars Krog"),
 			(LeftOutReason.NoTeacher, null),
 			(LeftOutReason.NoCourse, "Lars Krog"),

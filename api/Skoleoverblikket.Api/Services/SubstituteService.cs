@@ -1,8 +1,10 @@
 using System.Globalization;
+using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Skoleoverblikket.Api.Data;
 using Skoleoverblikket.Api.Models;
+using Skoleoverblikket.Api.Tenancy;
 
 namespace Skoleoverblikket.Api.Services;
 
@@ -23,7 +25,20 @@ public sealed record MySubstitutionDto(
 public sealed record RemovedSubstituteDto(string Name, DateOnly Date);
 
 /// <summary>Which seat in the lektion a vikar covers.</summary>
-public enum SubstituteSeat { Teacher, Aide }
+public enum SubstituteSeat { Teacher, Aide, ExtraTeacher }
+
+public sealed record CoverPerson(Guid Id, string Name);
+
+/// <summary>The vikarer on one lektion in one week. Those for extra lærere are by the lærer they stand in for.</summary>
+public sealed record LessonCover(CoverPerson? Teacher, CoverPerson? Aide, IReadOnlyDictionary<Guid, CoverPerson> ExtraTeachers)
+{
+	public CoverPerson? For(SubstituteSeat seat, Guid absentStaffId) => seat switch
+	{
+		SubstituteSeat.Teacher => Teacher,
+		SubstituteSeat.Aide => Aide,
+		_ => ExtraTeachers.GetValueOrDefault(absentStaffId),
+	};
+}
 
 /// <summary>One lektion on a date to find free vikar candidates for.</summary>
 public sealed record CandidateLesson(DateOnly Date, Guid SchemaSlotId, TimeOnly Start, TimeOnly End);
@@ -34,12 +49,12 @@ public enum AssignLessonResult { Assigned, LessonNotFound, CandidateNotFound, Ca
 
 /// <summary>
 /// Vikar cover. A vikar is stored per lektion per week on <see cref="WeekPlanSlot"/>
-/// (SubstituteTeacherId / SubstituteAideId) — the recurring <see cref="SchemaSlot"/> template is
-/// never touched. The only writer of those two fields. Availability treats a staff member as busy
+/// (SubstituteTeacherId / SubstituteAideId), and in <see cref="WeekPlanSlotSubstitute"/> for an extra
+/// lærer — the recurring <see cref="SchemaSlot"/> template is never touched. The only writer of them. Availability treats a staff member as busy
 /// when they teach or assist an overlapping lektion that day, already cover one as vikar, or are
 /// themself registered absent.
 /// </summary>
-public sealed class SubstituteService(AppDbContext db, WeekPlanService weekPlans, INotificationService notifications)
+public sealed class SubstituteService(AppDbContext db, ITenantContext tenant, WeekPlanService weekPlans, INotificationService notifications)
 {
 	private static readonly CultureInfo Danish = CultureInfo.GetCultureInfo("da-DK");
 
@@ -208,7 +223,7 @@ public sealed class SubstituteService(AppDbContext db, WeekPlanService weekPlans
 
 	/// <summary>
 	/// Assigns (or with a null <paramref name="staffId"/> removes) the vikar for one seat of one
-	/// lektion on one date. Removing also works on a skema the class no longer follows.
+	/// lektion on one date. <paramref name="absentStaffId"/> says which of the extra lærere the seat is. Removing also works on a skema the class no longer follows.
 	/// The availability re-check and the write run under a PostgreSQL advisory lock on the candidate,
 	/// so two admins cannot book the same person into overlapping lektioner.
 	/// With <paramref name="notify"/> false the caller notifies the vikar itself, e.g. once for many lektioner.
@@ -218,7 +233,7 @@ public sealed class SubstituteService(AppDbContext db, WeekPlanService weekPlans
 	/// returns <see cref="AssignLessonResult.SeatTaken"/> when the winner holds the seat, otherwise it overwrites.
 	/// </summary>
 	public async Task<AssignLessonResult> AssignForLessonAsync(
-		DateOnly date, Guid schemaSlotId, SubstituteSeat seat, Guid? staffId, bool notify, CancellationToken cancellationToken,
+		DateOnly date, Guid schemaSlotId, SubstituteSeat seat, Guid absentStaffId, Guid? staffId, bool notify, CancellationToken cancellationToken,
 		bool onlyIfEmpty = false)
 	{
 		var inUse = await ActiveSchemas.InUseOnAsync(db, date, cancellationToken);
@@ -258,18 +273,26 @@ public sealed class SubstituteService(AppDbContext db, WeekPlanService weekPlans
 		var slot = await weekPlans.GetOrAddSlotAsync(weekPlan, schemaSlotId, cancellationToken);
 		if (db.Entry(slot).State == EntityState.Added)
 		{
-			SetSeat(slot, seat, staffId);
+			// An extra lærer's vikar has a row of its own, written below once this one exists.
+			if (seat != SubstituteSeat.ExtraTeacher)
+			{
+				SetSeat(slot, seat, staffId);
+			}
+
 			slot.UpdatedAt = DateTimeOffset.UtcNow;
 			try
 			{
 				await db.SaveChangesAsync(cancellationToken);
-				await transaction.CommitAsync(cancellationToken);
-				if (notify && staffId.HasValue)
+				if (seat != SubstituteSeat.ExtraTeacher)
 				{
-					await NotifyAssignedAsync(staffId.Value, schemaSlotId, date, cancellationToken);
-				}
+					await transaction.CommitAsync(cancellationToken);
+					if (notify && staffId.HasValue)
+					{
+						await NotifyAssignedAsync(staffId.Value, schemaSlotId, date, cancellationToken);
+					}
 
-				return AssignLessonResult.Assigned;
+					return AssignLessonResult.Assigned;
+				}
 			}
 			catch (DbUpdateException ex) when (ex.InnerException is PostgresException
 			{
@@ -282,6 +305,23 @@ public sealed class SubstituteService(AppDbContext db, WeekPlanService weekPlans
 				slot = await db.WeekPlanSlots
 					.FirstAsync(s => s.WeekPlanId == weekPlan.Id && s.SchemaSlotId == schemaSlotId, cancellationToken);
 			}
+		}
+
+		if (seat == SubstituteSeat.ExtraTeacher)
+		{
+			var (saved, before) = await SetExtraTeacherCoverAsync(slot.Id, absentStaffId, staffId, onlyIfEmpty, cancellationToken);
+			if (!saved)
+			{
+				return AssignLessonResult.SeatTaken;
+			}
+
+			await transaction.CommitAsync(cancellationToken);
+			if (notify && staffId.HasValue && staffId != before)
+			{
+				await NotifyAssignedAsync(staffId.Value, schemaSlotId, date, cancellationToken);
+			}
+
+			return AssignLessonResult.Assigned;
 		}
 
 		if (onlyIfEmpty)
@@ -321,6 +361,41 @@ public sealed class SubstituteService(AppDbContext db, WeekPlanService weekPlans
 		}
 
 		return AssignLessonResult.Assigned;
+	}
+
+	/// <summary>
+	/// Writes the vikar for one extra lærer inside the caller's transaction, and returns who had it before. Holds the
+	/// week plan slot while it looks, so with <paramref name="onlyIfEmpty"/> a concurrent booking is never overwritten.
+	/// </summary>
+	private async Task<(bool Saved, Guid? Before)> SetExtraTeacherCoverAsync(
+		Guid weekPlanSlotId, Guid absentStaffId, Guid? staffId, bool onlyIfEmpty, CancellationToken cancellationToken)
+	{
+		await db.Database.ExecuteSqlAsync(
+			$"SELECT 1 FROM \"WeekPlanSlots\" WHERE \"Id\" = {weekPlanSlotId} AND \"TenantId\" = {tenant.TenantId} FOR UPDATE", cancellationToken);
+		var row = db.WeekPlanSlotSubstitutes.Where(s => s.WeekPlanSlotId == weekPlanSlotId && s.AbsentStaffId == absentStaffId);
+		var before = await row.Select(s => (Guid?)s.SubstituteId).FirstOrDefaultAsync(cancellationToken);
+		if (onlyIfEmpty && before is not null)
+		{
+			return (false, before);
+		}
+
+		await row.ExecuteDeleteAsync(cancellationToken);
+		if (staffId is { } substituteId)
+		{
+			var cover = new WeekPlanSlotSubstitute
+			{
+				TenantId = tenant.TenantId,
+				WeekPlanSlotId = weekPlanSlotId,
+				AbsentStaffId = absentStaffId,
+				SubstituteId = substituteId,
+			};
+			db.WeekPlanSlotSubstitutes.Add(cover);
+			await db.SaveChangesAsync(cancellationToken);
+			// The next booking in this request deletes the row in the database, behind EF's back.
+			db.Entry(cover).State = EntityState.Detached;
+		}
+
+		return (true, before);
 	}
 
 	private static void SetSeat(WeekPlanSlot slot, SubstituteSeat seat, Guid? staffId)
@@ -385,7 +460,9 @@ public sealed class SubstituteService(AppDbContext db, WeekPlanService weekPlans
 			.Include(s => s.SchemaSlot)
 			.Include(s => s.SubstituteTeacher)
 			.Include(s => s.SubstituteAide)
-			.Where(s => schemaSlotIds.Contains(s.SchemaSlotId) && (s.SubstituteTeacherId != null || s.SubstituteAideId != null))
+			.Include(s => s.ExtraSubstitutes).ThenInclude(x => x.Substitute)
+			.Where(s => schemaSlotIds.Contains(s.SchemaSlotId)
+				&& (s.SubstituteTeacherId != null || s.SubstituteAideId != null || s.ExtraSubstitutes.Any()))
 			.Where(s => s.WeekPlan.IsoYear > isoYear || (s.WeekPlan.IsoYear == isoYear && s.WeekPlan.IsoWeek >= isoWeek))
 			.ToListAsync(cancellationToken);
 		var removed = new List<RemovedSubstituteDto>();
@@ -400,40 +477,60 @@ public sealed class SubstituteService(AppDbContext db, WeekPlanService weekPlans
 			if (date >= today)
 			{
 				removed.AddRange(new[] { slot.SubstituteTeacher, slot.SubstituteAide }
+					.Concat(slot.ExtraSubstitutes.Select(x => x.Substitute))
 					.OfType<Staff>()
 					.Select(s => new RemovedSubstituteDto(s.Name, date)));
 			}
 
 			SetSeat(slot, SubstituteSeat.Teacher, null);
 			SetSeat(slot, SubstituteSeat.Aide, null);
+			db.WeekPlanSlotSubstitutes.RemoveRange(slot.ExtraSubstitutes.ToList());
 			slot.UpdatedAt = DateTimeOffset.UtcNow;
 		}
 
 		return removed.OrderBy(r => r.Date).ToList();
 	}
 
+	/// <summary>
+	/// Removes the vikarer from today on for extra lærere who are no longer on these lektioner. Without the lærer there
+	/// is nothing to cover, but the vikar would still count as busy. Call it after saving who is on them.
+	/// </summary>
+	public async Task ClearForTeachersWhoLeftAsync(IReadOnlyCollection<Guid> schemaSlotIds, CancellationToken cancellationToken)
+	{
+		var left = await db.WeekPlanSlotSubstitutes
+			.Include(s => s.WeekPlanSlot).ThenInclude(w => w.WeekPlan)
+			.Include(s => s.WeekPlanSlot).ThenInclude(w => w.SchemaSlot)
+			.Where(s => schemaSlotIds.Contains(s.WeekPlanSlot.SchemaSlotId)
+				&& !s.WeekPlanSlot.SchemaSlot.ExtraTeachers.Any(t => t.StaffId == s.AbsentStaffId))
+			.ToListAsync(cancellationToken);
+		var today = SchoolDayCalendar.Today();
+		db.WeekPlanSlotSubstitutes.RemoveRange(left.Where(s => DateOnly.FromDateTime(ISOWeek.ToDateTime(
+			s.WeekPlanSlot.WeekPlan.IsoYear, s.WeekPlanSlot.WeekPlan.IsoWeek, s.WeekPlanSlot.SchemaSlot.Weekday)) >= today));
+		await db.SaveChangesAsync(cancellationToken);
+	}
+
 	/// <summary>Current vikar per (date, lektion) for the given ISO weeks — keyed by week plan.</summary>
-	public async Task<Dictionary<(int IsoYear, int IsoWeek, Guid SchemaSlotId), (Guid? TeacherId, string? TeacherName, Guid? AideId, string? AideName)>> GetAssignmentsAsync(
+	public async Task<Dictionary<(int IsoYear, int IsoWeek, Guid SchemaSlotId), LessonCover>> GetAssignmentsAsync(
 		IReadOnlyCollection<Guid> schemaSlotIds, CancellationToken cancellationToken)
 	{
 		var rows = await db.WeekPlanSlots
 			.AsNoTracking()
-			.Where(s => schemaSlotIds.Contains(s.SchemaSlotId) && (s.SubstituteTeacherId != null || s.SubstituteAideId != null))
+			.Where(s => schemaSlotIds.Contains(s.SchemaSlotId)
+				&& (s.SubstituteTeacherId != null || s.SubstituteAideId != null || s.ExtraSubstitutes.Any()))
 			.Select(s => new
 			{
 				s.WeekPlan.IsoYear,
 				s.WeekPlan.IsoWeek,
 				s.SchemaSlotId,
-				s.SubstituteTeacherId,
-				TeacherName = s.SubstituteTeacher != null ? s.SubstituteTeacher.Name : null,
-				s.SubstituteAideId,
-				AideName = s.SubstituteAide != null ? s.SubstituteAide.Name : null,
+				Teacher = s.SubstituteTeacher != null ? new CoverPerson(s.SubstituteTeacher.Id, s.SubstituteTeacher.Name) : null,
+				Aide = s.SubstituteAide != null ? new CoverPerson(s.SubstituteAide.Id, s.SubstituteAide.Name) : null,
+				Extra = s.ExtraSubstitutes.Select(x => new { x.AbsentStaffId, Person = new CoverPerson(x.SubstituteId, x.Substitute.Name) }).ToList(),
 			})
 			.ToListAsync(cancellationToken);
 
 		return rows.ToDictionary(
 			r => (r.IsoYear, r.IsoWeek, r.SchemaSlotId),
-			r => (r.SubstituteTeacherId, r.TeacherName, r.SubstituteAideId, r.AideName));
+			r => new LessonCover(r.Teacher, r.Aide, r.Extra.ToDictionary(x => x.AbsentStaffId, x => x.Person)));
 	}
 
 	/// <summary>
@@ -459,7 +556,7 @@ public sealed class SubstituteService(AppDbContext db, WeekPlanService weekPlans
 		var maxYear = to.Year + 1;
 		var rows = await db.WeekPlanSlots
 			.AsNoTracking()
-			.Where(s => s.SubstituteTeacherId == staffId || s.SubstituteAideId == staffId)
+			.Where(IsCoveredBy(staffId.Value))
 			.Where(s => s.WeekPlan.IsoYear >= minYear && s.WeekPlan.IsoYear <= maxYear)
 			.Select(s => new
 			{
@@ -474,7 +571,9 @@ public sealed class SubstituteService(AppDbContext db, WeekPlanService weekPlans
 				RoomName = s.SchemaSlot.Room != null ? s.SchemaSlot.Room.Name : null,
 				AbsentName = s.SubstituteTeacherId == staffId
 					? s.SchemaSlot.Teacher.Name
-					: s.SchemaSlot.Aide != null ? s.SchemaSlot.Aide.Name : "",
+					: s.SubstituteAideId == staffId
+						? s.SchemaSlot.Aide != null ? s.SchemaSlot.Aide.Name : ""
+						: s.ExtraSubstitutes.Where(x => x.SubstituteId == staffId).Select(x => x.AbsentStaff.Name).First(),
 			})
 			.ToListAsync(cancellationToken);
 
@@ -505,7 +604,8 @@ public sealed class SubstituteService(AppDbContext db, WeekPlanService weekPlans
 		var slots = await db.WeekPlanSlots
 			.Include(s => s.WeekPlan)
 			.Include(s => s.SchemaSlot).ThenInclude(ss => ss.TimeSlot)
-			.Where(s => s.SubstituteTeacherId == staffId || s.SubstituteAideId == staffId)
+			.Include(s => s.ExtraSubstitutes)
+			.Where(IsCoveredBy(staffId))
 			.Where(s => s.WeekPlan.IsoYear >= minYear && s.WeekPlan.IsoYear <= maxYear)
 			.ToListAsync(cancellationToken);
 
@@ -534,6 +634,7 @@ public sealed class SubstituteService(AppDbContext db, WeekPlanService weekPlans
 				slot.SubstituteAideId = null;
 			}
 
+			db.WeekPlanSlotSubstitutes.RemoveRange(slot.ExtraSubstitutes.Where(x => x.SubstituteId == staffId).ToList());
 			slot.UpdatedAt = DateTimeOffset.UtcNow;
 			released++;
 		}
@@ -545,6 +646,9 @@ public sealed class SubstituteService(AppDbContext db, WeekPlanService weekPlans
 
 		return released;
 	}
+
+	private static Expression<Func<WeekPlanSlot, bool>> IsCoveredBy(Guid staffId) =>
+		s => s.SubstituteTeacherId == staffId || s.SubstituteAideId == staffId || s.ExtraSubstitutes.Any(x => x.SubstituteId == staffId);
 
 	/// <summary>Staff id → why they are busy for a time range on a date.</summary>
 	private async Task<Dictionary<Guid, string>> GetConflictsAsync(
@@ -575,19 +679,21 @@ public sealed class SubstituteService(AppDbContext db, WeekPlanService weekPlans
 			.Where(s => inUse.Contains(s.SchemaId) && weekdays.Contains(s.Weekday))
 			.Select(s => new ScheduledLesson(
 				s.Weekday, s.SchemaId,
-				new LessonBooking(s.Id, s.TimeSlot.StartTime, s.TimeSlot.EndTime, s.TeacherId, s.AideId, s.Schema.Class.Name, s.Course.Name)))
+				new LessonBooking(s.Id, s.TimeSlot.StartTime, s.TimeSlot.EndTime, s.TeacherId, s.AideId,
+					s.ExtraTeachers.Select(t => t.StaffId).ToList(), s.Schema.Class.Name, s.Course.Name)))
 			.ToListAsync(cancellationToken);
 
 		var covering = await db.WeekPlanSlots
 			.AsNoTracking()
 			.Where(s => weekKeys.Contains(s.WeekPlan.IsoYear * 100 + s.WeekPlan.IsoWeek)
 					 && weekdays.Contains(s.SchemaSlot.Weekday)
-					 && (s.SubstituteTeacherId != null || s.SubstituteAideId != null))
+					 && (s.SubstituteTeacherId != null || s.SubstituteAideId != null || s.ExtraSubstitutes.Any()))
 			.Select(s => new CoverBooking(
 				s.WeekPlan.IsoYear * 100 + s.WeekPlan.IsoWeek, s.SchemaSlot.Weekday, s.SchemaSlot.SchemaId,
 				new LessonBooking(
 					s.SchemaSlotId, s.SchemaSlot.TimeSlot.StartTime, s.SchemaSlot.TimeSlot.EndTime,
-					s.SubstituteTeacherId, s.SubstituteAideId, s.WeekPlan.Class.Name, s.SchemaSlot.Course.Name)))
+					s.SubstituteTeacherId, s.SubstituteAideId, s.ExtraSubstitutes.Select(x => x.SubstituteId).ToList(),
+					s.WeekPlan.Class.Name, s.SchemaSlot.Course.Name)))
 			.ToListAsync(cancellationToken);
 
 		return new Bookings(absences, lessons, covering, timeline);
@@ -602,9 +708,10 @@ public sealed class SubstituteService(AppDbContext db, WeekPlanService weekPlans
 
 	private sealed record AbsenceBooking(Guid StaffId, DateOnly Date, DateOnly LastDate, TimeOnly? StartTime, TimeOnly? EndTime);
 
-	/// <summary>A lektion on the day: its own teacher/aide, or the vikarer covering it.</summary>
+	/// <summary>A lektion on the day: its own teachers and aide, or the vikarer covering it.</summary>
 	private sealed record LessonBooking(
-		Guid SchemaSlotId, TimeOnly StartTime, TimeOnly EndTime, Guid? FirstStaffId, Guid? SecondStaffId, string ClassName, string CourseName);
+		Guid SchemaSlotId, TimeOnly StartTime, TimeOnly EndTime, Guid? TeacherId, Guid? AideId, List<Guid> ExtraStaffIds,
+		string ClassName, string CourseName);
 
 	/// <summary>A recurring lektion, held on its weekday while its schema is active.</summary>
 	private sealed record ScheduledLesson(DayOfWeek Weekday, Guid SchemaId, LessonBooking Booking);
@@ -653,14 +760,9 @@ public sealed class SubstituteService(AppDbContext db, WeekPlanService weekPlans
 				foreach (var b in bookings.Where(b => b.StartTime < end && start < b.EndTime && b.SchemaSlotId != ignoreSchemaSlotId))
 				{
 					var reason = $"{label}: {b.ClassName} – {b.CourseName}";
-					if (b.FirstStaffId.HasValue)
+					foreach (var staffId in new[] { b.TeacherId, b.AideId }.OfType<Guid>().Concat(b.ExtraStaffIds))
 					{
-						conflicts.TryAdd(b.FirstStaffId.Value, reason);
-					}
-
-					if (b.SecondStaffId.HasValue)
-					{
-						conflicts.TryAdd(b.SecondStaffId.Value, reason);
+						conflicts.TryAdd(staffId, reason);
 					}
 				}
 			}

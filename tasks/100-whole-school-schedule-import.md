@@ -70,7 +70,7 @@ This is as much a sales promise as a feature. **Any school, whatever tool it use
 - **No clock times in any GPU file.** Period 3 means the school's 3rd lektion. A number the school doesn't have must be answered, and the preview shows the times.
 - **`SchemaSlot.ExternalKey` is the lesson number only**, without the period, so a lektion that moves in Untis is still the same one here and its ugeplan follows.
 - **Answers are remembered** (`ScheduleImportMatch`), so the second import asks nothing. For a klasse only "Tag ikke med" is remembered, because 3A is another klasse after årsrul. "Tag ikke med" is an extra answer next to Opret and Vælg eksisterende.
-- **A lektion holds one lærer and one pædagog, and a klasse one lektion at a time.** Extra lærere and parallel lektioner are listed as left out. [106](106-project-lessons.md) and [94](94-hold-across-classes.md) make room for them.
+- **A klasse has one lektion at a time.** Parallel lektioner are listed as left out until [94](94-hold-across-classes.md) makes room for them. Extra lærere come along since [106](106-project-lessons.md) part 1.
 - **Shared lektioner** are listed apart in the preview. The skemabygger still shows them as double bookings until 94.
 - **Past ugeplan weeks** that disappear with a lektion are part of the warning too, not only future ones. The confirmation covers exactly the list shown: if an ugeplan changes what is lost, the admin sees the new list first.
 - **Later start date**: ugeplan content and vikarer from that day follow into the new skema. The ugeplan showed today's skema for every week, so each day now shows the skema the klasse follows that day. A new skema can start on any weekday.
@@ -79,7 +79,6 @@ This is as much a sales promise as a feature. **Any school, whatever tool it use
 Still open:
 
 - **A Danish school's file.** Four of the demo schools that come with Untis 2027 have been through the whole import, twice each: read, saved, and nothing changed the second time. Lesson numbers are reused across the week, as the matching expects. To export more: `Untis.exe <copy of a .untis file> /exp001=GPU001.TXT` (also 003 to 006; the demo schools are in `C:\Users\Public\Documents\Untis`). They are Untis' files, so don't commit them.
-- **Many lærere per lektion.** In the lower secondary demo school (ability groups), most lektioner have more than one lærer and only one comes along. [106](106-project-lessons.md) part 1 matters for schools like that.
 - **Lektioner every other week.** GPU001 doesn't say which week a lektion is in, and a skema here is the same every week. So A and B weeks both come along every week, and can show as double bookings (they do in the Bavarian demo school). GPU002 has the week group in field 12, if skemaer ever get alternating weeks.
 - **The export guide** follows the Danish Untis 2027 from **Filer** to saving the files. The box after each button (separator, quotes, UTF-8) needs only **OK**: the reader takes the defaults. The Danish exports in Untis (KMD Educa Personale, KMD Studica, Ludus, Trio) are for other systems and no shortcut.
 - **"Send filen til os" is a link to the contact form**, not an upload. Sending the file from the app means storing staff names with us, which needs consent text, EU storage, deletion and a look at the DPA. Niels decides if it's worth it before phase 2.

@@ -19,6 +19,7 @@ public sealed class StatsController(
 	AbsenceService absence,
 	SubstituteService substitutes,
 	StaffAbsenceService staffAbsences,
+	ScheduleService schedules,
 	ComplianceCoverageService coverage) : ControllerBase
 {
 	private const int UncoveredLessonDays = 7; // today and the next 6 days
@@ -40,7 +41,6 @@ public sealed class StatsController(
 		int UncoveredLessonCount);
 
 	public record HoursPerCourse(Guid CourseId, string CourseName, Guid ClassId, string ClassName, double Hours);
-	public record HoursPerStaff(Guid StaffId, string StaffName, StaffRole Role, double Hours);
 	public record OpenVacationWindowDto(Guid WindowId, string Title, DateOnly RegistrationDeadline, int EntryCount);
 
 	/// <param name="PendingAttendance">Klasser still missing fremmøde today; null without the parent module.</param>
@@ -87,12 +87,6 @@ public sealed class StatsController(
 				CourseName = s.Course.Name,
 				s.Schema.ClassId,
 				ClassName = s.Schema.Class.Name,
-				s.TeacherId,
-				TeacherName = s.Teacher.Name,
-				TeacherRole = s.Teacher.Role,
-				s.AideId,
-				AideName = s.Aide != null ? s.Aide.Name : null,
-				AideRole = s.Aide != null ? s.Aide.Role : (StaffRole?)null,
 				s.TimeSlot.StartTime,
 				s.TimeSlot.EndTime,
 			})
@@ -107,23 +101,7 @@ public sealed class StatsController(
 			.OrderBy(h => h.ClassName).ThenBy(h => h.CourseName)
 			.ToList();
 
-		// Hours per staff member (active schemas only)
-		var teacherHours = activeSlots
-			.GroupBy(s => (s.TeacherId, s.TeacherName, s.TeacherRole))
-			.Select(g => new HoursPerStaff(
-				g.Key.TeacherId, g.Key.TeacherName, g.Key.TeacherRole,
-				Math.Round(g.Sum(s => (s.EndTime - s.StartTime).TotalHours), 2)));
-
-		var aideHours = activeSlots
-			.Where(s => s.AideId.HasValue)
-			.GroupBy(s => (AideId: s.AideId!.Value, AideName: s.AideName!, AideRole: s.AideRole!.Value))
-			.Select(g => new HoursPerStaff(
-				g.Key.AideId, g.Key.AideName, g.Key.AideRole,
-				Math.Round(g.Sum(s => (s.EndTime - s.StartTime).TotalHours), 2)));
-
-		var hoursPerStaff = teacherHours.Concat(aideHours)
-			.OrderBy(h => h.StaffName)
-			.ToList();
+		var hoursPerStaff = await schedules.GetHoursPerStaffAsync(cancellationToken);
 
 		var classGaps = await coverage.GetClassGapsAsync(cancellationToken);
 
@@ -189,7 +167,7 @@ public sealed class StatsController(
 			.AsNoTracking()
 			.Where(s => inUse.Contains(s.SchemaId))
 			.Where(s => s.Weekday == weekday)
-			.Where(s => s.TeacherId == staff.Id || s.AideId == staff.Id)
+			.Where(LessonStaff.Includes(staff.Id))
 			.OrderBy(s => s.TimeSlot.StartTime)
 			.Select(s => new
 			{
@@ -199,7 +177,8 @@ public sealed class StatsController(
 				CourseName = s.Course.Name,
 				ClassName = s.Schema.Class.Name,
 				RoomName = s.Room != null ? s.Room.Name : null,
-				IsTeacher = s.TeacherId == staff.Id,
+				Seat = s.TeacherId == staff.Id ? SubstituteSeat.Teacher
+					: s.AideId == staff.Id ? SubstituteSeat.Aide : SubstituteSeat.ExtraTeacher,
 			})
 			.ToListAsync(cancellationToken);
 
@@ -208,15 +187,9 @@ public sealed class StatsController(
 		var cover = await substitutes.GetAssignmentsAsync(mySlots.Select(s => s.Id).ToList(), cancellationToken);
 		var todaySchedule = mySlots
 			.Select(s =>
-			{
-				string? substituteName = null;
-				if (cover.TryGetValue((isoYear, isoWeek, s.Id), out var c))
-				{
-					substituteName = s.IsTeacher ? c.TeacherName : c.AideName;
-				}
-
-				return new TodayLektion(s.Id, s.StartTime, s.EndTime, s.CourseName, s.ClassName, s.RoomName, substituteName);
-			})
+				new TodayLektion(
+					s.Id, s.StartTime, s.EndTime, s.CourseName, s.ClassName, s.RoomName,
+					cover.GetValueOrDefault((isoYear, isoWeek, s.Id))?.For(s.Seat, staff.Id)?.Name))
 			.ToList();
 
 		var (unreadMessages, unreadKontaktbog) = await GetUnreadCountsAsync(cancellationToken);

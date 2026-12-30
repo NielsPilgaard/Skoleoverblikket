@@ -19,6 +19,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, ITenant
 	public DbSet<TimeSlot> TimeSlots => Set<TimeSlot>();
 	public DbSet<Schema> Schemas => Set<Schema>();
 	public DbSet<SchemaSlot> SchemaSlots => Set<SchemaSlot>();
+	public DbSet<SchemaSlotTeacher> SchemaSlotTeachers => Set<SchemaSlotTeacher>();
 	public DbSet<ScheduleImportMatch> ScheduleImportMatches => Set<ScheduleImportMatch>();
 	public DbSet<SchoolFile> SchoolFiles => Set<SchoolFile>();
 	public DbSet<SchoolFileFolder> SchoolFileFolders => Set<SchoolFileFolder>();
@@ -26,6 +27,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, ITenant
 	public DbSet<Subscription> Subscriptions => Set<Subscription>();
 	public DbSet<WeekPlan> WeekPlans => Set<WeekPlan>();
 	public DbSet<WeekPlanSlot> WeekPlanSlots => Set<WeekPlanSlot>();
+	public DbSet<WeekPlanSlotSubstitute> WeekPlanSlotSubstitutes => Set<WeekPlanSlotSubstitute>();
 	public DbSet<WeekPlanSlotFile> WeekPlanSlotFiles => Set<WeekPlanSlotFile>();
 	public DbSet<ClassPermission> ClassPermissions => Set<ClassPermission>();
 	public DbSet<SfoShift> SfoShifts => Set<SfoShift>();

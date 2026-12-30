@@ -244,13 +244,18 @@ public sealed class SchemasController(SchemaService schemas, IAuthorizationServi
 			: NotFound();
 	}
 
-	private ActionResult SlotNotSaved(SchemaService.SaveSlotStatus status) =>
-		status == SchemaService.SaveSlotStatus.NotFound
-			? NotFound()
-			: Problem(
-				title: "Ugyldigt tidspunkt",
-				detail: "Tidspunktet er ikke en lektion i skemaets lektionsstruktur. Genindlæs siden, og prøv igen.",
-				statusCode: 422);
+	private ActionResult SlotNotSaved(SchemaService.SaveSlotStatus status) => status switch
+	{
+		SchemaService.SaveSlotStatus.NotFound => NotFound(),
+		SchemaService.SaveSlotStatus.UnknownStaff => Problem(
+			title: "Ukendt medarbejder",
+			detail: "En af medarbejderne findes ikke længere. Genindlæs siden, og prøv igen.",
+			statusCode: 422),
+		_ => Problem(
+			title: "Ugyldigt tidspunkt",
+			detail: "Tidspunktet er ikke en lektion i skemaets lektionsstruktur. Genindlæs siden, og prøv igen.",
+			statusCode: 422),
+	};
 
 	[HttpDelete("{schemaId:guid}/slots/{timeSlotId:guid}/{weekday:int}")]
 	public async Task<ActionResult<SlotsAndConflictsDto>> DeleteSlot(Guid classId, Guid schemaId, Guid timeSlotId,

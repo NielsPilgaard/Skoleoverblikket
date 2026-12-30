@@ -15201,6 +15201,32 @@
         },
         "additionalProperties": false
       },
+      "HoursPerStaff": {
+        "required": [
+          "hours",
+          "role",
+          "staffId",
+          "staffName"
+        ],
+        "type": "object",
+        "properties": {
+          "staffId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "staffName": {
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/StaffRole"
+          },
+          "hours": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "additionalProperties": false
+      },
       "ImportedSchedule": {
         "required": [
           "skippedRows"
@@ -15751,10 +15777,26 @@
           "NoTeacher",
           "Weekend",
           "NoTime",
-          "Parallel",
-          "ExtraTeacher"
+          "Parallel"
         ],
         "type": "string"
+      },
+      "LessonTeacherDto": {
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "LostContentDto": {
         "required": [
@@ -17561,6 +17603,12 @@
           "aideName": {
             "type": "string",
             "nullable": true
+          },
+          "extraTeacherNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "additionalProperties": false
@@ -17779,6 +17827,12 @@
           "teacherName": {
             "type": "string",
             "nullable": true
+          },
+          "extraTeachers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LessonTeacherDto"
+            }
           }
         },
         "additionalProperties": false
@@ -17885,6 +17939,12 @@
           "aideName": {
             "type": "string",
             "nullable": true
+          },
+          "extraTeachers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LessonTeacherDto"
+            }
           }
         },
         "additionalProperties": false
@@ -18779,7 +18839,7 @@
           "hoursPerStaff": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/StatsController_HoursPerStaff"
+              "$ref": "#/components/schemas/HoursPerStaff"
             }
           },
           "classGaps": {
@@ -18839,32 +18899,6 @@
           },
           "className": {
             "type": "string"
-          },
-          "hours": {
-            "type": "number",
-            "format": "double"
-          }
-        },
-        "additionalProperties": false
-      },
-      "StatsController_HoursPerStaff": {
-        "required": [
-          "hours",
-          "role",
-          "staffId",
-          "staffName"
-        ],
-        "type": "object",
-        "properties": {
-          "staffId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "staffName": {
-            "type": "string"
-          },
-          "role": {
-            "$ref": "#/components/schemas/StaffRole"
           },
           "hours": {
             "type": "number",
@@ -19412,7 +19446,8 @@
       "SubstituteSeat": {
         "enum": [
           "Teacher",
-          "Aide"
+          "Aide",
+          "ExtraTeacher"
         ],
         "type": "string"
       },
@@ -19870,6 +19905,14 @@
           "aideId": {
             "type": "string",
             "format": "uuid",
+            "nullable": true
+          },
+          "extraTeacherIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
             "nullable": true
           }
         },
@@ -20481,6 +20524,12 @@
           "substituteAideName": {
             "type": "string",
             "nullable": true
+          },
+          "extraSubstituteNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "weekPlanId": {
             "type": "string",

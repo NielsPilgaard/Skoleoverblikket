@@ -31,7 +31,11 @@ public record ConflictInfo(
 public sealed record ConflictLesson(
 	Guid Id, DayOfWeek Weekday, TimeOnly StartTime, TimeOnly EndTime,
 	Guid TeacherId, string TeacherName, Guid? RoomId, string? RoomName, Guid? AideId, string? AideName,
-	string CourseName, string ClassName);
+	string CourseName, string ClassName, IReadOnlyList<LessonTeacherDto> ExtraTeachers)
+{
+	/// <summary>All its lærere, the main one first.</summary>
+	public IEnumerable<LessonTeacherDto> Teachers => ExtraTeachers.Prepend(new LessonTeacherDto(TeacherId, TeacherName));
+}
 
 public sealed class ConflictDetectionService(AppDbContext db)
 {
@@ -64,7 +68,7 @@ public sealed class ConflictDetectionService(AppDbContext db)
 		}
 
 		var weekdays = own.Select(l => l.Weekday).Distinct().ToList();
-		var teacherIds = own.Select(l => l.TeacherId).Distinct().ToList();
+		var teacherIds = own.SelectMany(l => l.Teachers).Select(t => t.Id).Distinct().ToList();
 		var roomIds = own.Select(l => l.RoomId).OfType<Guid>().Distinct().ToList();
 		var aideIds = own.Select(l => l.AideId).OfType<Guid>().Distinct().ToList();
 		// Other classes' lektioner on days they follow that skema during this one's period.
@@ -75,6 +79,7 @@ public sealed class ConflictDetectionService(AppDbContext db)
 					 && s.Schema.ClassId != schema.ClassId
 					 && weekdays.Contains(s.Weekday)
 					 && (teacherIds.Contains(s.TeacherId)
+						 || s.ExtraTeachers.Any(t => teacherIds.Contains(t.StaffId))
 						 || (s.RoomId != null && roomIds.Contains(s.RoomId.Value))
 						 || (s.AideId != null && aideIds.Contains(s.AideId.Value))))
 			.Select(ToLesson)
@@ -124,9 +129,9 @@ public sealed class ConflictDetectionService(AppDbContext db)
 					continue;
 				}
 
-				if (a.TeacherId == b.TeacherId)
+				foreach (var teacher in a.Teachers.Where(t => b.Teachers.Any(other => other.Id == t.Id)))
 				{
-					conflicts.Add(Conflict(ConflictType.TeacherDoubleBooked, a, b, a.TeacherId, a.TeacherName));
+					conflicts.Add(Conflict(ConflictType.TeacherDoubleBooked, a, b, teacher.Id, teacher.Name));
 				}
 
 				if (a.RoomId is { } roomId && roomId == b.RoomId)
@@ -153,5 +158,6 @@ public sealed class ConflictDetectionService(AppDbContext db)
 		s.TeacherId, s.Teacher.Name,
 		s.RoomId, s.Room != null ? s.Room.Name : null,
 		s.AideId, s.Aide != null ? s.Aide.Name : null,
-		s.Course.Name, s.Schema.Class.Name);
+		s.Course.Name, s.Schema.Class.Name,
+		s.ExtraTeachers.Select(t => new LessonTeacherDto(t.StaffId, t.Staff.Name)).ToList());
 }

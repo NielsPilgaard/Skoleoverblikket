@@ -252,7 +252,7 @@ export default function SubstituteCoverDetailPage() {
                     {l.courseName}
                   </p>
                   <p className="text-xs text-gray-500">
-                    {l.seat === 'Teacher' ? 'Som lærer' : 'Som pædagog'}
+                    {l.seat === 'Aide' ? 'Som pædagog' : 'Som lærer'}
                   </p>
                 </div>
                 {l.substituteId ? (

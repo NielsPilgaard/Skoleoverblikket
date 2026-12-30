@@ -7,7 +7,7 @@ namespace Skoleoverblikket.Api.Models;
 
 /// <summary>
 /// One assigned lesson in a schema grid cell.
-/// Weekday + TimeSlot → Course + Teacher + optional Room + optional Aide.
+/// Weekday + TimeSlot → Course + Teacher + optional extra teachers + optional Room + optional Aide.
 /// </summary>
 public sealed class SchemaSlot : ITenantScoped, IEntityTypeConfiguration<SchemaSlot>
 {
@@ -28,6 +28,9 @@ public sealed class SchemaSlot : ITenantScoped, IEntityTypeConfiguration<SchemaS
 
 	public Guid TeacherId { get; set; }
 	public Staff Teacher { get; set; } = null!;
+
+	/// <summary>The other lærere, for example in projektundervisning. Never the main one or the pædagog.</summary>
+	public ICollection<SchemaSlotTeacher> ExtraTeachers { get; set; } = [];
 
 	public Guid? RoomId { get; set; }
 	public Room? Room { get; set; }

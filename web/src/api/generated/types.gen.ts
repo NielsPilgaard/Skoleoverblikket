@@ -749,6 +749,13 @@ export type HelpArticleDto = {
     body: string;
 };
 
+export type HoursPerStaff = {
+    staffId: string;
+    staffName: string;
+    role: StaffRole;
+    hours: number;
+};
+
 export type ImportedSchedule = {
     classes?: Array<ScheduleItem>;
     courses?: Array<ScheduleItem>;
@@ -898,7 +905,12 @@ export type LeftOutLessonDto = {
     reason: LeftOutReason;
 };
 
-export type LeftOutReason = 'NoCourse' | 'NoTeacher' | 'Weekend' | 'NoTime' | 'Parallel' | 'ExtraTeacher';
+export type LeftOutReason = 'NoCourse' | 'NoTeacher' | 'Weekend' | 'NoTime' | 'Parallel';
+
+export type LessonTeacherDto = {
+    id: string;
+    name: string;
+};
 
 export type LostContentDto = {
     className: string;
@@ -1353,6 +1365,7 @@ export type ScheduleImportLessonDto = {
     teacherName: string;
     roomName?: string | null;
     aideName?: string | null;
+    extraTeacherNames?: Array<string>;
 };
 
 export type ScheduleImportPreview = {
@@ -1408,6 +1421,7 @@ export type SchedulesControllerScheduleSlotDto = {
     aideName?: string | null;
     teacherId?: string | null;
     teacherName?: string | null;
+    extraTeachers?: Array<LessonTeacherDto>;
 };
 
 export type SchemaDto = {
@@ -1435,6 +1449,7 @@ export type SchemaSlotDto = {
     roomName?: string | null;
     aideId?: string | null;
     aideName?: string | null;
+    extraTeachers?: Array<LessonTeacherDto>;
 };
 
 export type SchemasControllerSchemaDetailDto = {
@@ -1675,7 +1690,7 @@ export type StatsControllerDashboardStats = {
     schemasComplete: number;
     schemasTotal: number;
     hoursPerCourse?: Array<StatsControllerHoursPerCourse>;
-    hoursPerStaff?: Array<StatsControllerHoursPerStaff>;
+    hoursPerStaff?: Array<HoursPerStaff>;
     classGaps?: Array<ClassGapDto>;
     pendingAbsenceCount: number;
     missingAttendanceCount: number;
@@ -1690,13 +1705,6 @@ export type StatsControllerHoursPerCourse = {
     courseName: string;
     classId: string;
     className: string;
-    hours: number;
-};
-
-export type StatsControllerHoursPerStaff = {
-    staffId: string;
-    staffName: string;
-    role: StaffRole;
     hours: number;
 };
 
@@ -1837,7 +1845,7 @@ export type SubstituteAssignmentDto = {
     substituteAideName?: string | null;
 };
 
-export type SubstituteSeat = 'Teacher' | 'Aide';
+export type SubstituteSeat = 'Teacher' | 'Aide' | 'ExtraTeacher';
 
 export type SuperAdminFreeAccessControllerGrantFreeAccessRequest = {
     lastDay?: string | null;
@@ -1956,6 +1964,7 @@ export type UpsertSlotRequest = {
     teacherId: string;
     roomId?: string | null;
     aideId?: string | null;
+    extraTeacherIds?: Array<string> | null;
 };
 
 export type UpsertTimeSlotRequest = {
@@ -2109,6 +2118,7 @@ export type WeekPlanControllerWeekPlanSlotDto = {
     substituteTeacherName?: string | null;
     substituteAideId?: string | null;
     substituteAideName?: string | null;
+    extraSubstituteNames?: Array<string>;
     weekPlanId: string;
 };
 

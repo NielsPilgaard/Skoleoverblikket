@@ -37,6 +37,7 @@ public sealed class WeekPlanController(AppDbContext db, IAuthorizationService au
 		string? SubstituteTeacherName,
 		Guid? SubstituteAideId,
 		string? SubstituteAideName,
+		IReadOnlyList<string> ExtraSubstituteNames,
 		Guid WeekPlanId);
 
 	public record HolidayDayDto(DayOfWeek Weekday, string Title);
@@ -141,6 +142,9 @@ public sealed class WeekPlanController(AppDbContext db, IAuthorizationService au
 				.ThenInclude(s => s.SubstituteTeacher)
 			.Include(w => w.Slots)
 				.ThenInclude(s => s.SubstituteAide)
+			.Include(w => w.Slots)
+				.ThenInclude(s => s.ExtraSubstitutes)
+					.ThenInclude(x => x.Substitute)
 			.AsSplitQuery()
 			.FirstOrDefaultAsync(w => w.ClassId == classId && w.IsoYear == isoYear.Value && w.IsoWeek == isoWeek.Value, cancellationToken);
 
@@ -159,36 +163,8 @@ public sealed class WeekPlanController(AppDbContext db, IAuthorizationService au
 
 		var slotDtos = lessons
 			.Where(ss => !ss.TimeSlot.IsBreak && !holidayWeekdays.Contains(ss.Weekday))
-			.Select(ss =>
-		{
-			var wps = weekPlan?.Slots.FirstOrDefault(s => s.SchemaSlotId == ss.Id);
-			var effectiveCourse = wps?.OverrideCourse ?? ss.Course;
-			var timeSlotLabel = ss.TimeSlot.Label ?? ss.TimeSlot.SortOrder.ToString();
-
-			return new WeekPlanSlotDto(
-				Id: wps?.Id ?? Guid.Empty,
-				SchemaSlotId: ss.Id,
-				Weekday: ss.Weekday,
-				TimeSlotId: ss.TimeSlotId,
-				TimeSlotLabel: timeSlotLabel,
-				StartTime: ss.TimeSlot.StartTime,
-				EndTime: ss.TimeSlot.EndTime,
-				CourseId: effectiveCourse.Id,
-				CourseName: effectiveCourse.Name,
-				OriginalCourseId: wps?.OverrideCourseId.HasValue == true ? ss.CourseId : null,
-				OriginalCourseName: wps?.OverrideCourseId.HasValue == true ? ss.Course.Name : null,
-				Description: wps?.Description,
-				Lektier: wps?.Lektier,
-				Files: (wps?.Files ?? [])
-					.Select(f => new WeekPlanSlotFileDto(f.Id, f.SchoolFileId, f.SchoolFile.FileName, storage.GetDownloadUrl(f.SchoolFile.StorageKey)))
-					.ToList(),
-				SubstituteTeacherId: wps?.SubstituteTeacherId,
-				SubstituteTeacherName: wps?.SubstituteTeacher?.Name,
-				SubstituteAideId: wps?.SubstituteAideId,
-				SubstituteAideName: wps?.SubstituteAide?.Name,
-				WeekPlanId: weekPlan?.Id ?? Guid.Empty
-			);
-		}).ToList();
+			.Select(ss => ToDto(ss, weekPlan?.Slots.FirstOrDefault(s => s.SchemaSlotId == ss.Id), weekPlan?.Id ?? Guid.Empty))
+			.ToList();
 
 		return Ok(new WeekPlanDto(
 			Id: weekPlan?.Id ?? Guid.Empty,
@@ -257,51 +233,39 @@ public sealed class WeekPlanController(AppDbContext db, IAuthorizationService au
 			}
 		}
 
-		var weekPlan = await weekPlans.GetOrCreateWeekPlanAsync(classId, isoYear.Value, isoWeek.Value, cancellationToken);
-		var slot = await weekPlans.GetOrAddSlotAsync(weekPlan, req.SchemaSlotId, cancellationToken);
-		if (db.Entry(slot).State != EntityState.Added)
-		{
-			await db.Entry(slot).Collection(s => s.Files).Query().Include(f => f.SchoolFile).LoadAsync(cancellationToken);
-		}
+		var slot = await weekPlans.SaveContentAsync(
+			classId, isoYear.Value, isoWeek.Value, req.SchemaSlotId, req.Description, req.Lektier, req.OverrideCourseId, cancellationToken);
+		return Ok(ToDto(schemaSlot, slot, slot.WeekPlanId));
+	}
 
-		slot.Description = req.Description;
-		slot.Lektier = req.Lektier;
-		slot.OverrideCourseId = req.OverrideCourseId;
-		slot.UpdatedAt = DateTimeOffset.UtcNow;
-
-		await db.SaveChangesAsync(cancellationToken);
-
-		// Reload to get navigation props
-		await db.Entry(slot).Reference(s => s.OverrideCourse).LoadAsync(cancellationToken);
-		await db.Entry(slot).Reference(s => s.SubstituteTeacher).LoadAsync(cancellationToken);
-		await db.Entry(slot).Reference(s => s.SubstituteAide).LoadAsync(cancellationToken);
-
-		var effectiveCourse = slot.OverrideCourse ?? schemaSlot.Course;
-		var timeSlotLabel = schemaSlot.TimeSlot.Label ?? schemaSlot.TimeSlot.SortOrder.ToString();
-
-		return Ok(new WeekPlanSlotDto(
-			Id: slot.Id,
-			SchemaSlotId: schemaSlot.Id,
-			Weekday: schemaSlot.Weekday,
-			TimeSlotId: schemaSlot.TimeSlotId,
-			TimeSlotLabel: timeSlotLabel,
-			StartTime: schemaSlot.TimeSlot.StartTime,
-			EndTime: schemaSlot.TimeSlot.EndTime,
-			CourseId: effectiveCourse.Id,
-			CourseName: effectiveCourse.Name,
-			OriginalCourseId: slot.OverrideCourseId.HasValue ? schemaSlot.CourseId : null,
-			OriginalCourseName: slot.OverrideCourseId.HasValue ? schemaSlot.Course.Name : null,
-			Description: slot.Description,
-			Lektier: slot.Lektier,
-			Files: slot.Files
+	/// <param name="content">What the ugeplan says about the lektion that week. Null when nothing yet.</param>
+	private WeekPlanSlotDto ToDto(SchemaSlot lesson, WeekPlanSlot? content, Guid weekPlanId)
+	{
+		var course = content?.OverrideCourse ?? lesson.Course;
+		var hasOtherCourse = content?.OverrideCourseId is not null;
+		return new WeekPlanSlotDto(
+			Id: content?.Id ?? Guid.Empty,
+			SchemaSlotId: lesson.Id,
+			Weekday: lesson.Weekday,
+			TimeSlotId: lesson.TimeSlotId,
+			TimeSlotLabel: lesson.TimeSlot.Label ?? lesson.TimeSlot.SortOrder.ToString(),
+			StartTime: lesson.TimeSlot.StartTime,
+			EndTime: lesson.TimeSlot.EndTime,
+			CourseId: course.Id,
+			CourseName: course.Name,
+			OriginalCourseId: hasOtherCourse ? lesson.CourseId : null,
+			OriginalCourseName: hasOtherCourse ? lesson.Course.Name : null,
+			Description: content?.Description,
+			Lektier: content?.Lektier,
+			Files: (content?.Files ?? [])
 				.Select(f => new WeekPlanSlotFileDto(f.Id, f.SchoolFileId, f.SchoolFile.FileName, storage.GetDownloadUrl(f.SchoolFile.StorageKey)))
 				.ToList(),
-			SubstituteTeacherId: slot.SubstituteTeacherId,
-			SubstituteTeacherName: slot.SubstituteTeacher?.Name,
-			SubstituteAideId: slot.SubstituteAideId,
-			SubstituteAideName: slot.SubstituteAide?.Name,
-			WeekPlanId: weekPlan.Id
-		));
+			SubstituteTeacherId: content?.SubstituteTeacherId,
+			SubstituteTeacherName: content?.SubstituteTeacher?.Name,
+			SubstituteAideId: content?.SubstituteAideId,
+			SubstituteAideName: content?.SubstituteAide?.Name,
+			ExtraSubstituteNames: (content?.ExtraSubstitutes ?? []).Select(x => x.Substitute.Name).Order().ToList(),
+			WeekPlanId: weekPlanId);
 	}
 
 	[HttpPut("notes")]

@@ -46,6 +46,7 @@ interface WeekPlanSlotDto {
   substituteTeacherName: string | null
   substituteAideId: string | null
   substituteAideName: string | null
+  extraSubstituteNames: string[]
   weekPlanId: string
 }
 
@@ -112,6 +113,7 @@ function getCourseColor(courseId: string, courseIds: string[]): string {
 
 import { WEEKDAY_LABELS as WEEKDAYS, WEEKDAY_KEYS } from '../lib/weekdays'
 import { WeekStepper } from '../components/ui/select'
+import { substituteNames } from '../lib/lessonStaff'
 
 // ─── Generelt block ───────────────────────────────────────────────────────────
 
@@ -562,7 +564,7 @@ export default function WeekPlanPage() {
                         )}
 
                         {/* Substitute indicator */}
-                        {(slot.substituteTeacherName || slot.substituteAideName) && (
+                        {substituteNames(slot) && (
                           <div
                             className="flex items-center gap-1 mt-1"
                             data-testid="substitute-badge"
@@ -571,7 +573,7 @@ export default function WeekPlanPage() {
                               V
                             </span>
                             <span className="text-xs text-amber-700 truncate">
-                              {slot.substituteTeacherName ?? slot.substituteAideName}
+                              {substituteNames(slot)}
                             </span>
                           </div>
                         )}
@@ -664,6 +666,7 @@ export default function WeekPlanPage() {
               currentSubstituteTeacherName={slot.substituteTeacherName}
               currentSubstituteAideId={slot.substituteAideId}
               currentSubstituteAideName={slot.substituteAideName}
+              extraSubstituteNames={slot.extraSubstituteNames}
               schemaId={schemaId}
               onClose={() => setSubstituteSchemaSlotId(null)}
             />

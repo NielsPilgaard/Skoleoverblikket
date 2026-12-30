@@ -1440,6 +1440,24 @@ namespace Skoleoverblikket.Api.Data.Migrations
                     b.ToTable("SchemaSlots");
                 });
 
+            modelBuilder.Entity("Skoleoverblikket.Api.Models.SchemaSlotTeacher", b =>
+                {
+                    b.Property<Guid>("SchemaSlotId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("StaffId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("SchemaSlotId", "StaffId");
+
+                    b.HasIndex("StaffId");
+
+                    b.ToTable("SchemaSlotTeachers");
+                });
+
             modelBuilder.Entity("Skoleoverblikket.Api.Models.School", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2294,6 +2312,29 @@ namespace Skoleoverblikket.Api.Data.Migrations
                     b.ToTable("WeekPlanSlotFiles");
                 });
 
+            modelBuilder.Entity("Skoleoverblikket.Api.Models.WeekPlanSlotSubstitute", b =>
+                {
+                    b.Property<Guid>("WeekPlanSlotId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("AbsentStaffId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SubstituteId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("WeekPlanSlotId", "AbsentStaffId");
+
+                    b.HasIndex("AbsentStaffId");
+
+                    b.HasIndex("SubstituteId");
+
+                    b.ToTable("WeekPlanSlotSubstitutes");
+                });
+
             modelBuilder.Entity("ParentStudents", b =>
                 {
                     b.HasOne("Skoleoverblikket.Api.Models.Parent", null)
@@ -2598,6 +2639,25 @@ namespace Skoleoverblikket.Api.Data.Migrations
                     b.Navigation("TimeSlot");
                 });
 
+            modelBuilder.Entity("Skoleoverblikket.Api.Models.SchemaSlotTeacher", b =>
+                {
+                    b.HasOne("Skoleoverblikket.Api.Models.SchemaSlot", "SchemaSlot")
+                        .WithMany("ExtraTeachers")
+                        .HasForeignKey("SchemaSlotId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Skoleoverblikket.Api.Models.Staff", "Staff")
+                        .WithMany()
+                        .HasForeignKey("StaffId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("SchemaSlot");
+
+                    b.Navigation("Staff");
+                });
+
             modelBuilder.Entity("Skoleoverblikket.Api.Models.SchoolFile", b =>
                 {
                     b.HasOne("Skoleoverblikket.Api.Models.Course", "Course")
@@ -2846,6 +2906,33 @@ namespace Skoleoverblikket.Api.Data.Migrations
                     b.Navigation("WeekPlanSlot");
                 });
 
+            modelBuilder.Entity("Skoleoverblikket.Api.Models.WeekPlanSlotSubstitute", b =>
+                {
+                    b.HasOne("Skoleoverblikket.Api.Models.Staff", "AbsentStaff")
+                        .WithMany()
+                        .HasForeignKey("AbsentStaffId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Skoleoverblikket.Api.Models.Staff", "Substitute")
+                        .WithMany()
+                        .HasForeignKey("SubstituteId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Skoleoverblikket.Api.Models.WeekPlanSlot", "WeekPlanSlot")
+                        .WithMany("ExtraSubstitutes")
+                        .HasForeignKey("WeekPlanSlotId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("AbsentStaff");
+
+                    b.Navigation("Substitute");
+
+                    b.Navigation("WeekPlanSlot");
+                });
+
             modelBuilder.Entity("Skoleoverblikket.Api.Models.BoardFileFolder", b =>
                 {
                     b.Navigation("Children");
@@ -2878,6 +2965,11 @@ namespace Skoleoverblikket.Api.Data.Migrations
                     b.Navigation("Slots");
 
                     b.Navigation("TimeSlots");
+                });
+
+            modelBuilder.Entity("Skoleoverblikket.Api.Models.SchemaSlot", b =>
+                {
+                    b.Navigation("ExtraTeachers");
                 });
 
             modelBuilder.Entity("Skoleoverblikket.Api.Models.SchoolFileFolder", b =>
@@ -2919,6 +3011,8 @@ namespace Skoleoverblikket.Api.Data.Migrations
 
             modelBuilder.Entity("Skoleoverblikket.Api.Models.WeekPlanSlot", b =>
                 {
+                    b.Navigation("ExtraSubstitutes");
+
                     b.Navigation("Files");
                 });
 #pragma warning restore 612, 618

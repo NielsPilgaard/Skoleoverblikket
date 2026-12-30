@@ -17,6 +17,9 @@ public record CopySchemaRequest([Required][MinLength(1)] string Name, DateOnly? 
 
 public record RenameSchemaRequest([Required][MinLength(1)] string Name);
 
+/// <summary>One of a lektion's extra lærere.</summary>
+public record LessonTeacherDto(Guid Id, string Name);
+
 public record SchemaSlotDto(
 	Guid Id,
 	Guid TimeSlotId,
@@ -28,7 +31,8 @@ public record SchemaSlotDto(
 	Guid? RoomId,
 	string? RoomName,
 	Guid? AideId,
-	string? AideName);
+	string? AideName,
+	IReadOnlyList<LessonTeacherDto> ExtraTeachers);
 
 public record SlotsAndConflictsDto(IReadOnlyList<SchemaSlotDto> Slots, IReadOnlyList<ConflictInfo> Conflicts);
 
@@ -36,6 +40,7 @@ public record SlotsAndConflictsDto(IReadOnlyList<SchemaSlotDto> Slots, IReadOnly
 public record MovedSlotDto(
 	IReadOnlyList<SchemaSlotDto> Slots, IReadOnlyList<ConflictInfo> Conflicts, IReadOnlyList<RemovedSubstituteDto> RemovedSubstitutes);
 
+/// <param name="ExtraTeacherIds">The lærere besides the main one. Left out means none.</param>
 // A weekday left out of the request binds to Sunday, which the range rejects.
 public record UpsertSlotRequest(
 	[Required] Guid TimeSlotId,
@@ -43,7 +48,8 @@ public record UpsertSlotRequest(
 	[Required] Guid CourseId,
 	[Required] Guid TeacherId,
 	Guid? RoomId,
-	Guid? AideId);
+	Guid? AideId,
+	[MaxLength(20)] IReadOnlyList<Guid>? ExtraTeacherIds = null);
 
 public record MoveSlotRequest(
 	[Required] Guid TimeSlotId,
@@ -51,7 +57,8 @@ public record MoveSlotRequest(
 
 /// <summary>One lektion of an import. With <paramref name="ExistingSlotId"/> it is one the klasse already has, perhaps at a new time.</summary>
 public sealed record SchemaImportLesson(
-	Guid? ExistingSlotId, DayOfWeek Weekday, Guid TimeSlotId, Guid CourseId, Guid TeacherId, Guid? RoomId, Guid? AideId, string? ExternalKey);
+	Guid? ExistingSlotId, DayOfWeek Weekday, Guid TimeSlotId, Guid CourseId, Guid TeacherId, Guid? RoomId, Guid? AideId, string? ExternalKey,
+	IReadOnlyList<Guid> ExtraTeacherIds);
 
 /// <param name="CurrentSchemaId">The skema the lektioner are compared with. Null when the klasse has none.</param>
 /// <param name="InPlace">Changes that skema. Otherwise a new one takes over from <paramref name="StartDate"/>.</param>
@@ -74,7 +81,7 @@ public sealed class SchemaService(
 {
 	public enum DateRangeStatus { Ok, NotFound, StartAfterEnd }
 
-	public enum SaveSlotStatus { Ok, NotFound, InvalidTimeSlot }
+	public enum SaveSlotStatus { Ok, NotFound, InvalidTimeSlot, UnknownStaff }
 
 	/// <summary>Newest first.</summary>
 	public async Task<List<SchemaDto>> GetForClassAsync(Guid classId, CancellationToken cancellationToken)
@@ -130,6 +137,13 @@ public sealed class SchemaService(
 			return SaveSlotStatus.InvalidTimeSlot;
 		}
 
+		// The query filter scopes this to the tenant; the foreign keys alone would accept another school's staff.
+		var staffIds = new[] { req.TeacherId, req.AideId }.OfType<Guid>().Concat(req.ExtraTeacherIds ?? []).Distinct().ToList();
+		if (await db.Staff.CountAsync(s => staffIds.Contains(s.Id), cancellationToken) != staffIds.Count)
+		{
+			return SaveSlotStatus.UnknownStaff;
+		}
+
 		var slot = await FindSlotAsync(schemaId, req.TimeSlotId, req.Weekday, cancellationToken);
 		if (slot is null)
 		{
@@ -148,7 +162,10 @@ public sealed class SchemaService(
 		slot.TeacherId = req.TeacherId;
 		slot.RoomId = req.RoomId;
 		slot.AideId = req.AideId;
+		await db.Entry(slot).Collection(s => s.ExtraTeachers).LoadAsync(cancellationToken);
+		SetExtraTeachers(slot, req.ExtraTeacherIds ?? []);
 		await db.SaveChangesAsync(cancellationToken);
+		await substitutes.ClearForTeachersWhoLeftAsync([slot.Id], cancellationToken);
 		await transaction.CommitAsync(cancellationToken);
 		return SaveSlotStatus.Ok;
 	}
@@ -240,7 +257,7 @@ public sealed class SchemaService(
 
 		var source = await db.Schemas
 			.AsNoTracking()
-			.Include(s => s.Slots)
+			.Include(s => s.Slots).ThenInclude(s => s.ExtraTeachers)
 			.FirstOrDefaultAsync(s => s.Id == schemaId && s.ClassId == classId, cancellationToken);
 		if (source is null || !await db.Classes.AnyAsync(c => c.Id == targetClassId, cancellationToken))
 		{
@@ -266,7 +283,8 @@ public sealed class SchemaService(
 			}
 
 			AddSlot(copy.Id, new SchemaImportLesson(
-				null, slot.Weekday, timeSlotId, slot.CourseId, slot.TeacherId, slot.RoomId, slot.AideId, slot.ExternalKey));
+				null, slot.Weekday, timeSlotId, slot.CourseId, slot.TeacherId, slot.RoomId, slot.AideId, slot.ExternalKey,
+				[.. slot.ExtraTeachers.Select(t => t.StaffId)]));
 		}
 
 		await db.SaveChangesAsync(cancellationToken);
@@ -286,7 +304,7 @@ public sealed class SchemaService(
 		}
 
 		var current = await db.Schemas
-			.Include(s => s.Slots)
+			.Include(s => s.Slots).ThenInclude(s => s.ExtraTeachers)
 			.Include(s => s.TimeSlots)
 			.FirstOrDefaultAsync(s => s.Id == import.CurrentSchemaId, cancellationToken);
 		var existing = current?.Slots.ToDictionary(s => s.Id) ?? [];
@@ -314,6 +332,7 @@ public sealed class SchemaService(
 			}
 
 			await db.SaveChangesAsync(cancellationToken);
+			await substitutes.ClearForTeachersWhoLeftAsync(kept.OfType<Guid>().ToList(), cancellationToken);
 			return;
 		}
 
@@ -341,6 +360,7 @@ public sealed class SchemaService(
 		await substitutes.ClearFromAsync(moved, import.StartDate, cancellationToken);
 		await weekPlans.MoveToNewLessonsAsync(newIdByOldId, import.StartDate, cancellationToken);
 		await db.SaveChangesAsync(cancellationToken);
+		await substitutes.ClearForTeachersWhoLeftAsync(newIdByOldId.Values, cancellationToken);
 	}
 
 	public async Task<(DateRangeStatus Status, SchemaDto? Schema)> SetDateRangeAsync(
@@ -440,7 +460,8 @@ public sealed class SchemaService(
 				s.RoomId,
 				s.Room != null ? s.Room.Name : null,
 				s.AideId,
-				s.Aide != null ? s.Aide.Name : null))
+				s.Aide != null ? s.Aide.Name : null,
+				s.ExtraTeachers.OrderBy(t => t.Staff.Name).Select(t => new LessonTeacherDto(t.StaffId, t.Staff.Name)).ToList()))
 			.ToListAsync(cancellationToken);
 
 	private Task<Schema?> FindAsync(Guid classId, Guid schemaId, CancellationToken cancellationToken) =>
@@ -461,7 +482,7 @@ public sealed class SchemaService(
 		return slot;
 	}
 
-	private static void Set(SchemaSlot slot, SchemaImportLesson lesson)
+	private void Set(SchemaSlot slot, SchemaImportLesson lesson)
 	{
 		slot.Weekday = lesson.Weekday;
 		slot.TimeSlotId = lesson.TimeSlotId;
@@ -470,6 +491,17 @@ public sealed class SchemaService(
 		slot.RoomId = lesson.RoomId;
 		slot.AideId = lesson.AideId;
 		slot.ExternalKey = lesson.ExternalKey ?? slot.ExternalKey;
+		SetExtraTeachers(slot, lesson.ExtraTeacherIds);
+	}
+
+	/// <summary>The slot's own must be loaded. Someone already on the lektion as lærer or pædagog counts once.</summary>
+	private void SetExtraTeachers(SchemaSlot slot, IEnumerable<Guid> staffIds)
+	{
+		var wanted = staffIds.Where(id => id != slot.TeacherId && id != slot.AideId).ToHashSet();
+		// Remove is true for one that stays, which leaves only the new ones.
+		db.SchemaSlotTeachers.RemoveRange(slot.ExtraTeachers.Where(t => !wanted.Remove(t.StaffId)).ToList());
+		db.SchemaSlotTeachers.AddRange(wanted.Select(id =>
+			new SchemaSlotTeacher { TenantId = tenant.TenantId, SchemaSlotId = slot.Id, StaffId = id }));
 	}
 
 	private async Task<SchemaDto> ToDtoAsync(Schema s, CancellationToken cancellationToken) =>

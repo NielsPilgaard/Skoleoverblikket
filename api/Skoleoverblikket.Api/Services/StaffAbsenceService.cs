@@ -264,9 +264,9 @@ public sealed class StaffAbsenceService(
 		var absences = await LoadAsync(a => a.Date <= to && (a.EndDate ?? a.Date) >= from, cancellationToken);
 		// Distinct: two partial-day absences on one date can both touch the same lektion.
 		return absences
-			.SelectMany(a => a.Lessons)
-			.Where(l => l.Date >= from && l.Date <= to && l.SubstituteId is null)
-			.Select(l => (l.Date, l.Lesson.SchemaSlotId, l.Lesson.Seat))
+			.SelectMany(a => a.Lessons, (a, l) => (a.StaffId, Lesson: l))
+			.Where(l => l.Lesson.Date >= from && l.Lesson.Date <= to && l.Lesson.SubstituteId is null)
+			.Select(l => (l.Lesson.Date, l.Lesson.Lesson.SchemaSlotId, l.StaffId))
 			.Distinct()
 			.Count();
 	}
@@ -329,7 +329,8 @@ public sealed class StaffAbsenceService(
 			return AbsenceSubstituteResult.NotAffected;
 		}
 
-		return await substitutes.AssignForLessonAsync(req.Date, req.SchemaSlotId, match.Lesson.Seat, req.StaffId, notify: true, cancellationToken) switch
+		return await substitutes.AssignForLessonAsync(
+			req.Date, req.SchemaSlotId, match.Lesson.Seat, absence.StaffId, req.StaffId, notify: true, cancellationToken) switch
 		{
 			AssignLessonResult.Assigned => AbsenceSubstituteResult.Assigned,
 			AssignLessonResult.CandidateNotFound => AbsenceSubstituteResult.CandidateNotFound,
@@ -376,7 +377,7 @@ public sealed class StaffAbsenceService(
 				}
 
 				var result = await substitutes.AssignForLessonAsync(
-					lesson.Date, lesson.Lesson.SchemaSlotId, lesson.Lesson.Seat, staffId, notify: false, cancellationToken,
+					lesson.Date, lesson.Lesson.SchemaSlotId, lesson.Lesson.Seat, absence.StaffId, staffId, notify: false, cancellationToken,
 					onlyIfEmpty: true);
 				if (result == AssignLessonResult.Assigned)
 				{
@@ -504,8 +505,8 @@ public sealed class StaffAbsenceService(
 					.Where(l => l.Date >= range.Date && l.Date <= range.Last && InWindow(l.Lesson, range))
 					.Select(l =>
 					{
-						var (substituteId, substituteName) = CurrentSubstitute(assignments, l.Date, l.Lesson);
-						return new LoadedLesson(l.Date, l.Lesson, substituteId, substituteName);
+						var substitute = CurrentSubstitute(assignments, l.Date, l.Lesson, a.StaffId);
+						return new LoadedLesson(l.Date, l.Lesson, substitute?.Id, substitute?.Name);
 					})
 					.ToList();
 				return new LoadedAbsence(
@@ -607,9 +608,10 @@ public sealed class StaffAbsenceService(
 		var assignments = await substitutes.GetAssignmentsAsync(lessons.Select(l => l.Lesson.SchemaSlotId).Distinct().ToList(), cancellationToken);
 		foreach (var (date, lesson) in lessons)
 		{
-			if (CurrentSubstitute(assignments, date, lesson).Id is not null)
+			if (CurrentSubstitute(assignments, date, lesson, staffId) is not null)
 			{
-				await substitutes.AssignForLessonAsync(date, lesson.SchemaSlotId, lesson.Seat, null, notify: false, cancellationToken);
+				await substitutes.AssignForLessonAsync(
+					date, lesson.SchemaSlotId, lesson.Seat, staffId, null, notify: false, cancellationToken);
 			}
 		}
 	}
@@ -651,11 +653,13 @@ public sealed class StaffAbsenceService(
 		var inUse = timeline.Between(from, last);
 		var lessons = await db.SchemaSlots
 			.AsNoTracking()
-			.Where(s => (everySkema || inUse.Contains(s.SchemaId)) && (s.TeacherId == staffId || s.AideId == staffId))
+			.Where(s => everySkema || inUse.Contains(s.SchemaId))
+			.Where(LessonStaff.Includes(staffId))
 			.Select(s => new LessonRow(
 				s.Id, s.Schema.ClassId, s.Schema.Class.Name, s.Course.Name,
 				s.Weekday, s.TimeSlot.StartTime, s.TimeSlot.EndTime, s.SchemaId,
-				s.TeacherId == staffId ? SubstituteSeat.Teacher : SubstituteSeat.Aide))
+				s.TeacherId == staffId ? SubstituteSeat.Teacher
+					: s.AideId == staffId ? SubstituteSeat.Aide : SubstituteSeat.ExtraTeacher))
 			.ToListAsync(cancellationToken);
 
 		if (lessons.Count == 0)
@@ -683,18 +687,16 @@ public sealed class StaffAbsenceService(
 		return result;
 	}
 
-	private static (Guid? Id, string? Name) CurrentSubstitute(
-		Dictionary<(int IsoYear, int IsoWeek, Guid SchemaSlotId), (Guid? TeacherId, string? TeacherName, Guid? AideId, string? AideName)> assignments,
+	private static CoverPerson? CurrentSubstitute(
+		Dictionary<(int IsoYear, int IsoWeek, Guid SchemaSlotId), LessonCover> assignments,
 		DateOnly date,
-		LessonRow lesson)
+		LessonRow lesson,
+		Guid absentStaffId)
 	{
 		var dateTime = date.ToDateTime(TimeOnly.MinValue);
-		if (!assignments.TryGetValue((ISOWeek.GetYear(dateTime), ISOWeek.GetWeekOfYear(dateTime), lesson.SchemaSlotId), out var a))
-		{
-			return (null, null);
-		}
-
-		return lesson.Seat == SubstituteSeat.Teacher ? (a.TeacherId, a.TeacherName) : (a.AideId, a.AideName);
+		return assignments
+			.GetValueOrDefault((ISOWeek.GetYear(dateTime), ISOWeek.GetWeekOfYear(dateTime), lesson.SchemaSlotId))
+			?.For(lesson.Seat, absentStaffId);
 	}
 
 	private static string FormatRange(Range range) =>

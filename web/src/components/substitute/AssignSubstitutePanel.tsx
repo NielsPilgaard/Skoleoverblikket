@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { Link } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   getApiV1ClassesByClassIdWeekPlanQueryKey,
@@ -22,6 +23,7 @@ interface AssignSubstitutePanelProps {
   currentSubstituteTeacherName: string | null
   currentSubstituteAideId: string | null
   currentSubstituteAideName: string | null
+  extraSubstituteNames: string[]
   schemaId: string | null
   onClose: () => void
 }
@@ -41,6 +43,7 @@ export function AssignSubstitutePanel({
   currentSubstituteTeacherName,
   currentSubstituteAideId,
   currentSubstituteAideName,
+  extraSubstituteNames,
   schemaId,
   onClose,
 }: AssignSubstitutePanelProps) {
@@ -161,6 +164,17 @@ export function AssignSubstitutePanel({
                 </button>
               </div>
             </div>
+          )}
+
+          {/* This panel can't say which lærer a vikar stands in for, and the absence can. */}
+          {extraSubstituteNames.length > 0 && (
+            <p className="text-sm text-gray-600" data-testid="extra-substitutes">
+              {extraSubstituteNames.join(' og ')} er vikar for en af de andre lærere. Ret det under{' '}
+              <Link to="/vikardaekning" className="font-medium text-brand-600 hover:underline">
+                Vikardækning
+              </Link>
+              .
+            </p>
           )}
 
           {isLoading && (

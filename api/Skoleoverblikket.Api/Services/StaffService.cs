@@ -218,7 +218,7 @@ public sealed class StaffService(
 			return DeleteResult.Self;
 		}
 
-		if (await db.SchemaSlots.AnyAsync(sl => sl.TeacherId == id || sl.AideId == id, cancellationToken))
+		if (await db.SchemaSlots.AnyAsync(LessonStaff.Includes(id), cancellationToken))
 		{
 			return DeleteResult.HasLessons;
 		}

@@ -56,6 +56,7 @@ import type {
 } from '../api/client'
 import { Select } from '../components/ui/select'
 import { formatLongDate } from '../lib/absence'
+import { teacherNames } from '../lib/lessonStaff'
 import { problemDetail } from '../lib/problem'
 import { WEEKDAY_KEYS, WEEKDAY_LABELS, weekdayLabel } from '../lib/weekdays'
 
@@ -197,7 +198,19 @@ function AssignmentPanel({
   const [roomId, setRoomId] = useState(existing?.roomId ?? '')
   const [aideId, setAideId] = useState(existing?.aideId ?? '')
 
+  // One entry per select below the main lærer, '' until someone is picked.
+  const [extraTeacherIds, setExtraTeacherIds] = useState<string[]>(
+    existing?.extraTeachers?.map((t) => t.id) ?? []
+  )
+
   const teachers = staff.filter((s) => s.role === 'Teacher')
+  /** Lærere not picked in another select, and whoever has this one: an import can put a pædagog here. */
+  const extraTeacherOptions = (own: string) =>
+    staff.filter(
+      (s) =>
+        s.id === own ||
+        (s.role === 'Teacher' && s.id !== teacherId && !extraTeacherIds.includes(s.id ?? ''))
+    )
   const aides = staff.filter((s) => s.role === 'Aide' || s.role === 'Substitute')
 
   const saveMutation = useMutation({
@@ -226,6 +239,7 @@ function AssignmentPanel({
         teacherId,
         roomId: roomId || null,
         aideId: aideId || null,
+        extraTeacherIds: extraTeacherIds.filter(Boolean),
       },
     })
   }
@@ -284,6 +298,42 @@ function AssignmentPanel({
             emptyLabel="Vælg lærer..."
             data-testid="slot-teacher-input"
           />
+          {extraTeacherIds.map((id, i) => (
+            <div key={i} className="flex items-end gap-2">
+              <div className="flex-1 min-w-0">
+                <SelectField
+                  label={`Lærer ${i + 2}`}
+                  options={extraTeacherOptions(id).map((s) => ({
+                    id: s.id ?? '',
+                    label: s.name ?? '',
+                  }))}
+                  value={id}
+                  onChange={(picked) =>
+                    setExtraTeacherIds((ids) => ids.map((old, j) => (j === i ? picked : old)))
+                  }
+                  emptyLabel="Vælg lærer..."
+                  data-testid={`slot-extra-teacher-input-${i}`}
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => setExtraTeacherIds((ids) => ids.filter((_, j) => j !== i))}
+                aria-label={`Fjern lærer ${i + 2}`}
+                data-testid={`slot-extra-teacher-remove-${i}`}
+                className="min-h-11 px-3 text-sm text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+              >
+                Fjern
+              </button>
+            </div>
+          ))}
+          <button
+            type="button"
+            onClick={() => setExtraTeacherIds((ids) => [...ids, ''])}
+            data-testid="slot-add-teacher"
+            className="-mt-2 min-h-11 text-sm font-medium text-brand-600 hover:text-brand-700"
+          >
+            + Tilføj lærer
+          </button>
           <SelectField
             label="Lokale"
             options={rooms.map((r) => ({ id: r.id ?? '', label: r.name ?? '' }))}
@@ -376,6 +426,9 @@ interface SlotCardProps {
 }
 
 function SlotCard({ slot, isConflict, colorClass, colorStyle, isDragging }: SlotCardProps) {
+  const names = teacherNames(slot)
+  const teachers = names.join(', ')
+  const initials = names.map(deriveInitials).join(' ')
   if (isConflict) {
     return (
       <div
@@ -401,14 +454,13 @@ function SlotCard({ slot, isConflict, colorClass, colorStyle, isDragging }: Slot
           </svg>
         </div>
         <div className="flex items-center gap-1">
-          <span className="text-xs text-red-600 leading-tight line-clamp-1 flex-1">
-            {slot.teacherName}
+          <span
+            title={teachers}
+            className="text-xs text-red-600 leading-tight line-clamp-1 flex-1 min-w-0"
+          >
+            {teachers}
           </span>
-          {slot.teacherName && (
-            <span className="text-xs text-red-500 font-medium shrink-0">
-              {deriveInitials(slot.teacherName)}
-            </span>
-          )}
+          <span className="text-xs text-red-500 font-medium truncate max-w-1/2">{initials}</span>
         </div>
         {slot.roomName && (
           <span className="text-xs text-red-400 leading-tight line-clamp-1">{slot.roomName}</span>
@@ -425,14 +477,13 @@ function SlotCard({ slot, isConflict, colorClass, colorStyle, isDragging }: Slot
     >
       <span className="text-xs font-semibold leading-tight line-clamp-2">{slot.courseName}</span>
       <div className="flex items-center gap-1">
-        <span className="text-xs opacity-75 leading-tight line-clamp-1 flex-1">
-          {slot.teacherName}
+        <span
+          title={teachers}
+          className="text-xs opacity-75 leading-tight line-clamp-1 flex-1 min-w-0"
+        >
+          {teachers}
         </span>
-        {slot.teacherName && (
-          <span className="text-xs text-gray-500 font-medium shrink-0">
-            {deriveInitials(slot.teacherName)}
-          </span>
-        )}
+        <span className="text-xs text-gray-500 font-medium truncate max-w-1/2">{initials}</span>
       </div>
       {slot.roomName && (
         <span className="text-xs opacity-60 leading-tight line-clamp-1">{slot.roomName}</span>
@@ -785,6 +836,7 @@ function SchemaBuilderPage() {
             teacherId,
             roomId,
             aideId: existing?.aideId ?? null,
+            extraTeacherIds: existing?.extraTeachers?.map((t) => t.id) ?? [],
           },
         })
         suggestions.remove(suggestion)

@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Skoleoverblikket.Api.Data;
+using Skoleoverblikket.Api.Services;
 using Skoleoverblikket.Api.Tenancy;
 
 namespace Skoleoverblikket.Api.Auth;
@@ -69,8 +70,8 @@ public sealed class EditWeekPlanAuthorizationHandler(AppDbContext db, ITenantCon
 
 		// Teacher or aide assigned to the specific schema slot can edit that slot.
 		var isAssigned = await db.SchemaSlots
-			.AnyAsync(s => s.Id == resource.SchemaSlotId &&
-				(s.TeacherId == staff.Id || s.AideId == staff.Id));
+			.Where(LessonStaff.Includes(staff.Id))
+			.AnyAsync(s => s.Id == resource.SchemaSlotId);
 
 		if (isAssigned)
 		{

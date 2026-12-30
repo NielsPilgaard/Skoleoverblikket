@@ -32,6 +32,9 @@ public sealed class WeekPlanSlot : ITenantScoped, IEntityTypeConfiguration<WeekP
 	public Guid? SubstituteAideId { get; set; }
 	public Staff? SubstituteAide { get; set; }
 
+	/// <summary>Substitutes for the lektion's extra teachers, this week only.</summary>
+	public ICollection<WeekPlanSlotSubstitute> ExtraSubstitutes { get; set; } = [];
+
 	public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
 	public ICollection<WeekPlanSlotFile> Files { get; set; } = [];
 

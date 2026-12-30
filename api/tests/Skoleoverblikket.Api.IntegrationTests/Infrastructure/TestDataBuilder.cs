@@ -239,7 +239,7 @@ public static class TestDataBuilder
 	public static async Task<SchemaSlotDto> CreateSchemaSlotAsync(
 		IServiceProvider services, Guid tenantId,
 		Guid schemaId, Guid timeSlotId, Guid courseId, Guid teacherId,
-		DayOfWeek weekday = DayOfWeek.Monday)
+		DayOfWeek weekday = DayOfWeek.Monday, params Guid[] extraTeacherIds)
 	{
 		await using var scope = services.CreateAsyncScope();
 		scope.ServiceProvider.GetRequiredService<HttpTenantContext>().UseBackgroundTenant(tenantId);
@@ -253,7 +253,7 @@ public static class TestDataBuilder
 		}
 
 		var status = await schemas.UpsertSlotAsync(
-			classId, schemaId, new UpsertSlotRequest(timeSlotId, weekday, courseId, teacherId, null, null), CancellationToken.None);
+			classId, schemaId, new UpsertSlotRequest(timeSlotId, weekday, courseId, teacherId, null, null, extraTeacherIds), CancellationToken.None);
 		if (status != SchemaService.SaveSlotStatus.Ok)
 		{
 			throw new InvalidOperationException($"The lektion could not be placed: {status}");

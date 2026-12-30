@@ -2,7 +2,7 @@ using Skoleoverblikket.Api.Models;
 
 namespace Skoleoverblikket.Api.Services;
 
-/// <summary>Why a lektion in the file, or one of its lærere, isn't in the skema after an import.</summary>
+/// <summary>Why a lektion in the file isn't in the skema after an import.</summary>
 public enum LeftOutReason
 {
 	NoCourse,
@@ -14,9 +14,6 @@ public enum LeftOutReason
 
 	/// <summary>The klasse has another lektion at the same time, and a skema holds one.</summary>
 	Parallel,
-
-	/// <summary>The lektion is there, but with another lærer: it holds one lærer and one pædagog.</summary>
-	ExtraTeacher,
 }
 
 /// <summary>
@@ -31,7 +28,8 @@ public static class ScheduleImportPlan
 	public sealed record Row(ScheduleRow Source, Guid? CourseId, Person? Teacher, Guid? RoomId, Guid? TimeSlotId);
 
 	public sealed record Existing(
-		Guid Id, DayOfWeek Weekday, Guid TimeSlotId, Guid CourseId, Guid TeacherId, Guid? RoomId, Guid? AideId, string? ExternalKey);
+		Guid Id, DayOfWeek Weekday, Guid TimeSlotId, Guid CourseId, Guid TeacherId, Guid? RoomId, Guid? AideId, string? ExternalKey,
+		IReadOnlyList<Guid> ExtraTeacherIds);
 
 	/// <param name="Current">The lektion the klasse already has, null for a new one.</param>
 	/// <param name="Period">The lesson number in the file, to find the same lektion in other klasser.</param>
@@ -40,8 +38,9 @@ public static class ScheduleImportPlan
 		public bool IsMoved => Current is not null && (Current.Weekday, Current.TimeSlotId) != (Lesson.Weekday, Lesson.TimeSlotId);
 
 		public bool IsChanged => IsMoved || (Current is not null
-			&& (Current.CourseId, Current.TeacherId, Current.RoomId, Current.AideId)
-				!= (Lesson.CourseId, Lesson.TeacherId, Lesson.RoomId, Lesson.AideId));
+			&& ((Current.CourseId, Current.TeacherId, Current.RoomId, Current.AideId)
+					!= (Lesson.CourseId, Lesson.TeacherId, Lesson.RoomId, Lesson.AideId)
+				|| !Current.ExtraTeacherIds.ToHashSet().SetEquals(Lesson.ExtraTeacherIds)));
 	}
 
 	public sealed record Result(
@@ -85,7 +84,8 @@ public static class ScheduleImportPlan
 				var aide = staff.Find(p => p.Role == StaffRole.Aide && p.Id != teacher.Id);
 				candidates.Add((new SchemaImportLesson(
 					null, cell.Key.Weekday, cell.Key.TimeSlotId, sameLesson[0].CourseId!.Value, teacher.Id,
-					sameLesson.Select(r => r.RoomId).FirstOrDefault(id => id is not null), aide?.Id, sameLesson[0].Source.LessonKey), sameLesson));
+					sameLesson.Select(r => r.RoomId).FirstOrDefault(id => id is not null), aide?.Id, sameLesson[0].Source.LessonKey,
+					[.. staff.Where(p => p != teacher && p != aide).Select(p => p.Id)]), sameLesson));
 			}
 
 			if (candidates.Count == 0)
@@ -97,10 +97,6 @@ public static class ScheduleImportPlan
 			var currentKey = existingByCell.GetValueOrDefault(cell.Key)?.ExternalKey;
 			var chosen = Math.Max(0, candidates.FindIndex(c => currentKey is not null && c.Lesson.ExternalKey == currentKey));
 			lessons.Add((candidates[chosen].Lesson, candidates[chosen].Rows[0].Source.Period));
-			leftOut.AddRange(candidates[chosen].Rows
-				.Where(r => r.Teacher is { } p && p.Id != candidates[chosen].Lesson.TeacherId && p.Id != candidates[chosen].Lesson.AideId)
-				.DistinctBy(r => r.Teacher!.Id)
-				.Select(r => (r, LeftOutReason.ExtraTeacher)));
 			leftOut.AddRange(candidates.Where((_, i) => i != chosen).Select(c => (c.Rows[0], LeftOutReason.Parallel)));
 		}
 
@@ -140,7 +136,8 @@ public static class ScheduleImportPlan
 
 	/// <summary>
 	/// A file without a lokale or pædagog says nothing about them, so what was added here stays. Like the other
-	/// imports: an empty cell never clears a field.
+	/// imports: an empty cell never clears a field. It does say who the lærere are, so an extra one it no longer has
+	/// goes away.
 	/// </summary>
 	private static SchemaImportLesson Keep(SchemaImportLesson lesson, Existing? current) =>
 		current is null
@@ -149,8 +146,11 @@ public static class ScheduleImportPlan
 			{
 				ExistingSlotId = current.Id,
 				RoomId = lesson.RoomId ?? current.RoomId,
-				AideId = lesson.AideId ?? (current.AideId == lesson.TeacherId ? null : current.AideId),
+				AideId = lesson.AideId ?? (IsTeacher(lesson, current.AideId) ? null : current.AideId),
 			};
+
+	private static bool IsTeacher(SchemaImportLesson lesson, Guid? staffId) =>
+		staffId is { } id && (id == lesson.TeacherId || lesson.ExtraTeacherIds.Contains(id));
 
 	private static bool IsSameCell(SchemaImportLesson lesson, Existing existing) =>
 		(lesson.Weekday, lesson.TimeSlotId) == (existing.Weekday, existing.TimeSlotId);

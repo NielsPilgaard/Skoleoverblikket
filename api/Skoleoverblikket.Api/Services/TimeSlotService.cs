@@ -54,7 +54,7 @@ public sealed class TimeSlotService(
 		Guid Id, Guid? ClassId, Guid? SchemaId, int SortOrder, TimeOnly StartTime, TimeOnly EndTime, string? Label, bool IsBreak);
 	private sealed record BackupSchemaSlot(
 		Guid Id, Guid SchemaId, Guid TimeSlotId, DayOfWeek Weekday, Guid CourseId, Guid TeacherId, Guid? RoomId, Guid? AideId,
-		string? ExternalKey = null);
+		string? ExternalKey = null, IReadOnlyList<Guid>? ExtraTeacherIds = null);
 	private sealed record BackupBreak(Guid Id, TimeOnly StartTime, int DurationMinutes);
 	private sealed record BackupTemplate(
 		int LessonDurationMinutes, TimeOnly DayStartTime, TimeOnly DayEndTime, string ActiveDays, IReadOnlyList<BackupBreak> Breaks);
@@ -226,6 +226,18 @@ public sealed class TimeSlotService(
 				AideId = s.AideId,
 				ExternalKey = s.ExternalKey,
 			}));
+		var extraTeachers = backup.SchemaSlots
+			.SelectMany(s => s.ExtraTeacherIds ?? [], (s, staffId) => (SchemaSlotId: s.Id, StaffId: staffId))
+			.ToHashSet();
+		// Remove is true for one that stays, which leaves only the missing ones.
+		db.SchemaSlotTeachers.RemoveRange(
+			(await db.SchemaSlotTeachers.ToListAsync(cancellationToken)).Where(t => !extraTeachers.Remove((t.SchemaSlotId, t.StaffId))));
+		db.SchemaSlotTeachers.AddRange(extraTeachers.Select(t => new SchemaSlotTeacher
+		{
+			TenantId = tenant.TenantId,
+			SchemaSlotId = t.SchemaSlotId,
+			StaffId = t.StaffId,
+		}));
 		Sync(
 			await db.TimeSlots.Where(s => s.ClassId == null || s.SchemaId != null).ToDictionaryAsync(s => s.Id, cancellationToken),
 			backup.SchoolLevelSlots.Concat(backup.SchemaLevelSlots).ToDictionary(s => s.Id, s => new TimeSlot
@@ -362,7 +374,8 @@ public sealed class TimeSlotService(
 			.ToListAsync(cancellationToken);
 		var lessons = await db.SchemaSlots
 			.AsNoTracking()
-			.Select(s => new BackupSchemaSlot(s.Id, s.SchemaId, s.TimeSlotId, s.Weekday, s.CourseId, s.TeacherId, s.RoomId, s.AideId, s.ExternalKey))
+			.Select(s => new BackupSchemaSlot(s.Id, s.SchemaId, s.TimeSlotId, s.Weekday, s.CourseId, s.TeacherId, s.RoomId, s.AideId, s.ExternalKey,
+				s.ExtraTeachers.Select(t => t.StaffId).ToList()))
 			.ToListAsync(cancellationToken);
 
 		var backup = new Backup(

@@ -8,7 +8,7 @@ namespace Skoleoverblikket.Api.Models;
 /// <summary>
 /// A staff member's own absence (sick, course, etc.) for a date range. Self-report is final — no
 /// approval step. Vikar cover for the affected lektioner is stored on <see cref="WeekPlanSlot"/>
-/// (SubstituteTeacherId / SubstituteAideId), the same place the ugeplan already shows it.
+/// (SubstituteTeacherId / SubstituteAideId / ExtraSubstitutes), the same place the ugeplan already shows it.
 /// </summary>
 public sealed class StaffAbsence : ITenantScoped, IEntityTypeConfiguration<StaffAbsence>
 {

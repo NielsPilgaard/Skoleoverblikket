@@ -92,6 +92,42 @@ test('admin adds, edits and deletes lektioner, and a double-booked lærer shows 
   await expect(monday).not.toContainText(course)
 })
 
+test('admin puts two lærere on a lektion, and both have it in their skema', async ({ page }) => {
+  await page.goto('/dashboard')
+  const stamp = `${Date.now()}-${Math.floor(Math.random() * 1000)}`
+  const course = `Projekt ${stamp}`
+  const courseId = (await api<{ id: string }>(page, 'POST', '/courses', { name: course })).id
+  const main = `Maja ${stamp}`
+  const mainId = await createTeacher(page, main)
+  const extra = `Erik ${stamp}`
+  const extraId = await createTeacher(page, extra)
+  const klass = await createClassWithSchema(page, `E2E projekt ${stamp}`)
+  const cell = page.getByTestId(`schema-cell-${START}-Monday`)
+
+  await page.goto(klass.url)
+  await cell.click()
+  await page.getByTestId('slot-course-input').selectOption(courseId)
+  await page.getByTestId('slot-teacher-input').selectOption(mainId)
+  await page.getByTestId('slot-add-teacher').click()
+  const second = page.getByTestId('slot-extra-teacher-input-0')
+  // The main lærer can't be picked twice.
+  await expect(second.locator(`option[value="${mainId}"]`)).toHaveCount(0)
+  await second.selectOption(extraId)
+  await page.getByTestId('slot-save').click()
+  await expect(cell).toContainText(`${main}, ${extra}`)
+
+  await page.goto(`/medarbejdere/${extraId}/skema`)
+  await expect(page.getByTestId(`staff-schedule-cell-${START}-${END}-Monday`)).toContainText(course, { timeout: 15_000 })
+
+  await page.goto(klass.url)
+  await cell.click()
+  await expect(second).toHaveValue(extraId)
+  await page.getByTestId('slot-extra-teacher-remove-0').click()
+  await page.getByTestId('slot-save').click()
+  await expect(cell).not.toContainText(extra)
+  await expect(cell).toContainText(main)
+})
+
 test('a skema without dates is active, and new dates update the conflicts', async ({ page }) => {
   await page.goto('/dashboard')
   const stamp = `${Date.now()}-${Math.floor(Math.random() * 1000)}`

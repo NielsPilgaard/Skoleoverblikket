@@ -73,15 +73,18 @@ The schema builder is the primary admin interface. It displays a weekly grid for
 
 - **Columns**: weekdays (Monday–Friday, configurable)
 - **Rows**: time slots (inherited from school default or overridden per class)
-- **Cells**: each cell represents one lesson. A cell is assigned a **course**, a **teacher**, and optionally a **room** and/or an **aide**.
+- **Cells**: each cell represents one lesson. A cell is assigned a **course**, a **teacher**, and optionally **more teachers**, a **room** and/or an **aide**.
 
 ### Assigning lessons
 
 Admin fills cells by selecting:
 1. Course (required)
 2. Teacher (required)
-3. Room (optional but recommended)
-4. Aide (optional)
+3. More teachers (optional, **+ Tilføj lærer**), for example in projektundervisning
+4. Room (optional but recommended)
+5. Aide (optional)
+
+`SchemaSlot.TeacherId` is the main teacher, and the others are in `SchemaSlotTeacher`. They count the same everywhere: conflicts, own schedule, hours (each gets the lektion's full length), the class's staff, writing in the ugeplan and fremmøde. Ask [LessonStaff.cs](../api/Skoleoverblikket.Api/Services/LessonStaff.cs) who is on a lektion instead of comparing `TeacherId` and `AideId`. An absent extra teacher gets a vikar of their own (`WeekPlanSlotSubstitute`), booked under Vikardækning.
 
 ### Conflict detection
 
@@ -89,7 +92,7 @@ Conflicts are detected **in real time** as the admin builds the schema. A confli
 
 | Conflict type | Description |
 |---|---|
-| Teacher double-booking | A teacher is assigned to two different classes at the same time. |
+| Teacher double-booking | A teacher, main or extra, is assigned to two different classes at the same time. |
 | Room double-booking | A room is assigned to two different classes at the same time. |
 | Aide double-booking | An aide is assigned to two different classes at the same time. |
 

@@ -79,6 +79,32 @@ public sealed class WeekPlanService(AppDbContext db, ITenantContext tenant, IObj
 	}
 
 	/// <summary>
+	/// Saves what the ugeplan says about a lektion in that week, and returns it with its files, fag and vikarer.
+	/// </summary>
+	public async Task<WeekPlanSlot> SaveContentAsync(
+		Guid classId, int isoYear, int isoWeek, Guid schemaSlotId, string? description, string? lektier, Guid? overrideCourseId,
+		CancellationToken cancellationToken)
+	{
+		var weekPlan = await GetOrCreateWeekPlanAsync(classId, isoYear, isoWeek, cancellationToken);
+		var slot = await GetOrAddSlotAsync(weekPlan, schemaSlotId, cancellationToken);
+		slot.Description = description;
+		slot.Lektier = lektier;
+		slot.OverrideCourseId = overrideCourseId;
+		slot.UpdatedAt = DateTimeOffset.UtcNow;
+		await db.SaveChangesAsync(cancellationToken);
+
+		return await db.WeekPlanSlots
+			.AsNoTracking()
+			.Include(s => s.Files).ThenInclude(f => f.SchoolFile)
+			.Include(s => s.OverrideCourse)
+			.Include(s => s.SubstituteTeacher)
+			.Include(s => s.SubstituteAide)
+			.Include(s => s.ExtraSubstitutes).ThenInclude(x => x.Substitute)
+			.AsSplitQuery()
+			.FirstAsync(s => s.Id == slot.Id, cancellationToken);
+	}
+
+	/// <summary>
 	/// The lektioner the klasse's ugeplan shows for the week that starts on <paramref name="monday"/>, with their time
 	/// slot and fag: each day from the skema the klasse follows that day, or all from <paramref name="schemaId"/>.
 	/// </summary>
