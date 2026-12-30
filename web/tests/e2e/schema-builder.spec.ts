@@ -124,6 +124,21 @@ test('admin puts a lærer and a pædagog on a lektion, and finds a vikar for the
   await page.getByTestId('slot-save').click()
   await expect(cell).toContainText(`${main}, ${extra}`)
 
+  // Saving with a staff list from before the pædagog was added must not take them off.
+  const staffList = /\/api\/v1\/staff$/
+  await page.route(staffList, async (route) => {
+    const response = await route.fetch()
+    const staff = (await response.json()) as { id: string }[]
+    await route.fulfill({ response, json: staff.filter((s) => s.id !== extraId) })
+  })
+  await page.goto(klass.url)
+  await cell.click()
+  await expect(second).toHaveValue(extraId)
+  await page.getByTestId('slot-save').click()
+  await expect(page.getByTestId('slot-save')).toBeHidden()
+  await expect(cell).toContainText(`${main}, ${extra}`)
+  await page.unroute(staffList)
+
   await page.goto(`/medarbejdere/${extraId}/skema`)
   await expect(page.getByTestId(`staff-schedule-cell-${START}-${END}-Monday`)).toContainText(course, { timeout: 15_000 })
 

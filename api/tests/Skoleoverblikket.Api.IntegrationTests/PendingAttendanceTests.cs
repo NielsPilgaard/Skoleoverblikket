@@ -199,7 +199,7 @@ public sealed class PendingAttendanceTests(ApiFactory factory)
 			$"/api/v1/classes/{klass.ClassId}/week-plan/slots?isoYear={ISOWeek.GetYear(day)}&isoWeek={ISOWeek.GetWeekOfYear(day)}&schemaId={klass.SchemaId}",
 			new WeekPlanController.UpsertWeekPlanSlotRequest(schemaSlotId, null, null, null), JsonOpts);
 		response.EnsureSuccessStatusCode();
-		var slot = await response.Content.ReadFromJsonAsync<WeekPlanController.WeekPlanSlotDto>(JsonOpts);
+		var slot = await response.Content.ReadFromJsonAsync<WeekPlanService.WeekPlanSlotDto>(JsonOpts);
 
 		var assign = await _admin.PutAsJsonAsync($"/api/v1/week-plans/{slot!.WeekPlanId}/slots/{slot.Id}/substitute",
 			new AssignSubstituteRequest(absentStaffId, vikarId), JsonOpts);

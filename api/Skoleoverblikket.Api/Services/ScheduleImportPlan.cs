@@ -47,6 +47,9 @@ public static class ScheduleImportPlan
 	public sealed record Result(
 		IReadOnlyList<Planned> Lessons, IReadOnlyList<Existing> Removed, IReadOnlyList<(Row Row, LeftOutReason Reason)> LeftOut);
 
+	/// <param name="Roles">The roles of those the file puts on it.</param>
+	private sealed record FileLesson(SchemaImportLesson Lesson, int Period, IReadOnlySet<StaffRole> Roles);
+
 	public static Result Create(IReadOnlyList<Row> rows, IReadOnlyList<Existing> existing)
 	{
 		var leftOut = new List<(Row Row, LeftOutReason Reason)>();
@@ -68,7 +71,7 @@ public static class ScheduleImportPlan
 		}
 
 		var existingByCell = existing.GroupBy(e => (e.Weekday, e.TimeSlotId)).ToDictionary(g => g.Key, g => g.First());
-		var lessons = new List<(SchemaImportLesson Lesson, int Period)>();
+		var lessons = new List<FileLesson>();
 		foreach (var cell in usable.GroupBy(r => (r.Source.Weekday, TimeSlotId: r.TimeSlotId!.Value)))
 		{
 			var candidates = new List<(SchemaImportLesson Lesson, List<Row> Rows)>();
@@ -100,7 +103,9 @@ public static class ScheduleImportPlan
 			// The one already in the skema stays, so importing the same file again changes nothing.
 			var currentKey = existingByCell.GetValueOrDefault(cell.Key)?.ExternalKey;
 			var chosen = Math.Max(0, candidates.FindIndex(c => currentKey is not null && c.Lesson.ExternalKey == currentKey));
-			lessons.Add((candidates[chosen].Lesson, candidates[chosen].Rows[0].Source.Period));
+			lessons.Add(new FileLesson(
+				candidates[chosen].Lesson, candidates[chosen].Rows[0].Source.Period,
+				candidates[chosen].Rows.Select(r => r.Teacher).OfType<Person>().Select(p => p.Role).ToHashSet()));
 			leftOut.AddRange(candidates.Where((_, i) => i != chosen).Select(c => (c.Rows[0], LeftOutReason.Parallel)));
 		}
 
@@ -114,7 +119,7 @@ public static class ScheduleImportPlan
 	/// In that order, two lektioner of the same fag that swap times each keep their own ugeplan.
 	/// </summary>
 	private static (List<Planned> Planned, List<Existing> Removed) Match(
-		List<(SchemaImportLesson Lesson, int Period)> lessons, IReadOnlyList<Existing> existing)
+		List<FileLesson> lessons, IReadOnlyList<Existing> existing)
 	{
 		var free = existing.OrderBy(e => e.Weekday).ToList();
 		var matches = new Existing?[lessons.Count];
@@ -135,21 +140,24 @@ public static class ScheduleImportPlan
 			}
 		}
 
-		return ([.. lessons.Select((l, i) => new Planned(Keep(l.Lesson, matches[i]), matches[i], l.Period))], free);
+		return ([.. lessons.Select((l, i) => new Planned(Keep(l, matches[i]), matches[i], l.Period))], free);
 	}
 
 	/// <summary>
 	/// A file without a lokale or pædagog says nothing about them, so what was added here stays. Like the other
-	/// imports: an empty cell never clears a field. It does say who the lærere are, so one it no longer has goes away.
+	/// imports: an empty cell never clears a field. It does say who the lærere are, so one it no longer has goes away,
+	/// and so does a pædagog when it names another one.
 	/// </summary>
-	private static SchemaImportLesson Keep(SchemaImportLesson lesson, Existing? current)
+	private static SchemaImportLesson Keep(FileLesson fromFile, Existing? current)
 	{
+		var lesson = fromFile.Lesson;
 		if (current is null)
 		{
 			return lesson;
 		}
 
-		var staffIds = lesson.StaffIds.Concat(current.Staff.Where(p => p.Role != StaffRole.Teacher).Select(p => p.Id)).Distinct().ToList();
+		var added = current.Staff.Where(p => p.Role != StaffRole.Teacher && !fromFile.Roles.Contains(p.Role)).Select(p => p.Id);
+		var staffIds = lesson.StaffIds.Concat(added).Distinct().ToList();
 		var currentIds = current.Staff.Select(p => p.Id).ToList();
 		return lesson with
 		{

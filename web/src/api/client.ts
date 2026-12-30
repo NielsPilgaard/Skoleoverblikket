@@ -133,5 +133,5 @@ export type {
   ParentsControllerParentSummaryDto as ParentSummaryDto,
   ParentMeControllerParentMeDto as ParentMeDto,
   BillingControllerSubscriptionDto as SubscriptionDto,
-  WeekPlanControllerWeekPlanPersonDto as WeekPlanPersonDto,
+  WeekPlanServiceWeekPlanPersonDto as WeekPlanPersonDto,
 } from './generated/types.gen'

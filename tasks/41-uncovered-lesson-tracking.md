@@ -20,7 +20,7 @@ Today, `VikarController` assignment is entirely opt-in — nothing records wheth
 
 - `StaffAbsence` exists as proposed (`Models/StaffAbsence.cs`, owned by `StaffAbsenceService`).
 - There is **no `VikarAssignment` table**. Vikar cover per lektion and date is stored on the existing `WeekPlanSlot.Substitutes` (one `WeekPlanSlot` per klasse, ISO week and `SchemaSlot`, which is one date). Each absent person on the lektion is covered separately.
-- Affected lektioner and their cover: `StaffAbsenceService.GetDetailAsync` (`GET /api/v1/staff-absences/{id}`), which lists each affected `(Date, SchemaSlotId)` with the current substitute for the absent person. Derive "uncovered" from that: an affected lektion on a past school day with no substitute for them on the matching `WeekPlanSlot`.
+- Affected lektioner and their cover: `StaffAbsenceService.GetDetailAsync` (`GET /api/v1/staff-absences/{id}`), which lists each affected `(Date, SchemaSlotId)` with the current substitute for the absent person. Derive "uncovered" from that: an affected lektion on a past school day with no substitute for them on the matching `WeekPlanSlot`, and nobody else on the lektion was there (see [Defaults](#defaults-not-discussed-with-niels)).
 
 The sections below still describe the original proposal.
 

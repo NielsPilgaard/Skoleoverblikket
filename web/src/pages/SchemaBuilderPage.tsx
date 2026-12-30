@@ -42,6 +42,7 @@ import {
   putApiV1ClassesByClassIdSchemasBySchemaIdRenameMutation,
   putApiV1ClassesByClassIdSchemasBySchemaIdDaterangeMutation,
 } from '../api/generated/@tanstack/react-query.gen'
+import { RemovedSubstitutesNotice } from '../components/substitute/RemovedSubstitutesNotice'
 import type {
   SchemaDetailDto,
   SlotsAndConflictsDto,
@@ -55,7 +56,6 @@ import type {
   ConflictInfo,
 } from '../api/client'
 import { Select } from '../components/ui/select'
-import { formatLongDate } from '../lib/absence'
 import { staffNames } from '../lib/lessonStaff'
 import { problemDetail } from '../lib/problem'
 import { STAFF_ROLE_LABELS } from '../lib/staffRole'
@@ -218,9 +218,13 @@ function AssignmentPanel({
   const [people, setPeople] = useState<string[]>(
     existing?.staff?.map((p) => p.id) ?? [sessionStorage.getItem(SESSION_KEY_PERSON) ?? '']
   )
-  const staffIds = people.filter((id) => staff.some((s) => s.id === id))
-  const canSave = !!courseId && staffIds.length > 0
   const options = personOptions(staff)
+  // The staff list can be older than the lektion. Without them here, saving would take them off it.
+  for (const p of existing?.staff ?? []) {
+    if (!options.some((o) => o.id === p.id)) options.push({ id: p.id, label: p.name })
+  }
+  const staffIds = people.filter((id) => options.some((o) => o.id === id))
+  const canSave = !!courseId && staffIds.length > 0
 
   const saveMutation = useMutation({
     ...putApiV1ClassesByClassIdSchemasBySchemaIdSlotsMutation(),
@@ -1331,35 +1335,11 @@ function SchemaBuilderPage() {
                   Lektionen blev ikke flyttet. Prøv igen.
                 </p>
               )}
-              {removedSubstitutes.length > 0 && (
-                <div
-                  role="status"
-                  className="mb-4 px-4 py-3 text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg flex items-start justify-between gap-4"
-                  data-testid="schema-removed-substitutes"
-                >
-                  <div>
-                    <p className="font-medium">
-                      Disse vikarer er fjernet, fordi lektionen er ændret:
-                    </p>
-                    <ul className="my-1 list-disc pl-5">
-                      {removedSubstitutes.map((s, i) => (
-                        <li key={i}>
-                          {s.name}, {formatLongDate(s.date)}
-                        </li>
-                      ))}
-                    </ul>
-                    <p>Giv dem besked. Mangler der stadig en vikar, så find en i ugeplanen.</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setRemovedSubstitutes([])}
-                    className="shrink-0 px-3 py-1.5 font-medium rounded-lg border border-amber-300 hover:bg-amber-100"
-                    data-testid="schema-removed-substitutes-close"
-                  >
-                    Luk
-                  </button>
-                </div>
-              )}
+              <RemovedSubstitutesNotice
+                substitutes={removedSubstitutes}
+                onClose={() => setRemovedSubstitutes([])}
+                testId="schema-removed-substitutes"
+              />
               {isLoading ? (
                 <div className="animate-pulse">
                   <div className="grid grid-cols-6 gap-2 mb-2">

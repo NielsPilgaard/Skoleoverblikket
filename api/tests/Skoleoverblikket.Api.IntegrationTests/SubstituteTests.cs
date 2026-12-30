@@ -94,7 +94,7 @@ public sealed class SubstituteTests(ApiFactory factory)
 			$"/api/v1/classes/{klass.Id}/week-plan/slots?isoYear={TestYear}&isoWeek={TestWeek}",
 			new WeekPlanController.UpsertWeekPlanSlotRequest(schemaSlotId, null, null, null));
 		upsertResponse.EnsureSuccessStatusCode();
-		var slotDto = await upsertResponse.Content.ReadFromJsonAsync<WeekPlanController.WeekPlanSlotDto>(JsonOpts);
+		var slotDto = await upsertResponse.Content.ReadFromJsonAsync<WeekPlanService.WeekPlanSlotDto>(JsonOpts);
 		var weekPlanSlotId = slotDto!.Id;
 		var weekPlanId = slotDto.WeekPlanId;
 
@@ -138,7 +138,7 @@ public sealed class SubstituteTests(ApiFactory factory)
 			$"/api/v1/classes/{klass.Id}/week-plan/slots?isoYear={TestYear}&isoWeek={TestWeek}",
 			new WeekPlanController.UpsertWeekPlanSlotRequest(schemaSlotId, null, null, null));
 		upsertResponse.EnsureSuccessStatusCode();
-		var slotDto = await upsertResponse.Content.ReadFromJsonAsync<WeekPlanController.WeekPlanSlotDto>(JsonOpts);
+		var slotDto = await upsertResponse.Content.ReadFromJsonAsync<WeekPlanService.WeekPlanSlotDto>(JsonOpts);
 
 		// Assign substitute
 		var assignResponse = await _client.PutAsJsonAsync(
@@ -152,7 +152,7 @@ public sealed class SubstituteTests(ApiFactory factory)
 		var planDto2 = await planResponse2.Content.ReadFromJsonAsync<WeekPlanController.WeekPlanDto>(JsonOpts);
 		var slot = planDto2!.Slots.First(s => s.SchemaSlotId == schemaSlotId);
 		await Assert.That(slot.SubstituteNames).IsEquivalentTo(["Vikar Pedersen"]);
-		await Assert.That(slot.Staff.Single()).IsEqualTo(new WeekPlanController.WeekPlanPersonDto(
+		await Assert.That(slot.Staff.Single()).IsEqualTo(new WeekPlanService.WeekPlanPersonDto(
 			teacher.Id, "Klassens Lærer", new LessonPersonDto(substitute.Id, "Vikar Pedersen"), HasLeft: false));
 	}
 
@@ -181,7 +181,7 @@ public sealed class SubstituteTests(ApiFactory factory)
 			$"/api/v1/classes/{klass.Id}/week-plan/slots?isoYear={TestYear}&isoWeek={TestWeek}",
 			new WeekPlanController.UpsertWeekPlanSlotRequest(schemaSlotId, null, null, null));
 		upsertResponse.EnsureSuccessStatusCode();
-		var slotDto = await upsertResponse.Content.ReadFromJsonAsync<WeekPlanController.WeekPlanSlotDto>(JsonOpts);
+		var slotDto = await upsertResponse.Content.ReadFromJsonAsync<WeekPlanService.WeekPlanSlotDto>(JsonOpts);
 
 		var response = await _client.PutAsJsonAsync(
 			$"/api/v1/week-plans/{slotDto!.WeekPlanId}/slots/{slotDto.Id}/substitute",
@@ -215,7 +215,7 @@ public sealed class SubstituteTests(ApiFactory factory)
 			$"/api/v1/classes/{klass.Id}/week-plan/slots?isoYear={TestYear}&isoWeek={TestWeek}",
 			new WeekPlanController.UpsertWeekPlanSlotRequest(schemaSlotId, null, null, null));
 		upsertResponse.EnsureSuccessStatusCode();
-		var slotDto = await upsertResponse.Content.ReadFromJsonAsync<WeekPlanController.WeekPlanSlotDto>(JsonOpts);
+		var slotDto = await upsertResponse.Content.ReadFromJsonAsync<WeekPlanService.WeekPlanSlotDto>(JsonOpts);
 
 		// Assign
 		var assignResponse = await _client.PutAsJsonAsync(
@@ -266,7 +266,7 @@ public sealed class SubstituteTests(ApiFactory factory)
 			$"/api/v1/classes/{klass.Id}/week-plan/slots?isoYear={TestYear}&isoWeek={TestWeek}",
 			new WeekPlanController.UpsertWeekPlanSlotRequest(schemaSlotId, null, null, null));
 		upsertResponse.EnsureSuccessStatusCode();
-		var slotDto = await upsertResponse.Content.ReadFromJsonAsync<WeekPlanController.WeekPlanSlotDto>(JsonOpts);
+		var slotDto = await upsertResponse.Content.ReadFromJsonAsync<WeekPlanService.WeekPlanSlotDto>(JsonOpts);
 
 		var response = await _client.PutAsJsonAsync(
 			$"/api/v1/week-plans/{slotDto!.WeekPlanId}/slots/{slotDto.Id}/substitute",
@@ -309,7 +309,7 @@ public sealed class SubstituteTests(ApiFactory factory)
 		var upsertResponse = await _client.PutAsJsonAsync(
 			$"/api/v1/classes/{klass.Id}/week-plan/slots?isoYear={TestYear}&isoWeek={TestWeek}",
 			new WeekPlanController.UpsertWeekPlanSlotRequest(planDto!.Slots[0].SchemaSlotId, null, null, null));
-		var slotDto = await upsertResponse.Content.ReadFromJsonAsync<WeekPlanController.WeekPlanSlotDto>(JsonOpts);
+		var slotDto = await upsertResponse.Content.ReadFromJsonAsync<WeekPlanService.WeekPlanSlotDto>(JsonOpts);
 
 		await TestDataBuilder.CreateParentAsync(_factory.Services, _tenantId, "parent-sub-substitute");
 		using var parent = _factory.CreateClient();

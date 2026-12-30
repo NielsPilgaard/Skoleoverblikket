@@ -36,6 +36,12 @@ public sealed class TimeSlotService(
 
 	public enum RestoreStatus { Ok, NoBackup, Unreadable, Failed }
 
+	/// <param name="RemovedSubstitutes">Vikarer from today on for lessons and people the restore takes away.</param>
+	public sealed record RestoreResult(RestoreStatus Status, IReadOnlyList<RemovedSubstituteDto> RemovedSubstitutes)
+	{
+		public static implicit operator RestoreResult(RestoreStatus status) => new(status, []);
+	}
+
 	/// <param name="LostLessons">How many lessons the save deletes. Nothing is saved when the status is LosesLessons.</param>
 	public sealed record ReplaceResult(SaveStatus Status, IReadOnlyList<TimeSlotDto> Slots, int LostLessons = 0);
 
@@ -188,7 +194,7 @@ public sealed class TimeSlotService(
 	/// Puts the school's and schemas' time slots and every lesson back as they were before the last
 	/// <see cref="SaveTemplateAsync"/>. Rows that still exist are updated, so their ugeplan content survives.
 	/// </summary>
-	public async Task<RestoreStatus> RestoreTemplateAsync(CancellationToken cancellationToken)
+	public async Task<RestoreResult> RestoreTemplateAsync(CancellationToken cancellationToken)
 	{
 		Backup? backup;
 		await using (var stream = await storage.OpenReadAsync(BackupKey, cancellationToken))
@@ -230,6 +236,10 @@ public sealed class TimeSlotService(
 			ExternalKey = s.ExternalKey,
 		});
 
+		// Before the lessons go, since their vikarer go with them.
+		var removed = await substitutes.ClearFromAsync(
+			[.. lessons.Keys.Where(id => !wantedLessons.ContainsKey(id))], SchoolDayCalendar.Today(), cancellationToken);
+
 		// Lessons first: removing a time slot also removes the lessons still pointing at it.
 		Sync(lessons, wantedLessons);
 		foreach (var lesson in backup.SchemaSlots)
@@ -264,9 +274,9 @@ public sealed class TimeSlotService(
 		try
 		{
 			await db.SaveChangesAsync(cancellationToken);
-			await substitutes.ClearForLeaversAsync(wantedLessons.Keys, cancellationToken);
+			var leavers = await substitutes.ClearForLeaversAsync(wantedLessons.Keys, cancellationToken);
 			await transaction.CommitAsync(cancellationToken);
-			return RestoreStatus.Ok;
+			return new RestoreResult(RestoreStatus.Ok, [.. removed.Concat(leavers).OrderBy(s => s.Date)]);
 		}
 		catch (DbUpdateException ex)
 		{

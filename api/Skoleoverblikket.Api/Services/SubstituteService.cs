@@ -23,6 +23,8 @@ public sealed record MySubstitutionDto(
 
 public sealed record RemovedSubstituteDto(string Name, DateOnly Date);
 
+public sealed record SubstituteBooking(string ClassName, DateOnly Date);
+
 /// <summary>The vikarer on one lektion in one week, by the person they stand in for.</summary>
 public sealed record LessonCover(IReadOnlyDictionary<Guid, LessonPersonDto> ByAbsentStaff)
 {
@@ -161,7 +163,7 @@ public sealed class SubstituteService(AppDbContext db, ITenantContext tenant, We
 			? AssignLessonResult.LessonNotFound
 			: await SetCoverAsync(
 				slot.Lesson, DateOnly.FromDateTime(ISOWeek.ToDateTime(slot.IsoYear, slot.IsoWeek, slot.Weekday)),
-				req.AbsentStaffId, req.SubstituteId, notify: true, onlyIfEmpty: false, cancellationToken);
+				req.AbsentStaffId, req.SubstituteId, notify: true, onlyIfEmpty: false, cancellationToken, slotId);
 	}
 
 	/// <summary>
@@ -190,10 +192,12 @@ public sealed class SubstituteService(AppDbContext db, ITenantContext tenant, We
 	/// <summary>
 	/// The checks and the write run while the skema's staff can't change, and under a PostgreSQL advisory lock on the
 	/// candidate, so two admins cannot book the same person into overlapping lektioner. The week plan slot is held
-	/// too, so two bookings for the same person come one after the other.
+	/// too, so two bookings for the same person come one after the other. With a <paramref name="weekPlanSlotId"/>, that
+	/// slot must still belong to the lektion: an import can have given it another one meanwhile.
 	/// </summary>
 	private async Task<AssignLessonResult> SetCoverAsync(
-		LessonToCover lesson, DateOnly date, Guid absentStaffId, Guid? staffId, bool notify, bool onlyIfEmpty, CancellationToken cancellationToken)
+		LessonToCover lesson, DateOnly date, Guid absentStaffId, Guid? staffId, bool notify, bool onlyIfEmpty, CancellationToken cancellationToken,
+		Guid? weekPlanSlotId = null)
 	{
 		if (staffId.HasValue && !await db.Staff.AnyAsync(s => s.Id == staffId.Value, cancellationToken))
 		{
@@ -206,6 +210,12 @@ public sealed class SubstituteService(AppDbContext db, ITenantContext tenant, We
 
 		await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 		await SchemaLocks.KeepStaffAsync(db, tenant.TenantId, lesson.SchemaId, cancellationToken);
+		if (weekPlanSlotId is { } slotId
+			&& !await db.WeekPlanSlots.AnyAsync(s => s.Id == slotId && s.SchemaSlotId == lesson.SchemaSlotId, cancellationToken))
+		{
+			return AssignLessonResult.LessonNotFound;
+		}
+
 		if (staffId is { } candidateId)
 		{
 			if (!await db.SchemaSlotStaff.AnyAsync(s => s.SchemaSlotId == lesson.SchemaSlotId && s.StaffId == absentStaffId, cancellationToken))
@@ -494,6 +504,45 @@ public sealed class SubstituteService(AppDbContext db, ITenantContext tenant, We
 		}
 
 		return released.Count;
+	}
+
+	/// <summary>
+	/// The lektioner the ugeplan names <paramref name="staffId"/> as vikar on, by date. Bookings it doesn't show, on
+	/// a holiday, in a break or in a skema the class doesn't follow that day, are removed: nobody can take them off
+	/// there. Call it in the transaction that deletes the person.
+	/// </summary>
+	public async Task<IReadOnlyList<SubstituteBooking>> RemoveHiddenBookingsAsync(Guid staffId, CancellationToken cancellationToken)
+	{
+		var bookings = (await db.WeekPlanSlotSubstitutes
+				.AsNoTracking()
+				.Where(s => s.SubstituteId == staffId)
+				.Select(s => new
+				{
+					s.WeekPlanSlotId,
+					s.WeekPlanSlot.WeekPlan.IsoYear,
+					s.WeekPlanSlot.WeekPlan.IsoWeek,
+					s.WeekPlanSlot.SchemaSlot.Weekday,
+					s.WeekPlanSlot.SchemaSlot.SchemaId,
+					s.WeekPlanSlot.SchemaSlot.TimeSlot.IsBreak,
+					ClassName = s.WeekPlanSlot.WeekPlan.Class.Name,
+				})
+				.ToListAsync(cancellationToken))
+			.ConvertAll(s => (Row: s, Date: DateOnly.FromDateTime(ISOWeek.ToDateTime(s.IsoYear, s.IsoWeek, s.Weekday))));
+		if (bookings.Count == 0)
+		{
+			return [];
+		}
+
+		var timeline = await ActiveSchemas.LoadAsync(db, cancellationToken);
+		var holidays = await weekPlans.GetHolidaysAsync(bookings.Min(b => b.Date), bookings.Max(b => b.Date), cancellationToken);
+		var shown = bookings.ToLookup(b =>
+			!b.Row.IsBreak && timeline.InUse(b.Row.SchemaId, b.Date) && !holidays.Exists(h => h.StartDate <= b.Date && h.EndDate >= b.Date));
+
+		var hiddenIds = shown[false].Select(b => b.Row.WeekPlanSlotId).ToList();
+		await db.WeekPlanSlotSubstitutes
+			.Where(s => s.SubstituteId == staffId && hiddenIds.Contains(s.WeekPlanSlotId))
+			.ExecuteDeleteAsync(cancellationToken);
+		return [.. shown[true].Select(b => new SubstituteBooking(b.Row.ClassName, b.Date)).Distinct().OrderBy(b => b.Date).ThenBy(b => b.ClassName)];
 	}
 
 	/// <summary>Staff id → why they are busy for a time range on a date.</summary>

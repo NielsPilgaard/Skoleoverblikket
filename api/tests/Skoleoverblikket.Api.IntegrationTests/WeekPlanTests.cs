@@ -171,7 +171,7 @@ public sealed class WeekPlanTests(ApiFactory factory)
 			new WeekPlanController.UpsertWeekPlanSlotRequest(schemaSlotId, "Vi læser kapitel 3", null, null));
 
 		await Assert.That(putResponse.StatusCode).IsEqualTo(HttpStatusCode.OK);
-		var slotDto = await putResponse.Content.ReadFromJsonAsync<WeekPlanController.WeekPlanSlotDto>(JsonOpts);
+		var slotDto = await putResponse.Content.ReadFromJsonAsync<WeekPlanService.WeekPlanSlotDto>(JsonOpts);
 		await Assert.That(slotDto!.Description).IsEqualTo("Vi læser kapitel 3");
 		await Assert.That(slotDto.CourseName).IsEqualTo(course.Name);
 		await Assert.That(slotDto.OriginalCourseId).IsNull();
@@ -199,7 +199,7 @@ public sealed class WeekPlanTests(ApiFactory factory)
 			new WeekPlanController.UpsertWeekPlanSlotRequest(schemaSlotId, null, null, swapCourse.Id));
 
 		await Assert.That(putResponse.StatusCode).IsEqualTo(HttpStatusCode.OK);
-		var slotDto = await putResponse.Content.ReadFromJsonAsync<WeekPlanController.WeekPlanSlotDto>(JsonOpts);
+		var slotDto = await putResponse.Content.ReadFromJsonAsync<WeekPlanService.WeekPlanSlotDto>(JsonOpts);
 		await Assert.That(slotDto!.CourseName).IsEqualTo("Matematik");
 		await Assert.That(slotDto.OriginalCourseName).IsEqualTo("Dansk");
 		await Assert.That(slotDto.OriginalCourseId).IsEqualTo(originalCourse.Id);
@@ -239,7 +239,7 @@ public sealed class WeekPlanTests(ApiFactory factory)
 			$"/api/v1/classes/{classId}/week-plan/slots?isoYear={TestYear}&isoWeek={TestWeek}",
 			new WeekPlanController.UpsertWeekPlanSlotRequest(schemaSlotId, "test", null, null));
 		putResponse.EnsureSuccessStatusCode();
-		var slotDto = await putResponse.Content.ReadFromJsonAsync<WeekPlanController.WeekPlanSlotDto>(JsonOpts);
+		var slotDto = await putResponse.Content.ReadFromJsonAsync<WeekPlanService.WeekPlanSlotDto>(JsonOpts);
 		return slotDto!.Id;
 	}
 

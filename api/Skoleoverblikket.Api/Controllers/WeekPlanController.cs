@@ -7,7 +7,6 @@ using Skoleoverblikket.Api.Auth;
 using Skoleoverblikket.Api.Data;
 using Skoleoverblikket.Api.Models;
 using Skoleoverblikket.Api.Services;
-using Skoleoverblikket.Api.Storage;
 using Skoleoverblikket.Api.Tenancy;
 using static Skoleoverblikket.Api.Services.WeekPlanService;
 
@@ -16,33 +15,8 @@ namespace Skoleoverblikket.Api.Controllers;
 [ApiController]
 [Route("api/v1/classes/{classId:guid}/week-plan")]
 [Authorize]
-public sealed class WeekPlanController(AppDbContext db, IAuthorizationService authz, WeekPlanService weekPlans, IObjectStorage storage) : ControllerBase
+public sealed class WeekPlanController(AppDbContext db, IAuthorizationService authz, WeekPlanService weekPlans) : ControllerBase
 {
-	/// <param name="Substitute">Their vikar that week. Null when they have none.</param>
-	/// <param name="HasLeft">Taken off the lektion since. Listed because the ugeplan still names their vikar.</param>
-	public record WeekPlanPersonDto(Guid Id, string Name, LessonPersonDto? Substitute, bool HasLeft);
-
-	/// <param name="SubstituteNames">Each vikar once.</param>
-	/// <param name="Staff">Who has which vikar. Empty for parents: who is away is for the school's own staff.</param>
-	public record WeekPlanSlotDto(
-		Guid Id,
-		Guid SchemaSlotId,
-		DayOfWeek Weekday,
-		Guid TimeSlotId,
-		string TimeSlotLabel,
-		TimeOnly StartTime,
-		TimeOnly EndTime,
-		Guid CourseId,
-		string CourseName,
-		Guid? OriginalCourseId,
-		string? OriginalCourseName,
-		string? Description,
-		string? Lektier,
-		IReadOnlyList<WeekPlanSlotFileDto> Files,
-		IReadOnlyList<string> SubstituteNames,
-		IReadOnlyList<WeekPlanPersonDto> Staff,
-		Guid WeekPlanId);
-
 	public record HolidayDayDto(DayOfWeek Weekday, string Title);
 
 	public record BreakTimeSlotDto(Guid TimeSlotId, string TimeSlotLabel, TimeOnly StartTime, TimeOnly EndTime);
@@ -110,13 +84,7 @@ public sealed class WeekPlanController(AppDbContext db, IAuthorizationService au
 		var weekStart = DateOnly.FromDateTime(ISOWeek.ToDateTime(isoYear.Value, isoWeek.Value, DayOfWeek.Monday));
 		var weekEnd = weekStart.AddDays(4);
 
-		var holidays = await db.CalendarEntries
-			.AsNoTracking()
-			.Where(e =>
-				(e.Type == CalendarEntryType.Ferie || e.Type == CalendarEntryType.Lukkedag) &&
-				e.StartDate <= weekEnd && e.EndDate >= weekStart)
-			.OrderBy(e => e.StartDate)
-			.ToListAsync(cancellationToken);
+		var holidays = await weekPlans.GetHolidaysAsync(weekStart, weekEnd, cancellationToken);
 
 		// Only treat the entire week as a holiday if the full Mon–Fri span is covered.
 		var isHolidayWeek = holidays.Count > 0 && IsFullWeekCovered(holidays, weekStart, weekEnd);
@@ -165,7 +133,8 @@ public sealed class WeekPlanController(AppDbContext db, IAuthorizationService au
 
 		var slotDtos = lessons
 			.Where(ss => !ss.TimeSlot.IsBreak && !holidayWeekdays.Contains(ss.Weekday))
-			.Select(ss => ToDto(ss, weekPlan?.Slots.FirstOrDefault(s => s.SchemaSlotId == ss.Id), weekPlan?.Id ?? Guid.Empty))
+			.Select(ss => weekPlans.ToDto(
+				ss, weekPlan?.Slots.FirstOrDefault(s => s.SchemaSlotId == ss.Id), weekPlan?.Id ?? Guid.Empty, User.IsInRole(Roles.Staff)))
 			.ToList();
 
 		return Ok(new WeekPlanDto(
@@ -237,48 +206,7 @@ public sealed class WeekPlanController(AppDbContext db, IAuthorizationService au
 
 		var slot = await weekPlans.SaveContentAsync(
 			classId, isoYear.Value, isoWeek.Value, req.SchemaSlotId, req.Description, req.Lektier, req.OverrideCourseId, cancellationToken);
-		return Ok(ToDto(schemaSlot, slot, slot.WeekPlanId));
-	}
-
-	/// <param name="content">What the ugeplan says about the lektion that week. Null when nothing yet.</param>
-	private WeekPlanSlotDto ToDto(SchemaSlot lesson, WeekPlanSlot? content, Guid weekPlanId)
-	{
-		var course = content?.OverrideCourse ?? lesson.Course;
-		var hasOtherCourse = content?.OverrideCourseId is not null;
-		var covers = (content?.Substitutes ?? []).ToDictionary(x => x.AbsentStaffId);
-		var onLesson = lesson.Staff
-			.OrderBy(t => t.Position)
-			.Select(t => new WeekPlanPersonDto(
-				t.StaffId, t.Staff.Name,
-				covers.Remove(t.StaffId, out var cover) ? new LessonPersonDto(cover.SubstituteId, cover.Substitute.Name) : null,
-				HasLeft: false))
-			.ToList();
-		var staff = onLesson
-			.Concat(covers.Values
-				.OrderBy(x => x.AbsentStaff.Name)
-				.Select(x => new WeekPlanPersonDto(
-					x.AbsentStaffId, x.AbsentStaff.Name, new LessonPersonDto(x.SubstituteId, x.Substitute.Name), HasLeft: true)))
-			.ToList();
-		return new WeekPlanSlotDto(
-			Id: content?.Id ?? Guid.Empty,
-			SchemaSlotId: lesson.Id,
-			Weekday: lesson.Weekday,
-			TimeSlotId: lesson.TimeSlotId,
-			TimeSlotLabel: lesson.TimeSlot.Label ?? lesson.TimeSlot.SortOrder.ToString(),
-			StartTime: lesson.TimeSlot.StartTime,
-			EndTime: lesson.TimeSlot.EndTime,
-			CourseId: course.Id,
-			CourseName: course.Name,
-			OriginalCourseId: hasOtherCourse ? lesson.CourseId : null,
-			OriginalCourseName: hasOtherCourse ? lesson.Course.Name : null,
-			Description: content?.Description,
-			Lektier: content?.Lektier,
-			Files: (content?.Files ?? [])
-				.Select(f => new WeekPlanSlotFileDto(f.Id, f.SchoolFileId, f.SchoolFile.FileName, storage.GetDownloadUrl(f.SchoolFile.StorageKey)))
-				.ToList(),
-			SubstituteNames: staff.Select(p => p.Substitute).OfType<LessonPersonDto>().DistinctBy(s => s.Id).Select(s => s.Name).ToList(),
-			Staff: User.IsInRole(Roles.Staff) ? staff : [],
-			WeekPlanId: weekPlanId);
+		return Ok(weekPlans.ToDto(schemaSlot, slot, slot.WeekPlanId, User.IsInRole(Roles.Staff)));
 	}
 
 	[HttpPut("notes")]

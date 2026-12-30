@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Skoleoverblikket.Api.Auth;
@@ -11,6 +12,8 @@ namespace Skoleoverblikket.Api.Controllers;
 [Authorize(Roles = $"{Roles.Staff},{Roles.Board}")]
 public sealed class StaffController(StaffService staffService, AccountService accounts, IAuthorizationService authz) : ControllerBase
 {
+	private static readonly CultureInfo Danish = CultureInfo.GetCultureInfo("da-DK");
+
 	public record StaffDto(Guid Id, string Name, string? Email, string? Phone, StaffRole Role, bool IsAdmin, string? KeycloakSubject);
 	public record UpsertStaffRequest(string Name, string? Email, string? Phone, StaffRole Role, bool IsAdmin = false);
 	public record PatchAdminPermissionRequest(bool IsAdmin);
@@ -89,8 +92,10 @@ public sealed class StaffController(StaffService staffService, AccountService ac
 
 	[HttpDelete("{id:guid}")]
 	[Authorize(Roles = Roles.Admin)]
-	public async Task<ActionResult> Delete(Guid id, CancellationToken cancellationToken) =>
-		await staffService.DeleteAsync(id, User.GetKeycloakSubject(), cancellationToken) switch
+	public async Task<ActionResult> Delete(Guid id, CancellationToken cancellationToken)
+	{
+		var (result, bookings) = await staffService.DeleteAsync(id, User.GetKeycloakSubject(), cancellationToken);
+		return result switch
 		{
 			StaffService.DeleteResult.Deleted => NoContent(),
 			StaffService.DeleteResult.Self => Problem(
@@ -100,10 +105,18 @@ public sealed class StaffController(StaffService staffService, AccountService ac
 				detail: "Medarbejderen er tildelt en eller flere lektioner og kan ikke slettes. Fjern medarbejderen fra alle lektioner først.",
 				statusCode: StatusCodes.Status409Conflict),
 			StaffService.DeleteResult.IsSubstitute => Problem(
-				detail: "Medarbejderen står som vikar i en eller flere ugeplaner, måske i uger, der er gået, og kan ikke slettes. Fjern medarbejderen som vikar først.",
+				detail: $"Medarbejderen er vikar og kan ikke slettes. Fjern medarbejderen som vikar i ugeplanen først: {Describe(bookings)}.",
 				statusCode: StatusCodes.Status409Conflict),
 			_ => NotFound(),
 		};
+	}
+
+	private static string Describe(IReadOnlyList<SubstituteBooking> bookings)
+	{
+		const int max = 5;
+		var shown = string.Join(", ", bookings.Take(max).Select(b => $"{b.ClassName} den {b.Date.ToString("d. MMMM yyyy", Danish)}"));
+		return bookings.Count > max ? $"{shown} og {bookings.Count - max} mere" : shown;
+	}
 
 	private ActionResult<StaffDto> ToResult((StaffService.ChangeResult Result, StaffDto? Staff) change) => change.Result switch
 	{

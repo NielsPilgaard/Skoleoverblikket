@@ -46,7 +46,10 @@ export function AssignSubstitutePanel({
   const onLesson = staff.filter((p) => !p.hasLeft)
   const covered = staff.filter((p) => p.substitute)
   // With several people on the lektion, the admin says who is absent before picking a vikar.
-  const [absentId, setAbsentId] = useState(onLesson.length === 1 ? onLesson[0].id : null)
+  // Worked out from who is on it now, since a refresh can change that while the panel is open.
+  const [chosenId, setChosenId] = useState<string | null>(null)
+  const absentId =
+    (onLesson.length === 1 ? onLesson[0] : onLesson.find((p) => p.id === chosenId))?.id ?? null
 
   const weekPlanQueryKey = getApiV1ClassesByClassIdWeekPlanQueryKey({
     path: { classId },
@@ -166,7 +169,7 @@ export function AssignSubstitutePanel({
                     type="radio"
                     name="absent-person"
                     checked={absentId === p.id}
-                    onChange={() => setAbsentId(p.id)}
+                    onChange={() => setChosenId(p.id)}
                     className="h-4 w-4 accent-brand-600"
                     data-testid={`absent-person-${p.id}`}
                   />

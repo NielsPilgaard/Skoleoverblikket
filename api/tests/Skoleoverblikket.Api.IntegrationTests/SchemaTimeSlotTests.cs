@@ -379,7 +379,7 @@ public sealed class SchemaTimeSlotTests(ApiFactory factory)
 		await AssertLessonsAtAsync(ownClass.Id, ownSchema.Id, Ten);
 
 		var restore = await _client.PostAsync("/api/v1/time-slot-template/restore", null);
-		await Assert.That(restore.StatusCode).IsEqualTo(HttpStatusCode.NoContent);
+		await Assert.That(restore.StatusCode).IsEqualTo(HttpStatusCode.OK);
 		await AssertLessonsAtAsync(_classId, _schemaId, Nine, new TimeOnly(9, 45));
 		await AssertLessonsAtAsync(ownClass.Id, ownSchema.Id, Ten);
 		await Assert.That((await GetSlotsAsync(_classId, _schemaId)).Select(s => s.Id)).IsEquivalentTo([kept, deleted]);
@@ -673,12 +673,12 @@ public sealed class SchemaTimeSlotTests(ApiFactory factory)
 
 	private Task SetWeekPlanAsync(Guid lessonId, string description) => PutWeekPlanSlotAsync(lessonId, ThisWeek, description);
 
-	private async Task<WeekPlanController.WeekPlanSlotDto> PutWeekPlanSlotAsync(Guid lessonId, string week, string description)
+	private async Task<WeekPlanService.WeekPlanSlotDto> PutWeekPlanSlotAsync(Guid lessonId, string week, string description)
 	{
 		var response = await _client.PutAsJsonAsync($"{ClassPath(_classId)}/week-plan/slots?{week}",
 			new WeekPlanController.UpsertWeekPlanSlotRequest(lessonId, description, null, null));
 		response.EnsureSuccessStatusCode();
-		return (await response.Content.ReadFromJsonAsync<WeekPlanController.WeekPlanSlotDto>(Json))!;
+		return (await response.Content.ReadFromJsonAsync<WeekPlanService.WeekPlanSlotDto>(Json))!;
 	}
 
 	private async Task SetSubstituteAsync(Guid lessonId, string week)
@@ -692,7 +692,7 @@ public sealed class SchemaTimeSlotTests(ApiFactory factory)
 
 	private async Task<string?> GetWeekPlanAsync(Guid lessonId) => (await GetWeekPlanSlotAsync(lessonId, ThisWeek)).Description;
 
-	private async Task<WeekPlanController.WeekPlanSlotDto> GetWeekPlanSlotAsync(Guid lessonId, string week) =>
+	private async Task<WeekPlanService.WeekPlanSlotDto> GetWeekPlanSlotAsync(Guid lessonId, string week) =>
 		(await _client.GetFromJsonAsync<WeekPlanController.WeekPlanDto>($"{ClassPath(_classId)}/week-plan?{week}", Json))!
 			.Slots.Single(s => s.SchemaSlotId == lessonId);
 

@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json.Nodes;
 using ClosedXML.Excel;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Skoleoverblikket.Api.Controllers;
@@ -335,7 +336,60 @@ public sealed class LessonStaffTests(ApiFactory factory)
 	}
 
 	[Test]
-	public async Task UndoOfTheSchoolDay_FreesTheVikarOfSomeoneItTakesOff()
+	public async Task DeletingAVikar_SaysWhereTheyAreBooked_AndIgnoresWhatTheUgeplanHides()
+	{
+		var lesson = await SaveAsync(_maja.Id);
+		var vikar = await VikarAsync("Vikar Et");
+		foreach (var date in new[] { _pastMonday, _monday })
+		{
+			await AssignAsync(await ReportAsync(_maja.Id, date), lesson.Id, vikar.Id, date);
+		}
+
+		await TestDataBuilder.CreateCalendarEntryAsync(factory.Services, _kit.TenantId, CalendarEntryType.Lukkedag, "Lukket", _monday, _monday);
+
+		var refused = await _admin.DeleteAsync($"/api/v1/staff/{vikar.Id}");
+		await Assert.That(refused.StatusCode).IsEqualTo(HttpStatusCode.Conflict);
+		var pastDate = _pastMonday.ToString("d. MMMM yyyy", CultureInfo.GetCultureInfo("da-DK"));
+		await Assert.That((await refused.Content.ReadFromJsonAsync<ProblemDetails>(JsonOpts))!.Detail).EndsWith($"først: 7.a den {pastDate}.");
+
+		var past = await WeekPlanLessonAsync(lesson.Id, _pastMonday);
+		await Assert.That((await AssignInUgeplanAsync(past, _maja.Id, null)).StatusCode).IsEqualTo(HttpStatusCode.NoContent);
+		await Assert.That((await _admin.DeleteAsync($"/api/v1/staff/{vikar.Id}")).StatusCode).IsEqualTo(HttpStatusCode.NoContent);
+	}
+
+	[Test]
+	public async Task RemovingAVikar_WhileAnImportMovesTheLesson_NeverSaysDoneWithoutDoingIt()
+	{
+		var lesson = await SaveAsync(_maja.Id);
+		var vikar = await VikarAsync("Vikar Et");
+		await AssignAsync(await ReportAsync(_maja.Id), lesson.Id, vikar.Id);
+		var shown = await WeekPlanLessonAsync(lesson.Id);
+		var (_, newSchema) = await TestDataBuilder.CreateClassWithSchemaAsync(factory.Services, _kit.TenantId, "Ny");
+		var newLesson = await TestDataBuilder.CreateSchemaSlotAsync(
+			factory.Services, _kit.TenantId, newSchema.Id, _first.Id, _course, _maja.Id, DayOfWeek.Monday);
+
+		await using var scope = factory.Services.CreateAsyncScope();
+		scope.ServiceProvider.GetRequiredService<HttpTenantContext>().UseBackgroundTenant(_kit.TenantId);
+		var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+		await using var transaction = await db.Database.BeginTransactionAsync();
+		await SchemaLocks.HoldAllAsync(db, _kit.TenantId, CancellationToken.None);
+		await scope.ServiceProvider.GetRequiredService<WeekPlanService>().MoveToNewLessonsAsync(
+			new Dictionary<Guid, Guid> { [lesson.Id] = newLesson.Id }, _monday, CancellationToken.None);
+		await db.SaveChangesAsync();
+
+		var remove = AssignInUgeplanAsync(shown, _maja.Id, null);
+		await Task.WhenAny(remove, Task.Delay(TimeSpan.FromSeconds(1)));
+		await Assert.That(remove.IsCompleted).IsFalse();
+		await transaction.CommitAsync();
+
+		await Assert.That((await remove).StatusCode).IsEqualTo(HttpStatusCode.NotFound);
+		// The slot is the same one in the new skema, so a second try takes the vikar off.
+		await Assert.That((await AssignInUgeplanAsync(shown, _maja.Id, null)).StatusCode).IsEqualTo(HttpStatusCode.NoContent);
+		await Assert.That(await db.WeekPlanSlotSubstitutes.AnyAsync(s => s.SubstituteId == vikar.Id)).IsFalse();
+	}
+
+	[Test]
+	public async Task UndoOfTheSchoolDay_FreesTheVikarOfWhatItTakesAway_AndSaysSo()
 	{
 		await SaveAsync(_maja.Id);
 		var day = new UpsertTimeSlotTemplateRequest(45, new(8, 0), new(8, 45), "1,2,3,4,5", []);
@@ -343,10 +397,16 @@ public sealed class LessonStaffTests(ApiFactory factory)
 		var lesson = await SaveAsync(_maja.Id, _erik.Id);
 		var (vikarClient, vikar) = await _kit.TeacherAsync("staff-undo-vikar", "Vikar Et");
 		await AssignAsync(await ReportAsync(_erik.Id), lesson.Id, vikar.Id);
-		await Assert.That((await SubstitutionsAsync(vikarClient)).Count).IsEqualTo(1);
+		var tuesday = _monday.AddDays(1);
+		var added = await TestDataBuilder.CreateSchemaSlotAsync(
+			factory.Services, _kit.TenantId, _schemaId, _first.Id, _course, _maja.Id, DayOfWeek.Tuesday);
+		await AssignAsync(await ReportAsync(_maja.Id, tuesday), added.Id, vikar.Id, tuesday);
+		await Assert.That((await SubstitutionsAsync(vikarClient)).Count).IsEqualTo(2);
 
-		(await _admin.PostAsync("/api/v1/time-slot-template/restore", null)).EnsureSuccessStatusCode();
+		var restore = await _admin.PostAsync("/api/v1/time-slot-template/restore", null);
 
+		await Assert.That(await restore.Content.ReadFromJsonAsync<List<RemovedSubstituteDto>>(JsonOpts)).IsEquivalentTo(
+			[new RemovedSubstituteDto("Vikar Et", _monday), new RemovedSubstituteDto("Vikar Et", tuesday)], CollectionOrdering.Matching);
 		await Assert.That((await LessonsAsync(_classId, _schemaId)).Single().Staff.Single().Id).IsEqualTo(_maja.Id);
 		await Assert.That(await SubstitutionsAsync(vikarClient)).IsEmpty();
 	}
@@ -445,7 +505,7 @@ public sealed class LessonStaffTests(ApiFactory factory)
 
 	private UpsertSlotRequest Request(params Guid[] staffIds) => new(_first.Id, DayOfWeek.Monday, _course, null, staffIds);
 
-	private Task<HttpResponseMessage> AssignInUgeplanAsync(WeekPlanController.WeekPlanSlotDto lesson, Guid absentStaffId, Guid? substituteId) =>
+	private Task<HttpResponseMessage> AssignInUgeplanAsync(WeekPlanService.WeekPlanSlotDto lesson, Guid absentStaffId, Guid? substituteId) =>
 		_admin.PutAsJsonAsync($"/api/v1/week-plans/{lesson.WeekPlanId}/slots/{lesson.Id}/substitute",
 			new AssignSubstituteRequest(absentStaffId, substituteId), JsonOpts);
 
@@ -495,7 +555,7 @@ public sealed class LessonStaffTests(ApiFactory factory)
 		return $"/api/v1/classes/{_classId}/week-plan{path}?isoYear={ISOWeek.GetYear(day)}&isoWeek={ISOWeek.GetWeekOfYear(day)}";
 	}
 
-	private async Task<WeekPlanController.WeekPlanSlotDto> WeekPlanLessonAsync(Guid lessonId, DateOnly? date = null) =>
+	private async Task<WeekPlanService.WeekPlanSlotDto> WeekPlanLessonAsync(Guid lessonId, DateOnly? date = null) =>
 		(await _admin.GetFromJsonAsync<WeekPlanController.WeekPlanDto>(WeekPlanUrl(date: date), JsonOpts))!.Slots.Single(s => s.SchemaSlotId == lessonId);
 
 	private async Task<IXLWorksheet> SheetAsync(string report)

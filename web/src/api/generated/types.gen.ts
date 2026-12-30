@@ -2069,38 +2069,11 @@ export type WeekPlanControllerWeekPlanDto = {
     holidayTitle?: string | null;
     holidayDays?: Array<WeekPlanControllerHolidayDayDto>;
     breakSlots?: Array<WeekPlanControllerBreakTimeSlotDto>;
-    slots?: Array<WeekPlanControllerWeekPlanSlotDto>;
+    slots?: Array<WeekPlanServiceWeekPlanSlotDto>;
     notes?: string | null;
     notesUpdatedBy?: string | null;
     notesUpdatedAt?: string | null;
     canSuggest: boolean;
-};
-
-export type WeekPlanControllerWeekPlanPersonDto = {
-    id: string;
-    name: string;
-    substitute?: LessonPersonDto;
-    hasLeft: boolean;
-};
-
-export type WeekPlanControllerWeekPlanSlotDto = {
-    id: string;
-    schemaSlotId: string;
-    weekday: DayOfWeek;
-    timeSlotId: string;
-    timeSlotLabel: string;
-    startTime: string;
-    endTime: string;
-    courseId: string;
-    courseName: string;
-    originalCourseId?: string | null;
-    originalCourseName?: string | null;
-    description?: string | null;
-    lektier?: string | null;
-    files?: Array<WeekPlanServiceWeekPlanSlotFileDto>;
-    substituteNames?: Array<string>;
-    staff?: Array<WeekPlanControllerWeekPlanPersonDto>;
-    weekPlanId: string;
 };
 
 export type WeekPlanServiceNotesDto = {
@@ -2116,6 +2089,33 @@ export type WeekPlanServiceRecentFileDto = {
     sizeBytes: number;
     courseName?: string | null;
     lastUsedAt: string;
+};
+
+export type WeekPlanServiceWeekPlanPersonDto = {
+    id: string;
+    name: string;
+    substitute?: LessonPersonDto;
+    hasLeft: boolean;
+};
+
+export type WeekPlanServiceWeekPlanSlotDto = {
+    id: string;
+    schemaSlotId: string;
+    weekday: DayOfWeek;
+    timeSlotId: string;
+    timeSlotLabel: string;
+    startTime: string;
+    endTime: string;
+    courseId: string;
+    courseName: string;
+    originalCourseId?: string | null;
+    originalCourseName?: string | null;
+    description?: string | null;
+    lektier?: string | null;
+    files?: Array<WeekPlanServiceWeekPlanSlotFileDto>;
+    substituteNames?: Array<string>;
+    staff?: Array<WeekPlanServiceWeekPlanPersonDto>;
+    weekPlanId: string;
 };
 
 export type WeekPlanServiceWeekPlanSlotFileDto = {
@@ -6421,8 +6421,10 @@ export type PostApiV1TimeSlotTemplateRestoreResponses = {
     /**
      * OK
      */
-    200: unknown;
+    200: Array<RemovedSubstituteDto>;
 };
+
+export type PostApiV1TimeSlotTemplateRestoreResponse = PostApiV1TimeSlotTemplateRestoreResponses[keyof PostApiV1TimeSlotTemplateRestoreResponses];
 
 export type GetApiV1ClassesByClassIdTimeSlotsData = {
     body?: never;
@@ -6705,7 +6707,7 @@ export type PutApiV1ClassesByClassIdWeekPlanSlotsResponses = {
     /**
      * OK
      */
-    200: WeekPlanControllerWeekPlanSlotDto;
+    200: WeekPlanServiceWeekPlanSlotDto;
 };
 
 export type PutApiV1ClassesByClassIdWeekPlanSlotsResponse = PutApiV1ClassesByClassIdWeekPlanSlotsResponses[keyof PutApiV1ClassesByClassIdWeekPlanSlotsResponses];

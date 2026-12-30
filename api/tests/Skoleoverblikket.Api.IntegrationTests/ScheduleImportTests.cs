@@ -438,6 +438,23 @@ public sealed class ScheduleImportTests(ApiFactory factory)
 	}
 
 	[Test]
+	public async Task Import_ThatNamesAnotherAide_ReplacesTheFirst_ButKeepsAVikarAddedHere()
+	{
+		var pia = await TestDataBuilder.CreateStaffAsync(factory.Services, _tenantId, "Pia Pædagog", StaffRole.Aide);
+		var bo = await TestDataBuilder.CreateStaffAsync(factory.Services, _tenantId, "Bo Berg", StaffRole.Aide);
+		var vera = await TestDataBuilder.CreateStaffAsync(factory.Services, _tenantId, "Vera Vikar", StaffRole.Substitute);
+		await ApplyAsync(new(Schedule(["12;3A;MHJ;DA;;1;1", "12;3A;PP;DA;;1;1"]), Today, []));
+		var lesson = (await ActiveLessonsAsync(_class3A)).Single();
+		(await _admin.PutAsJsonAsync($"/api/v1/classes/{_class3A}/schemas/{(await SchemasAsync(_class3A)).Single().Id}/slots",
+			new UpsertSlotRequest(lesson.TimeSlotId, lesson.Weekday, lesson.CourseId, null, [_mette, pia.Id, vera.Id]))).EnsureSuccessStatusCode();
+
+		await ApplyAsync(new(Schedule(["12;3A;MHJ;DA;;1;1", "12;3A;BB;DA;;1;1"]), Today, []));
+
+		await Assert.That((await ActiveLessonsAsync(_class3A)).Single().Staff.Select(p => p.Id))
+			.IsEquivalentTo([_mette, bo.Id, vera.Id], CollectionOrdering.Matching);
+	}
+
+	[Test]
 	public async Task Import_TakingATeacherOffALesson_AsksBeforeTheirVikarGoes()
 	{
 		var both = Schedule(["12;3A;MHJ;DA;;1;1", "12;3A;LK;DA;;1;1"]);
@@ -709,12 +726,12 @@ public sealed class ScheduleImportTests(ApiFactory factory)
 	private async Task<WeekPlanController.WeekPlanDto> WeekPlanAsync(Guid classId, DateOnly date) =>
 		(await _admin.GetFromJsonAsync<WeekPlanController.WeekPlanDto>(WeekPlanUrl(classId, date), Json))!;
 
-	private async Task<WeekPlanController.WeekPlanSlotDto> WriteWeekPlanAsync(Guid classId, Guid slotId, DateOnly date, string text)
+	private async Task<WeekPlanService.WeekPlanSlotDto> WriteWeekPlanAsync(Guid classId, Guid slotId, DateOnly date, string text)
 	{
 		var response = await _admin.PutAsJsonAsync(
 			WeekPlanUrl(classId, date, "/slots"), new WeekPlanController.UpsertWeekPlanSlotRequest(slotId, text, null, null), Json);
 		response.EnsureSuccessStatusCode();
-		return (await response.Content.ReadFromJsonAsync<WeekPlanController.WeekPlanSlotDto>(Json))!;
+		return (await response.Content.ReadFromJsonAsync<WeekPlanService.WeekPlanSlotDto>(Json))!;
 	}
 
 	private HttpClient Client(Guid tenantId, string subject)

@@ -11221,7 +11221,33 @@
         ],
         "responses": {
           "200": {
-            "description": "OK"
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RemovedSubstituteDto"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RemovedSubstituteDto"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RemovedSubstituteDto"
+                  }
+                }
+              }
+            }
           }
         },
         "security": [
@@ -12104,17 +12130,17 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/WeekPlanController_WeekPlanSlotDto"
+                  "$ref": "#/components/schemas/WeekPlanService_WeekPlanSlotDto"
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/WeekPlanController_WeekPlanSlotDto"
+                  "$ref": "#/components/schemas/WeekPlanService_WeekPlanSlotDto"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/WeekPlanController_WeekPlanSlotDto"
+                  "$ref": "#/components/schemas/WeekPlanService_WeekPlanSlotDto"
                 }
               }
             }
@@ -20300,7 +20326,7 @@
           "slots": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/WeekPlanController_WeekPlanSlotDto"
+              "$ref": "#/components/schemas/WeekPlanService_WeekPlanSlotDto"
             }
           },
           "notes": {
@@ -20322,7 +20348,61 @@
         },
         "additionalProperties": false
       },
-      "WeekPlanController_WeekPlanPersonDto": {
+      "WeekPlanService_NotesDto": {
+        "type": "object",
+        "properties": {
+          "notes": {
+            "type": "string",
+            "nullable": true
+          },
+          "notesUpdatedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "notesUpdatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "WeekPlanService_RecentFileDto": {
+        "required": [
+          "contentType",
+          "fileName",
+          "id",
+          "lastUsedAt",
+          "sizeBytes"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "contentType": {
+            "type": "string"
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "courseName": {
+            "type": "string",
+            "nullable": true
+          },
+          "lastUsedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "WeekPlanService_WeekPlanPersonDto": {
         "required": [
           "hasLeft",
           "id",
@@ -20346,7 +20426,7 @@
         },
         "additionalProperties": false
       },
-      "WeekPlanController_WeekPlanSlotDto": {
+      "WeekPlanService_WeekPlanSlotDto": {
         "required": [
           "courseId",
           "courseName",
@@ -20426,66 +20506,12 @@
           "staff": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/WeekPlanController_WeekPlanPersonDto"
+              "$ref": "#/components/schemas/WeekPlanService_WeekPlanPersonDto"
             }
           },
           "weekPlanId": {
             "type": "string",
             "format": "uuid"
-          }
-        },
-        "additionalProperties": false
-      },
-      "WeekPlanService_NotesDto": {
-        "type": "object",
-        "properties": {
-          "notes": {
-            "type": "string",
-            "nullable": true
-          },
-          "notesUpdatedBy": {
-            "type": "string",
-            "nullable": true
-          },
-          "notesUpdatedAt": {
-            "type": "string",
-            "format": "date-time",
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "WeekPlanService_RecentFileDto": {
-        "required": [
-          "contentType",
-          "fileName",
-          "id",
-          "lastUsedAt",
-          "sizeBytes"
-        ],
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "fileName": {
-            "type": "string"
-          },
-          "contentType": {
-            "type": "string"
-          },
-          "sizeBytes": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "courseName": {
-            "type": "string",
-            "nullable": true
-          },
-          "lastUsedAt": {
-            "type": "string",
-            "format": "date-time"
           }
         },
         "additionalProperties": false
