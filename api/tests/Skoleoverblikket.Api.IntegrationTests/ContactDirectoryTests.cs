@@ -187,4 +187,58 @@ public sealed class ContactDirectoryTests(ApiFactory factory)
 		await Assert.That(list).IsNotNull();
 		await Assert.That(list!.Count).IsEqualTo(0);
 	}
+
+	[Test]
+	public async Task GetDirectory_Parent_SeesOnlyCoClassChildrenOfAnotherParent()
+	{
+		// Arrange: a consenting parent has one child in the caller's class and one in another class
+		var (classA, _) = await TestDataBuilder.CreateClassWithSchemaAsync(
+			_factory.Services, _tenantId, "parent-children-5a");
+		var (classB, _) = await TestDataBuilder.CreateClassWithSchemaAsync(
+			_factory.Services, _tenantId, "parent-children-5b");
+
+		await CreateParentWithStudentAsync(
+			"parent-children-requester", classA.Id, shareContactInfo: false, "Karl Requester");
+
+		var sharedChild = await TestDataBuilder.CreateStudentAsync(_factory.Services, _tenantId, classA.Id, "Lise Samme");
+		var otherChild = await TestDataBuilder.CreateStudentAsync(_factory.Services, _tenantId, classB.Id, "Mads Anden");
+		var contact = await TestDataBuilder.CreateParentAsync(
+			_factory.Services, _tenantId, "parent-children-contact", "Lone To Børn", "parent-children-contact@test.dk",
+			shareContactInfo: true, sharedChild.Id, otherChild.Id);
+
+		// Act
+		using var parentClient = CreateParentClient("parent-children-requester");
+		var list = await parentClient.GetFromJsonAsync<List<ContactDirectoryController.ContactDirectoryParentDto>>("/api/v1/contact-directory");
+
+		// Assert: only the child in the shared class is shown
+		var entry = list!.Single(p => p.Id == contact.Id);
+		await Assert.That(entry.Students.Select(s => s.Id)).IsEquivalentTo([sharedChild.Id]);
+		await Assert.That(entry.StudentNames).IsEquivalentTo(["Lise Samme"]);
+	}
+
+	[Test]
+	public async Task GetDirectory_AddressProtectedParent_HidesDetailsFromStaffButNotAdmin()
+	{
+		// Arrange
+		var (klass, _) = await TestDataBuilder.CreateClassWithSchemaAsync(
+			_factory.Services, _tenantId, "protected-6a");
+		var parent = await CreateParentWithStudentAsync(
+			"protected-parent", klass.Id, shareContactInfo: true, "Nina Beskyttet");
+		var protect = await _adminClient.PatchAsJsonAsync(
+			$"/api/v1/parents/{parent.Id}/adresse-beskyttelse",
+			new ParentsController.AdresseBeskyttelseRequest(true));
+		await Assert.That(protect.StatusCode).IsEqualTo(HttpStatusCode.NoContent);
+
+		// Act
+		using var staffClient = await CreateStaffClientAsync("protected-staff-caller");
+		var staffList = await staffClient.GetFromJsonAsync<List<ContactDirectoryController.ContactDirectoryParentDto>>("/api/v1/contact-directory");
+		var adminList = await _adminClient.GetFromJsonAsync<List<ContactDirectoryController.ContactDirectoryParentDto>>("/api/v1/contact-directory");
+
+		// Assert: staff sees the name and child, not the email; admin sees the email
+		var staffEntry = staffList!.Single(p => p.Id == parent.Id);
+		await Assert.That(staffEntry.Email).IsNull();
+		await Assert.That(staffEntry.StudentNames).IsEquivalentTo(["Nina Beskyttet Junior"]);
+		var adminEntry = adminList!.Single(p => p.Id == parent.Id);
+		await Assert.That(adminEntry.Email).IsEqualTo("protected-parent@test.dk");
+	}
 }
