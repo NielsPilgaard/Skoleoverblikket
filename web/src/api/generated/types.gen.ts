@@ -102,6 +102,11 @@ export type AffectedLessonDto = {
     candidates?: Array<AvailableStaffDto>;
 };
 
+export type ApplyScheduleImportRequest = {
+    import?: ScheduleImportRequest;
+    confirmedLosses?: string | null;
+};
+
 export type AssignAbsenceSubstituteRequest = {
     schemaSlotId: string;
     date: string;
@@ -744,6 +749,15 @@ export type HelpArticleDto = {
     body: string;
 };
 
+export type ImportedSchedule = {
+    classes?: Array<ScheduleItem>;
+    courses?: Array<ScheduleItem>;
+    teachers?: Array<ScheduleItem>;
+    rooms?: Array<ScheduleItem>;
+    lessons?: Array<ScheduleRow>;
+    skippedRows: number;
+};
+
 export type ImportedSlotSuggestion = {
     timeSlotId?: string | null;
     weekday: DayOfWeek;
@@ -874,6 +888,32 @@ export type InvitationLoginDto = {
 };
 
 export type LeaveStatus = 'Pending' | 'Approved' | 'Rejected';
+
+export type LeftOutLessonDto = {
+    className: string;
+    weekday: DayOfWeek;
+    period: number;
+    courseName?: string | null;
+    teacherName?: string | null;
+    reason: LeftOutReason;
+};
+
+export type LeftOutReason = 'NoCourse' | 'NoTeacher' | 'Weekend' | 'NoTime' | 'Parallel' | 'ExtraTeacher';
+
+export type LostContentDto = {
+    className: string;
+    weekday: DayOfWeek;
+    startTime: string;
+    courseName: string;
+    dates?: Array<LostDateDto>;
+    earlierWeeks: number;
+};
+
+export type LostDateDto = {
+    date: string;
+    hasWeekPlan: boolean;
+    substitutes?: Array<string>;
+};
 
 export type MeControllerMeDto = {
     roles?: Array<MeControllerMeRoleDto>;
@@ -1268,6 +1308,91 @@ export type SaveAttendanceRequest = {
     absent?: Array<AbsentStudentRequest>;
 };
 
+export type ScheduleImportAction = 'Use' | 'Create' | 'Skip';
+
+export type ScheduleImportChangeDto = {
+    before?: ScheduleImportLessonDto;
+    after?: ScheduleImportLessonDto;
+};
+
+export type ScheduleImportChoice = {
+    kind: ScheduleImportKind;
+    key: string;
+    action: ScheduleImportAction;
+    targetId?: string | null;
+};
+
+export type ScheduleImportClassDto = {
+    classId: string;
+    className: string;
+    isNew: boolean;
+    currentSchemaName?: string | null;
+    newSchemaFrom?: string | null;
+    added?: Array<ScheduleImportLessonDto>;
+    changed?: Array<ScheduleImportChangeDto>;
+    removed?: Array<ScheduleImportLessonDto>;
+    unchangedCount: number;
+};
+
+export type ScheduleImportItemDto = {
+    kind: ScheduleImportKind;
+    key: string;
+    name: string;
+    action?: ScheduleImportAction;
+    targetId?: string | null;
+    lessonCount: number;
+};
+
+export type ScheduleImportKind = 'Class' | 'Course' | 'Teacher' | 'Room' | 'Period';
+
+export type ScheduleImportLessonDto = {
+    weekday: DayOfWeek;
+    startTime: string;
+    endTime: string;
+    courseName: string;
+    teacherName: string;
+    roomName?: string | null;
+    aideName?: string | null;
+};
+
+export type ScheduleImportPreview = {
+    items?: Array<ScheduleImportItemDto>;
+    timeSlots?: Array<TimeSlotDto>;
+    classes?: Array<ScheduleImportClassDto>;
+    conflicts?: Array<ConflictInfo>;
+    shared?: Array<SharedLessonDto>;
+    leftOut?: Array<LeftOutLessonDto>;
+    lost?: Array<LostContentDto>;
+    lostVersion?: string | null;
+};
+
+export type ScheduleImportRequest = {
+    schedule?: ImportedSchedule;
+    startDate: string;
+    choices?: Array<ScheduleImportChoice>;
+};
+
+export type ScheduleImportResult = {
+    classCount: number;
+    lessonCount: number;
+};
+
+export type ScheduleItem = {
+    key: string;
+    name: string;
+    email?: string | null;
+};
+
+export type ScheduleRow = {
+    lessonKey?: string | null;
+    classKey: string;
+    teacherKey?: string | null;
+    courseKey?: string | null;
+    roomKey?: string | null;
+    weekday: DayOfWeek;
+    period: number;
+};
+
 export type SchedulesControllerScheduleSlotDto = {
     weekday: DayOfWeek;
     startTime: string;
@@ -1439,6 +1564,13 @@ export type SfoWeekPlanControllerUpsertSfoWeekPlanShiftRequest = {
     isoWeek: number;
     sfoShiftId: string;
     description?: string | null;
+};
+
+export type SharedLessonDto = {
+    weekday: DayOfWeek;
+    period: number;
+    courseName: string;
+    classNames?: Array<string>;
 };
 
 export type SlotsAndConflictsDto = {
@@ -4517,6 +4649,56 @@ export type PutApiV1RoomsByIdResponses = {
 };
 
 export type PutApiV1RoomsByIdResponse = PutApiV1RoomsByIdResponses[keyof PutApiV1RoomsByIdResponses];
+
+export type PostApiV1ScheduleImportReadData = {
+    body?: {
+        files?: Array<Blob | File>;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/schedule-import/read';
+};
+
+export type PostApiV1ScheduleImportReadResponses = {
+    /**
+     * OK
+     */
+    200: ImportedSchedule;
+};
+
+export type PostApiV1ScheduleImportReadResponse = PostApiV1ScheduleImportReadResponses[keyof PostApiV1ScheduleImportReadResponses];
+
+export type PostApiV1ScheduleImportPreviewData = {
+    body?: ScheduleImportRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/schedule-import/preview';
+};
+
+export type PostApiV1ScheduleImportPreviewResponses = {
+    /**
+     * OK
+     */
+    200: ScheduleImportPreview;
+};
+
+export type PostApiV1ScheduleImportPreviewResponse = PostApiV1ScheduleImportPreviewResponses[keyof PostApiV1ScheduleImportPreviewResponses];
+
+export type PostApiV1ScheduleImportApplyData = {
+    body?: ApplyScheduleImportRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/schedule-import/apply';
+};
+
+export type PostApiV1ScheduleImportApplyResponses = {
+    /**
+     * OK
+     */
+    200: ScheduleImportResult;
+};
+
+export type PostApiV1ScheduleImportApplyResponse = PostApiV1ScheduleImportApplyResponses[keyof PostApiV1ScheduleImportApplyResponses];
 
 export type GetApiV1ClassesByClassIdScheduleData = {
     body?: never;

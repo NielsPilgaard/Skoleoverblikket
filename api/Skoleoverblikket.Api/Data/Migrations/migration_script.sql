@@ -3031,3 +3031,42 @@ BEGIN
 END $EF$;
 COMMIT;
 
+START TRANSACTION;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261229204853_Add_ScheduleImport') THEN
+    ALTER TABLE "SchemaSlots" ADD "ExternalKey" character varying(100);
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261229204853_Add_ScheduleImport') THEN
+    CREATE TABLE "ScheduleImportMatches" (
+        "Id" uuid NOT NULL,
+        "TenantId" uuid NOT NULL,
+        "Kind" integer NOT NULL,
+        "Key" character varying(200) NOT NULL,
+        "TargetId" uuid,
+        CONSTRAINT "PK_ScheduleImportMatches" PRIMARY KEY ("Id")
+    );
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261229204853_Add_ScheduleImport') THEN
+    CREATE UNIQUE INDEX "IX_ScheduleImportMatches_TenantId_Kind_Key" ON "ScheduleImportMatches" ("TenantId", "Kind", "Key");
+    END IF;
+END $EF$;
+
+DO $EF$
+BEGIN
+    IF NOT EXISTS(SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '20261229204853_Add_ScheduleImport') THEN
+    INSERT INTO "__EFMigrationsHistory" ("MigrationId", "ProductVersion")
+    VALUES ('20261229204853_Add_ScheduleImport', '10.0.16');
+    END IF;
+END $EF$;
+COMMIT;
+

@@ -19,6 +19,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, ITenant
 	public DbSet<TimeSlot> TimeSlots => Set<TimeSlot>();
 	public DbSet<Schema> Schemas => Set<Schema>();
 	public DbSet<SchemaSlot> SchemaSlots => Set<SchemaSlot>();
+	public DbSet<ScheduleImportMatch> ScheduleImportMatches => Set<ScheduleImportMatch>();
 	public DbSet<SchoolFile> SchoolFiles => Set<SchoolFile>();
 	public DbSet<SchoolFileFolder> SchoolFileFolders => Set<SchoolFileFolder>();
 	public DbSet<CalendarEntry> CalendarEntries => Set<CalendarEntry>();

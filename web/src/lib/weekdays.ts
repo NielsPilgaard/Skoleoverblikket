@@ -29,6 +29,8 @@ export const WEEKDAY_NUM: Record<string, number> = {
 
 export function weekdayLabel(day: string | undefined): string {
   if (!day) return ''
+  if (day === 'Saturday') return 'Lørdag'
+  if (day === 'Sunday') return 'Søndag'
   const entry = WEEKDAYS.find((w) => w.key === day)
   return entry ? entry.label : day
 }

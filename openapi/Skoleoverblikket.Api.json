@@ -6379,6 +6379,169 @@
         ]
       }
     },
+    "/api/v1/schedule-import/read": {
+      "post": {
+        "tags": [
+          "ScheduleImport"
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "files": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "binary"
+                    }
+                  }
+                }
+              },
+              "encoding": {
+                "files": {
+                  "style": "form"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportedSchedule"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportedSchedule"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportedSchedule"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/schedule-import/preview": {
+      "post": {
+        "tags": [
+          "ScheduleImport"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScheduleImportRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScheduleImportRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScheduleImportRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleImportPreview"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleImportPreview"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleImportPreview"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/schedule-import/apply": {
+      "post": {
+        "tags": [
+          "ScheduleImport"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyScheduleImportRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyScheduleImportRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyScheduleImportRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleImportResult"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleImportResult"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScheduleImportResult"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": [ ]
+          }
+        ]
+      }
+    },
     "/api/v1/classes/{classId}/schedule": {
       "get": {
         "tags": [
@@ -12613,6 +12776,19 @@
         },
         "additionalProperties": false
       },
+      "ApplyScheduleImportRequest": {
+        "type": "object",
+        "properties": {
+          "import": {
+            "$ref": "#/components/schemas/ScheduleImportRequest"
+          },
+          "confirmedLosses": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "AssignAbsenceSubstituteRequest": {
         "required": [
           "date",
@@ -15025,6 +15201,49 @@
         },
         "additionalProperties": false
       },
+      "ImportedSchedule": {
+        "required": [
+          "skippedRows"
+        ],
+        "type": "object",
+        "properties": {
+          "classes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScheduleItem"
+            }
+          },
+          "courses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScheduleItem"
+            }
+          },
+          "teachers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScheduleItem"
+            }
+          },
+          "rooms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScheduleItem"
+            }
+          },
+          "lessons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScheduleRow"
+            }
+          },
+          "skippedRows": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
       "ImportedSlotSuggestion": {
         "required": [
           "courseName",
@@ -15492,6 +15711,109 @@
           "Rejected"
         ],
         "type": "string"
+      },
+      "LeftOutLessonDto": {
+        "required": [
+          "className",
+          "period",
+          "reason",
+          "weekday"
+        ],
+        "type": "object",
+        "properties": {
+          "className": {
+            "type": "string"
+          },
+          "weekday": {
+            "$ref": "#/components/schemas/DayOfWeek"
+          },
+          "period": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "courseName": {
+            "type": "string",
+            "nullable": true
+          },
+          "teacherName": {
+            "type": "string",
+            "nullable": true
+          },
+          "reason": {
+            "$ref": "#/components/schemas/LeftOutReason"
+          }
+        },
+        "additionalProperties": false
+      },
+      "LeftOutReason": {
+        "enum": [
+          "NoCourse",
+          "NoTeacher",
+          "Weekend",
+          "NoTime",
+          "Parallel",
+          "ExtraTeacher"
+        ],
+        "type": "string"
+      },
+      "LostContentDto": {
+        "required": [
+          "className",
+          "courseName",
+          "earlierWeeks",
+          "startTime",
+          "weekday"
+        ],
+        "type": "object",
+        "properties": {
+          "className": {
+            "type": "string"
+          },
+          "weekday": {
+            "$ref": "#/components/schemas/DayOfWeek"
+          },
+          "startTime": {
+            "type": "string",
+            "format": "time"
+          },
+          "courseName": {
+            "type": "string"
+          },
+          "dates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LostDateDto"
+            }
+          },
+          "earlierWeeks": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "LostDateDto": {
+        "required": [
+          "date",
+          "hasWeekPlan"
+        ],
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "hasWeekPlan": {
+            "type": "boolean"
+          },
+          "substitutes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
       },
       "MeController_MeDto": {
         "required": [
@@ -17064,6 +17386,334 @@
         },
         "additionalProperties": false
       },
+      "ScheduleImportAction": {
+        "enum": [
+          "Use",
+          "Create",
+          "Skip"
+        ],
+        "type": "string"
+      },
+      "ScheduleImportChangeDto": {
+        "type": "object",
+        "properties": {
+          "before": {
+            "$ref": "#/components/schemas/ScheduleImportLessonDto"
+          },
+          "after": {
+            "$ref": "#/components/schemas/ScheduleImportLessonDto"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ScheduleImportChoice": {
+        "required": [
+          "action",
+          "key",
+          "kind"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/ScheduleImportKind"
+          },
+          "key": {
+            "type": "string"
+          },
+          "action": {
+            "$ref": "#/components/schemas/ScheduleImportAction"
+          },
+          "targetId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "ScheduleImportClassDto": {
+        "required": [
+          "classId",
+          "className",
+          "isNew",
+          "unchangedCount"
+        ],
+        "type": "object",
+        "properties": {
+          "classId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "className": {
+            "type": "string"
+          },
+          "isNew": {
+            "type": "boolean"
+          },
+          "currentSchemaName": {
+            "type": "string",
+            "nullable": true
+          },
+          "newSchemaFrom": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "added": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScheduleImportLessonDto"
+            }
+          },
+          "changed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScheduleImportChangeDto"
+            }
+          },
+          "removed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScheduleImportLessonDto"
+            }
+          },
+          "unchangedCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ScheduleImportItemDto": {
+        "required": [
+          "key",
+          "kind",
+          "lessonCount",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/ScheduleImportKind"
+          },
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "action": {
+            "$ref": "#/components/schemas/ScheduleImportAction"
+          },
+          "targetId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "lessonCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ScheduleImportKind": {
+        "enum": [
+          "Class",
+          "Course",
+          "Teacher",
+          "Room",
+          "Period"
+        ],
+        "type": "string"
+      },
+      "ScheduleImportLessonDto": {
+        "required": [
+          "courseName",
+          "endTime",
+          "startTime",
+          "teacherName",
+          "weekday"
+        ],
+        "type": "object",
+        "properties": {
+          "weekday": {
+            "$ref": "#/components/schemas/DayOfWeek"
+          },
+          "startTime": {
+            "type": "string",
+            "format": "time"
+          },
+          "endTime": {
+            "type": "string",
+            "format": "time"
+          },
+          "courseName": {
+            "type": "string"
+          },
+          "teacherName": {
+            "type": "string"
+          },
+          "roomName": {
+            "type": "string",
+            "nullable": true
+          },
+          "aideName": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "ScheduleImportPreview": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScheduleImportItemDto"
+            }
+          },
+          "timeSlots": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimeSlotDto"
+            }
+          },
+          "classes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScheduleImportClassDto"
+            }
+          },
+          "conflicts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConflictInfo"
+            }
+          },
+          "shared": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SharedLessonDto"
+            }
+          },
+          "leftOut": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LeftOutLessonDto"
+            }
+          },
+          "lost": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LostContentDto"
+            }
+          },
+          "lostVersion": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "ScheduleImportRequest": {
+        "required": [
+          "startDate"
+        ],
+        "type": "object",
+        "properties": {
+          "schedule": {
+            "$ref": "#/components/schemas/ImportedSchedule"
+          },
+          "startDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScheduleImportChoice"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "ScheduleImportResult": {
+        "required": [
+          "classCount",
+          "lessonCount"
+        ],
+        "type": "object",
+        "properties": {
+          "classCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lessonCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ScheduleItem": {
+        "required": [
+          "key",
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "ScheduleRow": {
+        "required": [
+          "classKey",
+          "period",
+          "weekday"
+        ],
+        "type": "object",
+        "properties": {
+          "lessonKey": {
+            "type": "string",
+            "nullable": true
+          },
+          "classKey": {
+            "type": "string"
+          },
+          "teacherKey": {
+            "type": "string",
+            "nullable": true
+          },
+          "courseKey": {
+            "type": "string",
+            "nullable": true
+          },
+          "roomKey": {
+            "type": "string",
+            "nullable": true
+          },
+          "weekday": {
+            "$ref": "#/components/schemas/DayOfWeek"
+          },
+          "period": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
       "SchedulesController_ScheduleSlotDto": {
         "required": [
           "classId",
@@ -17707,6 +18357,33 @@
           "description": {
             "type": "string",
             "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "SharedLessonDto": {
+        "required": [
+          "courseName",
+          "period",
+          "weekday"
+        ],
+        "type": "object",
+        "properties": {
+          "weekday": {
+            "$ref": "#/components/schemas/DayOfWeek"
+          },
+          "period": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "courseName": {
+            "type": "string"
+          },
+          "classNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "additionalProperties": false
@@ -20071,6 +20748,9 @@
     },
     {
       "name": "Rooms"
+    },
+    {
+      "name": "ScheduleImport"
     },
     {
       "name": "Schedules"

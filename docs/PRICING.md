@@ -25,6 +25,7 @@ All core features, billed monthly or yearly (interval switch is self-serve via t
 Included:
 
 - Schema planner with conflict detection
+- Whole-school schema import from Untis, repeatable (other timetabling tools as schools send samples)
 - Time slot wizard and per-class overrides
 - Staff management (teachers, aides, substitutes)
 - Class and course management

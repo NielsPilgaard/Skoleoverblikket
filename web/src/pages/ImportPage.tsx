@@ -4,6 +4,7 @@ import { usePageTitle } from '../hooks/usePageTitle'
 import PasteGrid, { type ColumnDef, type GridRow } from '../components/PasteGrid'
 import MigrationHelpNotice from '../components/MigrationHelpNotice'
 import ModuleInactiveNotice from '../components/ModuleInactiveNotice'
+import { ScheduleImportTab } from '../components/schedule-import/ScheduleImportTab'
 import { useSubscription } from '../hooks/useSubscription'
 import { pluralize } from '../lib/pluralize'
 import { problemDetail } from '../lib/problem'
@@ -1050,20 +1051,23 @@ function BoardMembersTab() {
 
 // ── Main page ──────────────────────────────────────────────────────────────────
 
-type TabKey = 'students' | 'classes' | 'staff' | 'rooms' | 'board'
+type TabKey = 'students' | 'classes' | 'staff' | 'rooms' | 'schedule' | 'board'
 
 const TABS: { key: TabKey; label: string }[] = [
   { key: 'students', label: 'Elever & forældre' },
   { key: 'classes', label: 'Klasser (valgfri)' },
   { key: 'staff', label: 'Personale' },
   { key: 'rooms', label: 'Lokaler' },
+  { key: 'schedule', label: 'Skema' },
   { key: 'board', label: 'Bestyrelsesmedlemmer' },
 ]
 
 export default function ImportPage() {
   usePageTitle('Importer data')
-  const [activeTab, setActiveTab] = useState<TabKey>('students')
   const [searchParams] = useSearchParams()
+  const [activeTab, setActiveTab] = useState<TabKey>(
+    searchParams.get('fane') === 'skema' ? 'schedule' : 'students'
+  )
   const fraOpsaetning = searchParams.get('fraOpsaetning') === '1'
   const { hasParentModule, hasBoardModule, isSuccess: modulesLoaded } = useSubscription()
 
@@ -1073,7 +1077,7 @@ export default function ImportPage() {
         <div>
           <h1 className="font-display text-2xl font-semibold text-gray-900">Importer data</h1>
           <p className="mt-1 text-sm text-gray-500">
-            Indsæt data fra Excel eller Google Sheets direkte i gitteret
+            Indsæt data fra Excel eller Google Sheets, eller indlæs skolens skema fra Untis
           </p>
           <div className="mt-2">
             <MigrationHelpNotice testId="import-migration-help-link" />
@@ -1097,6 +1101,7 @@ export default function ImportPage() {
               key={tab.key}
               type="button"
               onClick={() => setActiveTab(tab.key)}
+              data-testid={`import-tab-${tab.key}`}
               className={`px-4 py-2.5 text-sm font-medium whitespace-nowrap border-b-2 transition-colors ${
                 activeTab === tab.key
                   ? 'border-brand-600 text-brand-700'
@@ -1123,6 +1128,7 @@ export default function ImportPage() {
         {activeTab === 'classes' && <ClassesTab />}
         {activeTab === 'staff' && <StaffTab />}
         {activeTab === 'rooms' && <RoomsTab />}
+        {activeTab === 'schedule' && <ScheduleImportTab />}
         {activeTab === 'board' &&
           (modulesLoaded && !hasBoardModule ? (
             <ModuleInactiveNotice

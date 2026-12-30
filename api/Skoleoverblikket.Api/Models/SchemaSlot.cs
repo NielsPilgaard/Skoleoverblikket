@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Skoleoverblikket.Api.Data;
@@ -33,6 +34,13 @@ public sealed class SchemaSlot : ITenantScoped, IEntityTypeConfiguration<SchemaS
 
 	public Guid? AideId { get; set; }
 	public Staff? Aide { get; set; }
+
+	/// <summary>
+	/// Which lektion this is in the school's skemaprogram, e.g. "untis:131". The next import of the whole school's
+	/// skema finds it again by this. Null for lektioner made here.
+	/// </summary>
+	[StringLength(100)]
+	public string? ExternalKey { get; set; }
 
 	// SchemaSlot has two FKs to Staff (Teacher and Aide) — configure explicitly
 	public void Configure(EntityTypeBuilder<SchemaSlot> builder)

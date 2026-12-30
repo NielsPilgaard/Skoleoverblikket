@@ -365,12 +365,21 @@ public sealed class SubstituteService(AppDbContext db, WeekPlanService weekPlans
 	/// no day of its own: moved from Monday to Friday, Monday's vikar would show up as booked on Friday.
 	/// Returns the bookings from today on, which are the ones someone still counts on.
 	/// </summary>
-	public async Task<IReadOnlyList<RemovedSubstituteDto>> ClearFromThisWeekAsync(
+	public Task<IReadOnlyList<RemovedSubstituteDto>> ClearFromThisWeekAsync(
 		IReadOnlyCollection<Guid> schemaSlotIds, CancellationToken cancellationToken)
 	{
 		var today = SchoolDayCalendar.Today();
-		var now = today.ToDateTime(TimeOnly.MinValue);
-		var (isoYear, isoWeek) = (ISOWeek.GetYear(now), ISOWeek.GetWeekOfYear(now));
+		var daysSinceMonday = ((int)today.DayOfWeek + 6) % 7;
+		return ClearFromAsync(schemaSlotIds, today.AddDays(-daysSinceMonday), cancellationToken);
+	}
+
+	/// <summary>The same from a date on, for lektioner that get their new time that day.</summary>
+	public async Task<IReadOnlyList<RemovedSubstituteDto>> ClearFromAsync(
+		IReadOnlyCollection<Guid> schemaSlotIds, DateOnly from, CancellationToken cancellationToken)
+	{
+		var today = SchoolDayCalendar.Today();
+		var firstDay = from.ToDateTime(TimeOnly.MinValue);
+		var (isoYear, isoWeek) = (ISOWeek.GetYear(firstDay), ISOWeek.GetWeekOfYear(firstDay));
 		var slots = await db.WeekPlanSlots
 			.Include(s => s.WeekPlan)
 			.Include(s => s.SchemaSlot)
@@ -383,6 +392,11 @@ public sealed class SubstituteService(AppDbContext db, WeekPlanService weekPlans
 		foreach (var slot in slots)
 		{
 			var date = DateOnly.FromDateTime(ISOWeek.ToDateTime(slot.WeekPlan.IsoYear, slot.WeekPlan.IsoWeek, slot.SchemaSlot.Weekday));
+			if (date < from)
+			{
+				continue;
+			}
+
 			if (date >= today)
 			{
 				removed.AddRange(new[] { slot.SubstituteTeacher, slot.SubstituteAide }
