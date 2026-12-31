@@ -1,4 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
+import { api } from './parents'
+import { signUpSchool } from './schools'
 
 // The shared storageState authenticates as an admin, so these cover the admin
 // dashboard. Staff-side coverage (landing on /mig/oversigt) lives in the API
@@ -25,6 +27,22 @@ async function apiFetch(
   }, input)
 }
 
+function vacationWindow(title: string, isOpen: boolean) {
+  const inDays = (days: number) => {
+    const date = new Date()
+    date.setDate(date.getDate() + days)
+    return date.toISOString().slice(0, 10)
+  }
+  return {
+    title,
+    registrationDeadline: inDays(7),
+    careStartDate: inDays(30),
+    careEndDate: inDays(37),
+    granularity: 'Weeks',
+    isOpen,
+  }
+}
+
 test.describe('Admin dashboard — quick actions and alerts', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/dashboard')
@@ -45,26 +63,10 @@ test.describe('Admin dashboard — quick actions and alerts', () => {
 
   test('an open vacation window renders as an alert tile', async ({ page }) => {
     const title = `E2E ferieindmelding ${Date.now()}`
-    const today = new Date()
-    const iso = (d: Date) => d.toISOString().slice(0, 10)
-    const deadline = new Date(today)
-    deadline.setDate(deadline.getDate() + 7)
-    const start = new Date(today)
-    start.setDate(start.getDate() + 30)
-    const end = new Date(today)
-    end.setDate(end.getDate() + 37)
-
     const created = await apiFetch(page, {
       url: '/api/v1/vacation-registration',
       method: 'POST',
-      body: {
-        title,
-        registrationDeadline: iso(deadline),
-        careStartDate: iso(start),
-        careEndDate: iso(end),
-        granularity: 'Weeks',
-        isOpen: true,
-      },
+      body: vacationWindow(title, true),
     })
     expect(created.ok, `Create vacation window failed: ${created.status}`).toBeTruthy()
 
@@ -82,22 +84,23 @@ test.describe('Admin dashboard — quick actions and alerts', () => {
     }
   })
 
-  test('vacation window alert tile is absent when no window is open', async ({ page }) => {
-    // Other specs open windows in the same school, so the answer is stubbed. An alert that does show
-    // proves the alerts have loaded.
-    await page.route('**/stats/dashboard', async (route) => {
-      const response = await route.fetch()
-      const json = { ...(await response.json()), openVacationWindow: null, unreadMessageCount: 1 }
-      await route.fulfill({ response, json })
-    })
-    await page.reload()
-
-    await expect(page.getByTestId('dashboard-alerts')).toBeVisible({ timeout: 15_000 })
-    await expect(page.getByTestId('alert-vacation-window')).toHaveCount(0)
-  })
-
   test('sidebar Oversigt link points at the admin dashboard', async ({ page }) => {
     const oversigt = page.getByRole('link', { name: 'Oversigt', exact: true }).first()
     await expect(oversigt).toHaveAttribute('href', '/dashboard')
+  })
+})
+
+test.describe('Admin dashboard — a new school', () => {
+  // Other specs open windows in the shared school.
+  test.use({ storageState: { cookies: [], origins: [] } })
+
+  test('a closed vacation window gives no alert tile', async ({ page }) => {
+    await signUpSchool(page, 'E2E Oversigt Skole', 'e2e-oversigt')
+    await api(page, 'POST', '/vacation-registration', vacationWindow('Lukket ferieindmelding', false))
+
+    await page.goto('/dashboard')
+    // The numbers come in the same answer as the alerts, so they prove the alerts have loaded.
+    await expect(page.getByTestId('admin-dashboard')).toContainText('Færdige skemaer', { timeout: 15_000 })
+    await expect(page.getByTestId('alert-vacation-window')).toHaveCount(0)
   })
 })
