@@ -3,8 +3,6 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Skoleoverblikket.Api.Controllers;
 using Skoleoverblikket.Api.Data;
 using Skoleoverblikket.Api.IntegrationTests.Infrastructure;
@@ -557,11 +555,7 @@ public sealed class VacationRegistrationTests(ApiFactory factory)
 		var windowId = (await _adminClient.GetFromJsonAsync<List<VacationRegistrationController.WindowDto>>(
 			"/api/v1/vacation-registration", JsonOpts))!.Single(w => w.Title == "Påskeferie").Id;
 
-		await using var app = _factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
-		{
-			services.RemoveAll<TimeProvider>();
-			services.AddSingleton<TimeProvider>(new FixedTimeProvider(afterDanishMidnight));
-		}));
+		await using var app = _factory.WithClockAt(afterDanishMidnight);
 		using var parentClient = app.CreateClient();
 		parentClient.DefaultRequestHeaders.Add("X-Test-TenantId", _tenantId.ToString());
 		parentClient.DefaultRequestHeaders.Add("X-Test-Subject", subject);

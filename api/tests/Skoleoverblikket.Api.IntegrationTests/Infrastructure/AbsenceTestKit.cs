@@ -1,6 +1,7 @@
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Skoleoverblikket.Api.Controllers;
@@ -14,10 +15,13 @@ namespace Skoleoverblikket.Api.IntegrationTests.Infrastructure;
 /// <summary>
 /// Shared arrangement for the fravær tests: one tenant with clients per role, students and
 /// parents, and a calendar shaped so the current quarter has an exact number of school days.
-/// Absence rows themselves are always created through the API.
+/// Absence rows themselves are always created through the API. Pass <paramref name="now"/> to stop
+/// the API's clock there, so a test doesn't depend on the day it runs.
 /// </summary>
-public sealed class AbsenceTestKit(ApiFactory factory)
+public sealed class AbsenceTestKit(ApiFactory factory, DateTimeOffset? now = null) : IAsyncDisposable
 {
+	private readonly WebApplicationFactory<Program>? _stopped = now is { } at ? factory.WithClockAt(at) : null;
+
 	public static readonly JsonSerializerOptions JsonOpts = new()
 	{
 		Converters = { new JsonStringEnumConverter() },
@@ -32,9 +36,17 @@ public sealed class AbsenceTestKit(ApiFactory factory)
 
 	public async Task InitAsync() => await TestDataBuilder.CreateSchoolAsync(Factory.Services, TenantId);
 
+	public async ValueTask DisposeAsync()
+	{
+		if (_stopped is not null)
+		{
+			await _stopped.DisposeAsync();
+		}
+	}
+
 	public HttpClient Client(string roles, string subject)
 	{
-		var client = Factory.CreateClient();
+		var client = _stopped?.CreateClient() ?? Factory.CreateClient();
 		client.DefaultRequestHeaders.Add("X-Test-TenantId", TenantId.ToString());
 		client.DefaultRequestHeaders.Add("X-Test-Roles", roles);
 		client.DefaultRequestHeaders.Add("X-Test-Subject", subject);
