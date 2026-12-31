@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useDraggable } from '@dnd-kit/core'
 import { CSS } from '@dnd-kit/utilities'
 import type { CourseDto } from '../api/client'
-import { SUBJECT_CATEGORY_LABELS } from '../utils/subjectCategory'
+import { courseCategoryLabel } from '../constants/subjects'
 import { encodeSidebarDragId } from '../utils/sidebarDragId'
 
 interface DraggableCourseRowProps {
@@ -24,9 +24,7 @@ function DraggableCourseRow({ course, isSelected, onSelect }: DraggableCourseRow
       }
     : undefined
 
-  const categoryLabel = course.category
-    ? (SUBJECT_CATEGORY_LABELS[course.category] ?? course.category)
-    : null
+  const categoryLabel = courseCategoryLabel(course)
 
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: dnd-kit spreads role/tabIndex via {...attributes}

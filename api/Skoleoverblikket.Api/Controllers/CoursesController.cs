@@ -12,12 +12,18 @@ namespace Skoleoverblikket.Api.Controllers;
 [Authorize]
 public sealed class CoursesController(CourseService courses) : ControllerBase
 {
-	public record CourseDto(Guid Id, string Name, string? Description, string? Color, SubjectCategory? Category);
+	public record CourseDto(Guid Id, string Name, string? Description, string? Color, SubjectCategory? Category, List<CategoryShareDto> CategoryShares);
+
+	/// <summary>The percent of a fag's hours that counts towards a category.</summary>
+	public record CategoryShareDto(SubjectCategory Category, int Percent);
+
+	/// <param name="CategoryShares">At least two different categories, adding up to 100 percent. Replaces <paramref name="Category"/>.</param>
 	public record UpsertCourseRequest(
 		[Required, StringLength(200, MinimumLength = 1)] string Name,
 		[StringLength(2000)] string? Description,
 		[StringLength(7)] string? Color,
-		SubjectCategory? Category);
+		SubjectCategory? Category,
+		List<CategoryShareDto>? CategoryShares = null);
 
 	[HttpGet]
 	public async Task<ActionResult<List<CourseDto>>> GetAll(CancellationToken cancellationToken) =>
@@ -32,16 +38,26 @@ public sealed class CoursesController(CourseService courses) : ControllerBase
 	public async Task<ActionResult<CourseDto>> Create([FromBody] UpsertCourseRequest req, CancellationToken cancellationToken)
 	{
 		var course = await courses.CreateCourseAsync(req, cancellationToken);
-		return CreatedAtAction(nameof(GetById), new { id = course.Id }, course);
+		return course is null ? InvalidShares() : CreatedAtAction(nameof(GetById), new { id = course.Id }, course);
 	}
 
 	[HttpPut("{id:guid}")]
 	[Authorize(Roles = Roles.Admin)]
 	public async Task<ActionResult<CourseDto>> Update(Guid id, [FromBody] UpsertCourseRequest req, CancellationToken cancellationToken) =>
-		await courses.UpdateCourseAsync(id, req, cancellationToken) is { } course ? Ok(course) : NotFound();
+		await courses.UpdateCourseAsync(id, req, cancellationToken) switch
+		{
+			(CourseService.UpdateStatus.Updated, var course) => Ok(course),
+			(CourseService.UpdateStatus.InvalidShares, _) => InvalidShares(),
+			_ => NotFound(),
+		};
 
 	[HttpDelete("{id:guid}")]
 	[Authorize(Roles = Roles.Admin)]
 	public async Task<ActionResult> Delete(Guid id, CancellationToken cancellationToken) =>
 		await courses.DeleteCourseAsync(id, cancellationToken) ? NoContent() : NotFound();
+
+	private ObjectResult InvalidShares() => Problem(
+		title: "Ugyldig fordeling",
+		detail: "Vælg mindst to forskellige kategorier. Procenterne skal give 100 tilsammen.",
+		statusCode: 422);
 }

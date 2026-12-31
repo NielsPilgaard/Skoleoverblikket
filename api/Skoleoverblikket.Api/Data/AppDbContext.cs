@@ -13,6 +13,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options, ITenant
 	public DbSet<StaffInvitation> StaffInvitations => Set<StaffInvitation>();
 	public DbSet<Class> Classes => Set<Class>();
 	public DbSet<Course> Courses => Set<Course>();
+	public DbSet<CourseCategoryShare> CourseCategoryShares => Set<CourseCategoryShare>();
 	public DbSet<Room> Rooms => Set<Room>();
 	public DbSet<TimeSlotTemplate> TimeSlotTemplates => Set<TimeSlotTemplate>();
 	public DbSet<TimeSlotTemplateBreak> TimeSlotTemplateBreaks => Set<TimeSlotTemplateBreak>();

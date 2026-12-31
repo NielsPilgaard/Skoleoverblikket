@@ -57,7 +57,7 @@ Schools that don't use fixed breaks can skip the break questions entirely — th
 | Entity | Danish term | Description |
 |---|---|---|
 | Class | Klasse | A group of students (e.g. 2.b, 5.a, 9.a). Each class has its own schema. |
-| Course | Fag | A subject (e.g. dansk, matematik, idræt). Courses are taught by teachers. |
+| Course | Fag | A subject (e.g. dansk, matematik, idræt). Courses are taught by teachers. Its hours count towards one UVM category, or several by percent (`CourseCategoryShare`). |
 | Staff member | Lærer, pædagog or vikar | Someone who can be on a lesson. Their role only decides how they are labelled. |
 | Room | Lokale | A physical location (e.g. "Lokale 12", "Gymnastiksalen", "Musiklokalet"). |
 | Time slot | Lektion | A time period in the weekly grid (e.g. Monday 8:00–8:45). |

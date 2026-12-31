@@ -11,7 +11,16 @@ import {
 import type { CourseDto, SubjectCategory } from '../api/client'
 import { usePageTitle } from '../hooks/usePageTitle'
 import { useAuth } from '../auth/useAuth'
-import { SUBJECT_CATEGORY_LABELS, ALL_SUBJECT_CATEGORIES } from '../constants/subjects'
+import {
+  SUBJECT_CATEGORY_LABELS,
+  ALL_SUBJECT_CATEGORIES,
+  courseCategoryLabel,
+} from '../constants/subjects'
+import {
+  CategorySharesField,
+  toCategoryShares,
+  type CategoryShareDraft,
+} from '../components/CategorySharesField'
 import { DataTable } from '../components/ui/list'
 import { Select } from '../components/ui/select'
 
@@ -43,6 +52,14 @@ function CourseModal({ initial, onClose, onSaved }: CourseModalProps) {
   const [description, setDescription] = useState(initial?.description ?? '')
   const [color, setColor] = useState<string | null>(initial?.color ?? null)
   const [category, setCategory] = useState<SubjectCategory | ''>(initial?.category ?? '')
+  // Null while the fag counts towards one category, as most do.
+  const [shares, setShares] = useState<CategoryShareDraft[] | null>(
+    initial?.categoryShares?.length
+      ? initial.categoryShares.map((s) => ({ category: s.category, percent: String(s.percent) }))
+      : null
+  )
+  const categoryShares = shares && toCategoryShares(shares)
+  const canSave = !!name.trim() && (!shares || !!categoryShares)
 
   const createMutation = useMutation({
     ...postApiV1CoursesMutation(),
@@ -62,8 +79,14 @@ function CourseModal({ initial, onClose, onSaved }: CourseModalProps) {
   const isError = createMutation.isError || updateMutation.isError
 
   function handleSave() {
-    if (!name.trim() || isPending) return
-    const body = { name, description: description || null, color, category: category || undefined }
+    if (!canSave || isPending) return
+    const body = {
+      name,
+      description: description || null,
+      color,
+      category: shares ? undefined : category || undefined,
+      categoryShares,
+    }
     if (initial) {
       updateMutation.mutate({ path: { id: initial.id }, body })
     } else {
@@ -72,8 +95,13 @@ function CourseModal({ initial, onClose, onSaved }: CourseModalProps) {
   }
 
   return (
-    <Modal isOpen onClose={onClose} title={initial ? 'Rediger fag' : 'Opret fag'}>
-      <div className="px-6 py-5 space-y-4">
+    <Modal
+      isOpen
+      onClose={onClose}
+      title={initial ? 'Rediger fag' : 'Opret fag'}
+      contentClassName="bg-white rounded-2xl shadow-xl w-full max-w-md flex flex-col max-h-[90dvh]"
+    >
+      <div className="px-6 py-5 space-y-4 flex-1 min-h-0 overflow-y-auto">
         <div>
           <label
             htmlFor={`${fieldId}-name`}
@@ -83,6 +111,7 @@ function CourseModal({ initial, onClose, onSaved }: CourseModalProps) {
           </label>
           <input
             id={`${fieldId}-name`}
+            data-testid="course-name"
             required
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -118,18 +147,41 @@ function CourseModal({ initial, onClose, onSaved }: CourseModalProps) {
           />
         </div>
         <div>
-          <Select
-            label="Kategori"
-            options={[
-              { value: '', label: '— Ingen kategori —' },
-              ...ALL_SUBJECT_CATEGORIES.map((c) => ({
-                value: c,
-                label: SUBJECT_CATEGORY_LABELS[c],
-              })),
-            ]}
-            value={category}
-            onChange={(value) => setCategory(value as SubjectCategory | '')}
-          />
+          {shares ? (
+            <CategorySharesField shares={shares} onChange={setShares} />
+          ) : (
+            <Select
+              label="Kategori"
+              options={[
+                { value: '', label: '— Ingen kategori —' },
+                ...ALL_SUBJECT_CATEGORIES.map((c) => ({
+                  value: c,
+                  label: SUBJECT_CATEGORY_LABELS[c],
+                })),
+              ]}
+              value={category}
+              onChange={(value) => setCategory(value as SubjectCategory | '')}
+              testId="course-category"
+            />
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              if (shares) {
+                setCategory(shares[0].category)
+                setShares(null)
+              } else {
+                setShares([
+                  { category, percent: '50' },
+                  { category: '', percent: '50' },
+                ])
+              }
+            }}
+            data-testid="course-split-toggle"
+            className="min-h-11 text-sm font-medium text-brand-600 hover:text-brand-700"
+          >
+            {shares ? 'Brug kun én kategori' : 'Fordel timerne på flere fag'}
+          </button>
         </div>
         <fieldset>
           <legend className="block text-sm font-medium text-gray-700 mb-2">Farve</legend>
@@ -177,7 +229,8 @@ function CourseModal({ initial, onClose, onSaved }: CourseModalProps) {
         <button
           type="button"
           onClick={handleSave}
-          disabled={!name.trim() || isPending}
+          disabled={!canSave || isPending}
+          data-testid="course-save"
           className="px-4 py-2 text-sm bg-brand-600 text-white rounded-lg hover:bg-brand-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
         >
           {isPending ? 'Gemmer...' : 'Gem'}
@@ -211,6 +264,7 @@ export default function CoursesPage() {
         {isAdmin && (
           <button
             onClick={() => setShowCreate(true)}
+            data-testid="course-create"
             className="flex items-center gap-2 min-h-11 sm:min-h-0 px-4 py-2 bg-brand-600 text-white text-sm font-medium rounded-lg hover:bg-brand-700 transition-colors"
           >
             <svg
@@ -248,9 +302,7 @@ export default function CoursesPage() {
         testId="course-list"
         rowKey={(c) => c.id ?? c.name}
         noun={{ one: 'fag', other: 'fag' }}
-        searchText={(c) =>
-          `${c.name} ${c.category ? SUBJECT_CATEGORY_LABELS[c.category] : ''} ${c.description ?? ''}`
-        }
+        searchText={(c) => `${c.name} ${courseCategoryLabel(c)} ${c.description ?? ''}`}
         searchPlaceholder="Søg efter fag"
         empty={<p>Ingen fag oprettet endnu</p>}
         columns={[
@@ -275,8 +327,8 @@ export default function CoursesPage() {
           {
             key: 'category',
             header: 'Kategori',
-            sortValue: (c) => (c.category ? SUBJECT_CATEGORY_LABELS[c.category] : ''),
-            cell: (c) => (c.category ? SUBJECT_CATEGORY_LABELS[c.category] : '—'),
+            sortValue: courseCategoryLabel,
+            cell: (c) => courseCategoryLabel(c) || '—',
           },
           { key: 'description', header: 'Beskrivelse', cell: (c) => c.description ?? '—' },
         ]}

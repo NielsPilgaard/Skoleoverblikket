@@ -559,12 +559,18 @@ export type CopySchemaRequest = {
     endDate?: string | null;
 };
 
+export type CoursesControllerCategoryShareDto = {
+    category: SubjectCategory;
+    percent: number;
+};
+
 export type CoursesControllerCourseDto = {
     id: string;
     name: string;
     description?: string | null;
     color?: string | null;
     category?: SubjectCategory;
+    categoryShares?: Array<CoursesControllerCategoryShareDto>;
 };
 
 export type CoursesControllerUpsertCourseRequest = {
@@ -572,6 +578,7 @@ export type CoursesControllerUpsertCourseRequest = {
     description?: string | null;
     color?: string | null;
     category?: SubjectCategory;
+    categoryShares?: Array<CoursesControllerCategoryShareDto> | null;
 };
 
 export type CoverageResponseDto = {

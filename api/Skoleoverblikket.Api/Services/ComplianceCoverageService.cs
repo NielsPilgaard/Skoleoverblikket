@@ -72,7 +72,7 @@ public sealed class ComplianceCoverageService(AppDbContext db, UvmTimetableServi
 		var activeSlots = await db.SchemaSlots
 			.AsNoTrackingWithIdentityResolution()
 			.Where(s => runningIds.Contains(s.SchemaId))
-			.Include(s => s.Course)
+			.Include(s => s.Course).ThenInclude(c => c.CategoryShares)
 			.Include(s => s.Schema).ThenInclude(sc => sc.Class)
 			.Include(s => s.TimeSlot)
 			.ToListAsync(cancellationToken);
@@ -83,15 +83,17 @@ public sealed class ComplianceCoverageService(AppDbContext db, UvmTimetableServi
 			.ToListAsync(cancellationToken);
 
 		var classes = activeSlots
-			.Where(s => s.Schema.Class.GradeLevel.HasValue && s.Course.Category.HasValue && s.Course.Category != SubjectCategory.Fri)
+			.Where(s => s.Schema.Class.GradeLevel.HasValue && SubjectHours.Of(s).Any())
 			.GroupBy(s => (s.Schema.ClassId, s.Schema.Class.Name, GradeLevel: s.Schema.Class.GradeLevel!.Value, s.Schema.StartDate, s.Schema.EndDate))
 			.Select(classGroup =>
 			{
 				var gradeLevel = classGroup.Key.GradeLevel;
 				var weekCount = SchoolWeekCalculator.CountSchoolWeeks(classGroup.Key.StartDate, classGroup.Key.EndDate, holidays);
 				var hoursPerCategory = classGroup
-					.GroupBy(s => s.Course.Category!.Value)
-					.ToDictionary(g => g.Key, g => g.Sum(s => (s.TimeSlot.EndTime - s.TimeSlot.StartTime).TotalHours));
+					.SelectMany(SubjectHours.Of)
+					.GroupBy(h => h.Category)
+					// Rounded, so a sum of percentages that hits the timetal exactly isn't a hair below it.
+					.ToDictionary(g => g.Key, g => Math.Round(g.Sum(h => h.Hours), 6));
 
 				var subjects = new List<SubjectCoverageDto>();
 				foreach (var (categoryName, gradeMap) in timetal)
@@ -221,7 +223,7 @@ public sealed class ComplianceCoverageService(AppDbContext db, UvmTimetableServi
 
 		var uncategorised = await db.SchemaSlots
 			.AsNoTracking()
-			.Where(s => runningIds.Contains(s.SchemaId) && s.Course.Category == null)
+			.Where(s => runningIds.Contains(s.SchemaId) && s.Course.Category == null && !s.Course.CategoryShares.Any())
 			.Select(s => new { s.Schema.ClassId, s.Course.Name })
 			.Distinct()
 			.ToListAsync(cancellationToken);

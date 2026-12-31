@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using Skoleoverblikket.Api.Controllers;
 using Skoleoverblikket.Api.Data;
@@ -14,41 +15,61 @@ namespace Skoleoverblikket.Api.Services;
 /// </summary>
 public sealed class CourseService(AppDbContext db, ITenantContext tenant)
 {
+	public enum UpdateStatus { Updated, NotFound, InvalidShares }
+
+	private static readonly Expression<Func<Course, CourseDto>> ToDto = c => new CourseDto(
+		c.Id, c.Name, c.Description, c.Color, c.Category,
+		c.CategoryShares
+			.OrderByDescending(s => s.Percent).ThenBy(s => s.Category)
+			.Select(s => new CategoryShareDto(s.Category, s.Percent))
+			.ToList());
+
 	public Task<List<CourseDto>> GetAllAsync(CancellationToken cancellationToken) =>
 		db.Courses
 			.AsNoTracking()
 			.OrderBy(c => c.Name)
-			.Select(c => new CourseDto(c.Id, c.Name, c.Description, c.Color, c.Category))
+			.Select(ToDto)
 			.ToListAsync(cancellationToken);
 
 	public Task<CourseDto?> GetByIdAsync(Guid id, CancellationToken cancellationToken) =>
 		db.Courses
 			.AsNoTracking()
 			.Where(c => c.Id == id)
-			.Select(c => new CourseDto(c.Id, c.Name, c.Description, c.Color, c.Category))
+			.Select(ToDto)
 			.FirstOrDefaultAsync(cancellationToken);
 
-	public async Task<CourseDto> CreateCourseAsync(UpsertCourseRequest req, CancellationToken cancellationToken)
+	/// <summary>Returns null, and creates nothing, when the category shares are invalid.</summary>
+	public async Task<CourseDto?> CreateCourseAsync(UpsertCourseRequest req, CancellationToken cancellationToken)
 	{
-		var course = Add(Guid.NewGuid(), req);
-		await db.SaveChangesAsync(cancellationToken);
-		return new CourseDto(course.Id, course.Name, course.Description, course.Color, course.Category);
-	}
-
-	public async Task<CourseDto?> UpdateCourseAsync(Guid id, UpsertCourseRequest req, CancellationToken cancellationToken)
-	{
-		var course = await db.Courses.FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
-		if (course is null)
+		if (!SharesAreValid(req))
 		{
 			return null;
+		}
+
+		var course = Add(Guid.NewGuid(), req);
+		await db.SaveChangesAsync(cancellationToken);
+		return await GetByIdAsync(course.Id, cancellationToken);
+	}
+
+	public async Task<(UpdateStatus Status, CourseDto? Course)> UpdateCourseAsync(Guid id, UpsertCourseRequest req, CancellationToken cancellationToken)
+	{
+		var course = await db.Courses.Include(c => c.CategoryShares).FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
+		if (course is null)
+		{
+			return (UpdateStatus.NotFound, null);
+		}
+
+		if (!SharesAreValid(req))
+		{
+			return (UpdateStatus.InvalidShares, null);
 		}
 
 		course.Name = req.Name;
 		course.Description = req.Description;
 		course.Color = req.Color;
-		course.Category = req.Category;
+		SetCategories(course, req);
 		await db.SaveChangesAsync(cancellationToken);
-		return new CourseDto(course.Id, course.Name, course.Description, course.Color, course.Category);
+		return (UpdateStatus.Updated, await GetByIdAsync(id, cancellationToken));
 	}
 
 	/// <summary>Creates many fag in one save, with ids the caller picked, so lektioner can point at them.</summary>
@@ -85,9 +106,43 @@ public sealed class CourseService(AppDbContext db, ITenantContext tenant)
 			Name = req.Name,
 			Description = req.Description,
 			Color = req.Color,
-			Category = req.Category,
 		};
 		db.Courses.Add(course);
+		SetCategories(course, req);
 		return course;
+	}
+
+	private static bool SharesAreValid(UpsertCourseRequest req) =>
+		req.CategoryShares is not { Count: > 0 } shares
+		|| (shares.Count >= 2
+			&& shares.All(s => s.Percent is > 0 and < 100)
+			&& shares.DistinctBy(s => s.Category).Count() == shares.Count
+			&& shares.Sum(s => s.Percent) == 100);
+
+	/// <summary>Either one category or several shares, never both. The course's own shares must be loaded.</summary>
+	private void SetCategories(Course course, UpsertCourseRequest req)
+	{
+		var wanted = (req.CategoryShares ?? []).ToDictionary(s => s.Category, s => s.Percent);
+		course.Category = wanted.Count > 0 ? null : req.Category;
+
+		var existing = course.CategoryShares.ToDictionary(s => s.Category);
+		db.CourseCategoryShares.RemoveRange(existing.Values.Where(s => !wanted.ContainsKey(s.Category)));
+		foreach (var (category, percent) in wanted)
+		{
+			if (existing.TryGetValue(category, out var share))
+			{
+				share.Percent = percent;
+			}
+			else
+			{
+				db.CourseCategoryShares.Add(new CourseCategoryShare
+				{
+					TenantId = tenant.TenantId,
+					CourseId = course.Id,
+					Category = category,
+					Percent = percent,
+				});
+			}
+		}
 	}
 }

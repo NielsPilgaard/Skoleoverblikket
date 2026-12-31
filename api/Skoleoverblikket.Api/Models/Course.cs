@@ -21,8 +21,11 @@ public sealed class Course : ITenantScoped, IEntityTypeConfiguration<Course>
 	[StringLength(7)]
 	public string? Color { get; set; }
 
-	/// <summary>UVM canonical subject type. Null means unknown/custom (treated as Fri).</summary>
+	/// <summary>UVM canonical subject type. Null means unknown/custom (treated as Fri), or split over <see cref="CategoryShares"/>.</summary>
 	public SubjectCategory? Category { get; set; }
+
+	/// <summary>Set when the hours count towards several categories, and <see cref="Category"/> is then null.</summary>
+	public ICollection<CourseCategoryShare> CategoryShares { get; init; } = [];
 
 	public DateTimeOffset CreatedAt { get; init; }
 

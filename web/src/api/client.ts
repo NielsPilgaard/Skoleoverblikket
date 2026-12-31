@@ -105,6 +105,7 @@ export type {
   SubscriptionStatus,
   BillingInterval,
   NotificationType,
+  CoursesControllerCategoryShareDto as CategoryShareDto,
   SubjectCategory,
   TimeSlotDto,
   UpsertTimeSlotRequest,

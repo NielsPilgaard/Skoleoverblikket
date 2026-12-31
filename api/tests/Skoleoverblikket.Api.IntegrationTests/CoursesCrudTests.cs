@@ -109,6 +109,60 @@ public sealed class CoursesCrudTests(ApiFactory factory)
 	}
 
 	[Test]
+	public async Task CategoryShares_ReplaceTheCategory_AndCanBeChangedAndRemoved()
+	{
+		var created = await SaveAsync(HttpMethod.Post, "/api/v1/courses", new CoursesController.UpsertCourseRequest(
+			"Projekt", null, null, SubjectCategory.Fri, [new(SubjectCategory.Historie, 40), new(SubjectCategory.Dansk, 60)]));
+
+		await Assert.That(created.Category).IsNull();
+		await Assert.That(created.CategoryShares.SequenceEqual(
+			[new(SubjectCategory.Dansk, 60), new(SubjectCategory.Historie, 40)])).IsTrue();
+
+		var url = $"/api/v1/courses/{created.Id}";
+		var changed = await SaveAsync(HttpMethod.Put, url, new CoursesController.UpsertCourseRequest(
+			"Projekt", null, null, null, [new(SubjectCategory.Dansk, 30), new(SubjectCategory.Musik, 70)]));
+		await Assert.That(changed.CategoryShares.SequenceEqual(
+			[new(SubjectCategory.Musik, 70), new(SubjectCategory.Dansk, 30)])).IsTrue();
+
+		var single = await SaveAsync(HttpMethod.Put, url, new CoursesController.UpsertCourseRequest(
+			"Projekt", null, null, SubjectCategory.Dansk));
+		await Assert.That(single.Category).IsEqualTo(SubjectCategory.Dansk);
+		await Assert.That(single.CategoryShares).IsEmpty();
+	}
+
+	[Test]
+	[Arguments("Dansk:100")]
+	[Arguments("Dansk:60,Historie:30")]
+	[Arguments("Dansk:60,Historie:50")]
+	[Arguments("Dansk:50,Dansk:50")]
+	[Arguments("Dansk:100,Historie:0")]
+	[Arguments("Dansk:120,Historie:-20")]
+	public async Task CategoryShares_ThatDoNotSplitTheHours_AreRejected(string shares)
+	{
+		var request = new CoursesController.UpsertCourseRequest("Projekt", null, null, null, shares.Split(',')
+			.Select(s => s.Split(':'))
+			.Select(s => new CoursesController.CategoryShareDto(Enum.Parse<SubjectCategory>(s[0]), int.Parse(s[1])))
+			.ToList());
+		var existing = await TestDataBuilder.CreateCourseAsync(_factory.Services, _tenantId, "Dansk", SubjectCategory.Dansk);
+
+		var create = await _client.PostAsJsonAsync("/api/v1/courses", request);
+		var update = await _client.PutAsJsonAsync($"/api/v1/courses/{existing.Id}", request);
+
+		await Assert.That(create.StatusCode).IsEqualTo(HttpStatusCode.UnprocessableEntity);
+		await Assert.That(update.StatusCode).IsEqualTo(HttpStatusCode.UnprocessableEntity);
+		var saved = await _client.GetFromJsonAsync<List<CoursesController.CourseDto>>("/api/v1/courses", JsonOpts);
+		await Assert.That(saved!.Single().Category).IsEqualTo(SubjectCategory.Dansk);
+	}
+
+	private async Task<CoursesController.CourseDto> SaveAsync(HttpMethod method, string url, CoursesController.UpsertCourseRequest body)
+	{
+		using var request = new HttpRequestMessage(method, url) { Content = JsonContent.Create(body) };
+		var response = await _client.SendAsync(request);
+		response.EnsureSuccessStatusCode();
+		return (await response.Content.ReadFromJsonAsync<CoursesController.CourseDto>(JsonOpts))!;
+	}
+
+	[Test]
 	public async Task Create_NonAdmin_Returns403()
 	{
 		var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/courses");
