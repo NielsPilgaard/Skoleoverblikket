@@ -82,6 +82,14 @@ public sealed class ApiFactory : TestWebApplicationFactory<Program>, IAsyncIniti
 		}
 	}
 
+	/// <summary>The same API and database, with the clock stopped at <paramref name="now"/>.</summary>
+	public WebApplicationFactory<Program> WithClockAt(DateTimeOffset now) =>
+		WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+		{
+			services.RemoveAll<TimeProvider>();
+			services.AddSingleton<TimeProvider>(new FixedTimeProvider(now));
+		}));
+
 	public async Task InitializeAsync()
 	{
 		await Task.WhenAll(_postgres.StartAsync(), _silo.StartAsync(), _stripeMock.StartAsync());
@@ -164,6 +172,10 @@ public sealed class ApiFactory : TestWebApplicationFactory<Program>, IAsyncIniti
 			services.AddSingleton<IStripeClient>(_ => new StripeClient(
 				apiKey: "sk_test_stub",
 				apiBase: stripeMockUrl));
+
+			// Runs on the real clock two minutes in, and would delete the absence of tests that stop the
+			// clock in an earlier school year. Retention tests call RunAsync themselves.
+			services.Remove(services.Single(d => d.ImplementationType == typeof(AbsenceRetentionJob)));
 
 			// No Keycloak runs in tests, so its calls fail. Fail on the first attempt: retrying makes
 			// every test that touches a login wait for the retries.

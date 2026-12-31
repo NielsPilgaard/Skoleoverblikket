@@ -1,56 +1,44 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect } from '@playwright/test'
+import { getPlanningDate } from '../../src/utils/isoWeek'
+import { api } from './parents'
+import { addDailyLesson, createClassWithSchema, createTeacher } from './schemas'
+import { signUpSchool } from './schools'
 
 // Vikardækning: the office reports a teacher absent on their behalf, opens the absence and covers
-// a lektion with a suggested vikar. Uses the seeded school, where staff have schema lektioner.
+// a lektion with a suggested vikar. A new school has no holidays, so any weekday has lektioner.
 
-type Kc = { token: string; updateToken: (n: number) => Promise<boolean> }
-
-async function api<T>(page: Page, path: string): Promise<T> {
-  return page.evaluate(async (path) => {
-    const kc = (window as unknown as { __keycloak: Kc }).__keycloak
-    await kc.updateToken(30)
-    const res = await fetch(`/api/v1${path}`, { headers: { Authorization: `Bearer ${kc.token}` } })
-    return res.json()
-  }, path) as Promise<T>
-}
+test.use({ storageState: { cookies: [], origins: [] } })
 
 test('office reports a teacher absent and assigns a vikar to a lektion', async ({ page }) => {
   test.setTimeout(120_000)
+  await signUpSchool(page, 'E2E Vikar Skole', 'e2e-vikar')
+
+  const courseId = (await api<{ id: string }>(page, 'POST', '/courses', { name: 'Vikarfag' })).id
+  const stamp = Date.now()
+  const teacher = `Thomas ${stamp}`
+  const teacherId = await createTeacher(page, teacher)
+  const vikar = `Vibeke ${stamp}`
+  const vikarId = await createTeacher(page, vikar)
+  await addDailyLesson(page, await createClassWithSchema(page, '4.a'), courseId, teacherId)
+
+  // The form suggests the browser's today. On a weekend that has no lektioner, so make it Monday.
+  const time = getPlanningDate()
+  time.setHours(10)
+  await page.clock.install({ time })
   await page.goto('/vikardaekning')
-  await expect(page.getByRole('heading', { name: 'Vikardækning' })).toBeVisible({ timeout: 15_000 })
-
-  // Pick a teacher who has lektioner (the seed gives most teachers a full week) and isn't already
-  // absent today: a second absence for the same day is rejected, so reruns need a fresh teacher.
-  const staff = await api<{ id: string; name: string; role: string }[]>(page, '/staff')
-  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Copenhagen' }).format(new Date())
-  const absences = await api<{ staffId: string }[]>(
-    page,
-    `/staff-absences?from=${today}&to=${today}`
-  )
-  const absentIds = new Set(absences.map((a) => a.staffId))
-  const teacher = staff.find(
-    (s) => s.role === 'Teacher' && s.name !== 'Debug Admin' && !absentIds.has(s.id)
-  )
-  test.skip(!teacher, 'The seeded school has no teacher who is free today.')
-
-  await page.getByTestId('cover-report-for-staff').click()
-  await page.getByTestId('cover-report-staff').selectOption(teacher!.id)
+  await page.getByTestId('cover-report-for-staff').click({ timeout: 15_000 })
+  await page.getByTestId('cover-report-staff').selectOption(teacherId)
   await page.getByTestId('cover-report-submit').click()
 
-  const absence = page.locator('[data-testid^="cover-absence-"]').filter({ hasText: teacher!.name }).first()
-  await expect(absence).toBeVisible({ timeout: 15_000 })
-  await absence.click()
-  await expect(page.getByRole('heading', { name: teacher!.name })).toBeVisible({ timeout: 15_000 })
+  const absence = page.locator('[data-testid^="cover-absence-"]').filter({ hasText: teacher })
+  await absence.click({ timeout: 15_000 })
+  await expect(page.getByRole('heading', { name: teacher })).toBeVisible({ timeout: 15_000 })
 
-  const pickers = page.locator('[data-testid^="cover-candidates-"]')
-  test.skip((await pickers.count()) === 0, 'No uncovered lektioner today for this teacher.')
-
-  const picker = pickers.first()
+  const picker = page.locator('[data-testid^="cover-candidates-"]')
+  await expect(picker).toHaveCount(1)
   const lessonTestId = (await picker.getAttribute('data-testid'))!.replace('cover-candidates-', 'cover-lesson-')
-  const option = picker.locator('option').nth(1)
-  const vikarName = ((await option.textContent()) ?? '').replace(' (vikar)', '').trim()
-  await picker.selectOption({ index: 1 })
+  await picker.selectOption(vikarId)
 
-  await expect(page.getByTestId(lessonTestId)).toContainText(vikarName, { timeout: 15_000 })
+  await expect(page.getByTestId(lessonTestId)).toContainText(vikar, { timeout: 15_000 })
   await expect(page.getByTestId(lessonTestId.replace('cover-lesson-', 'cover-unassign-'))).toBeVisible()
 })
