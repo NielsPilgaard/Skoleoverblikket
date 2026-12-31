@@ -1,8 +1,6 @@
 using System.Globalization;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Skoleoverblikket.Api.Controllers;
 using Skoleoverblikket.Api.IntegrationTests.Infrastructure;
 using Skoleoverblikket.Api.Models;
@@ -105,11 +103,7 @@ public sealed class PendingAttendanceTests(ApiFactory factory)
 	private WebApplicationFactory<Program> At(int hour, int minute)
 	{
 		var at = new DateTimeOffset(Wednesday.ToDateTime(new TimeOnly(hour, minute)), TimeSpan.FromHours(1));
-		return factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
-		{
-			services.RemoveAll<TimeProvider>();
-			services.AddSingleton<TimeProvider>(new FixedTimeProvider(at));
-		}));
+		return factory.WithClockAt(at);
 	}
 
 	private HttpClient Client(WebApplicationFactory<Program> app, string roles, string subject)

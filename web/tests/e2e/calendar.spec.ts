@@ -1,4 +1,6 @@
 import { test, expect } from '@playwright/test'
+import { toIsoDate } from '../../src/utils/isoWeek'
+import { api } from './parents'
 
 test.describe('CalendarPage — fixed month grid height', () => {
   test.beforeEach(async ({ page }) => {
@@ -40,29 +42,33 @@ test.describe('CalendarPage — fixed month grid height', () => {
 })
 
 test.describe('CalendarPage — entry list focus on click', () => {
+  let title: string
+  let entryId: string
+
   test.beforeEach(async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 })
     await page.goto('/kalender')
-    await expect(page.getByRole('heading', { name: 'Kalender' })).toBeVisible({ timeout: 15_000 })
+    // A Begivenhed doesn't close the school, so tests that need a school day today aren't affected.
+    title = `E2E begivenhed ${Date.now()}`
+    const today = toIsoDate(new Date())
+    const entry = { title, type: 'Begivenhed', startDate: today, endDate: today }
+    entryId = (await api<{ id: string }>(page, 'POST', '/calendar', entry)).id
+    await page.reload()
+  })
+
+  test.afterEach(async ({ page }) => {
+    await api(page, 'DELETE', `/calendar/${entryId}`)
   })
 
   test('clicking entry in list highlights the day cell in the month grid', async ({ page }) => {
-    const entryRows = page.getByTestId('calendar-entry-row')
-    const count = await entryRows.count()
-    test.skip(count === 0, 'No calendar entries — skipping highlight test')
-
-    await entryRows.first().click()
+    await page.getByTestId('calendar-entry-row').filter({ hasText: title }).click({ timeout: 15_000 })
 
     const desktopGrid = page.getByTestId('desktop-month-grid')
     await expect(desktopGrid.locator('.ring-2.ring-brand-500').first()).toBeVisible({ timeout: 5_000 })
   })
 
   test('highlight disappears after 8 seconds', async ({ page }) => {
-    const entryRows = page.getByTestId('calendar-entry-row')
-    const count = await entryRows.count()
-    test.skip(count === 0, 'No calendar entries — skipping highlight timeout test')
-
-    await entryRows.first().click()
+    await page.getByTestId('calendar-entry-row').filter({ hasText: title }).click({ timeout: 15_000 })
     const desktopGrid = page.getByTestId('desktop-month-grid')
     await expect(desktopGrid.locator('.ring-2.ring-brand-500').first()).toBeVisible({ timeout: 5_000 })
 

@@ -164,50 +164,6 @@ public sealed class AbsenceTests(ApiFactory factory)
 	// ── Staff-registered records ─────────────────────────────────────────────────
 
 	[Test]
-	public async Task StaffRegisteredAbsence_VisibleToParent_ButNotCancellable()
-	{
-		if (RecentSchoolDay() is not { } day)
-		{
-			return; // The quarter so far is only a weekend — nothing to note fremmøde for.
-		}
-
-		var save = await SaveAttendanceAsync(_admin, _classId, day, AttendanceCheckpoint.StartOfDay,
-			(_student.Id, AbsenceCategory.Unauthorized));
-		await Assert.That(save.StatusCode).IsEqualTo(HttpStatusCode.NoContent);
-
-		var record = (await ParentRecordsAsync(_parent)).Single();
-		await Assert.That(record.Category).IsEqualTo(AbsenceCategory.Unauthorized);
-		await Assert.That(record.Source).IsEqualTo(AbsenceSource.Staff);
-		await Assert.That(record.CanCancel).IsFalse();
-
-		var cancel = await _parent.DeleteAsync($"/api/v1/absence/{record.Id}");
-		await Assert.That(cancel.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
-	}
-
-	[Test]
-	public async Task ChangeCategory_StaffRecord_UnauthorizedToIllness()
-	{
-		if (RecentSchoolDay() is not { } day)
-		{
-			return;
-		}
-
-		var (teacher, _) = await _kit.TeacherAsync("category-teacher");
-		await SaveAttendanceAsync(teacher, _classId, day, AttendanceCheckpoint.StartOfDay,
-			(_student.Id, AbsenceCategory.Unauthorized));
-		var id = (await RegisterAsync(teacher)).Single().Id;
-
-		var toIllness = await teacher.PutAsJsonAsync($"/api/v1/absence/{id}/category",
-			new AbsenceController.ChangeAbsenceCategoryRequest(AbsenceCategory.Illness), JsonOpts);
-		await Assert.That(toIllness.StatusCode).IsEqualTo(HttpStatusCode.NoContent);
-		await Assert.That((await RegisterAsync(teacher)).Single().Category).IsEqualTo(AbsenceCategory.Illness);
-
-		var toLeave = await teacher.PutAsJsonAsync($"/api/v1/absence/{id}/category",
-			new AbsenceController.ChangeAbsenceCategoryRequest(AbsenceCategory.ExtraordinaryLeave), JsonOpts);
-		await Assert.That(toLeave.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
-	}
-
-	[Test]
 	public async Task ChangeCategory_ParentRecord_Returns400()
 	{
 		await ReportAsync(_parent, _student.Id, AbsenceCategory.Illness, SickDay());

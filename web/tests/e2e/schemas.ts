@@ -25,3 +25,20 @@ export async function createTeacher(admin: Page, name: string) {
   const email = `${name.toLowerCase().replace(/\W+/g, '-')}@testskole.dk`
   return (await api<{ id: string }>(admin, 'POST', '/staff', { name, email, role: 'Teacher' })).id
 }
+
+/** The same lektion every day, Monday to Friday, in the klasse's time slot. */
+export async function addDailyLesson(
+  admin: Page,
+  klass: { classId: string; schemaId: string; timeSlotId: string },
+  courseId: string,
+  teacherId: string
+) {
+  for (const weekday of ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']) {
+    await api(admin, 'PUT', `/classes/${klass.classId}/schemas/${klass.schemaId}/slots`, {
+      timeSlotId: klass.timeSlotId,
+      weekday,
+      courseId,
+      teacherId,
+    })
+  }
+}

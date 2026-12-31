@@ -2,64 +2,50 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { test, expect, type Page } from '@playwright/test'
+import { getISOWeek, getISOWeekYear, getPlanningDate } from '../../src/utils/isoWeek'
+import { api } from './parents'
+import { addDailyLesson, createClassWithSchema, createTeacher } from './schemas'
 
 // The lesson editor saves by itself, and "Næste" walks through the week. A silent break here means
 // teachers lose what they wrote, so this covers saving, moving on, undo and a failed save.
 
-type Kc = { token: string; updateToken: (n: number) => Promise<boolean> }
-
-async function api<T>(page: Page, path: string): Promise<T> {
-  return page.evaluate(async (path) => {
-    const kc = (window as unknown as { __keycloak: Kc }).__keycloak
-    await kc.updateToken(30)
-    const res = await fetch(`/api/v1${path}`, { headers: { Authorization: `Bearer ${kc.token}` } })
-    return res.json()
-  }, path) as Promise<T>
-}
-
-/** Monday of the week the ugeplan opens on (the coming one on a weekend), as local midnight. */
-function planningMonday(): Date {
-  const now = new Date()
-  const weekday = now.getDay()
-  const offset = weekday === 0 ? 1 : weekday === 6 ? 2 : 1 - weekday
-  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset)
-}
-
-function isoWeekOf(date: Date): { isoYear: number; isoWeek: number } {
-  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()))
-  d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7))
-  const yearStart = Date.UTC(d.getUTCFullYear(), 0, 1)
-  return {
-    isoYear: d.getUTCFullYear(),
-    isoWeek: Math.ceil(((d.getTime() - yearStart) / 86400000 + 1) / 7),
+/** Tuesday in the first week from now on where the klasse has a lektion every day, so no holidays. */
+async function schoolWeekTuesday(page: Page, classId: string): Promise<Date> {
+  const today = getPlanningDate()
+  const tuesday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - today.getDay() + 2)
+  for (let i = 0; i < 12; i++) {
+    const week = `isoYear=${getISOWeekYear(tuesday)}&isoWeek=${getISOWeek(tuesday)}`
+    const plan = await api<{ slots: unknown[] }>(page, 'GET', `/classes/${classId}/week-plan?${week}`)
+    if (plan.slots.length === 5) return tuesday
+    tuesday.setDate(tuesday.getDate() + 7)
   }
+  throw new Error('No week without holidays in the next 12 weeks')
 }
 
-/** A seeded class with at least two lektioner this week. */
-async function openClassWithLessons(page: Page) {
-  await page.setViewportSize({ width: 1280, height: 900 })
-  await page.goto('/klasser')
-  await expect(page.getByRole('heading', { name: 'Klasser' })).toBeVisible({ timeout: 15_000 })
+/**
+ * Opens the ugeplan of a new klasse with a lektion every day. The browser's clock is set to a Tuesday
+ * in a normal school week, because the page opens on the current week, which can be a holiday.
+ */
+async function openUgeplan(page: Page, { width = 1280, hour = 10 } = {}) {
+  await page.setViewportSize({ width, height: 900 })
+  await page.goto('/dashboard')
 
-  const { isoYear, isoWeek } = isoWeekOf(planningMonday())
-  const classes = await api<{ id: string }[]>(page, '/classes')
-  for (const c of classes) {
-    const plan = await api<{ isHolidayWeek: boolean; slots: { schemaSlotId: string }[] }>(
-      page,
-      `/classes/${c.id}/week-plan?isoYear=${isoYear}&isoWeek=${isoWeek}`
-    )
-    if (!plan.isHolidayWeek && plan.slots.length >= 2) {
-      await page.goto(`/klasser/${c.id}/ugeplan`)
-      await expect(page.getByTestId('weekplan-grid')).toBeVisible({ timeout: 15_000 })
-      return true
-    }
-  }
-  return false
+  const stamp = `${Date.now()}-${Math.floor(Math.random() * 1000)}`
+  const courseId = (await api<{ id: string }>(page, 'POST', '/courses', { name: `Dansk ${stamp}` })).id
+  const teacherId = await createTeacher(page, `Lærer ${stamp}`)
+  const klass = await createClassWithSchema(page, `E2E ugeplan ${stamp}`)
+  await addDailyLesson(page, klass, courseId, teacherId)
+
+  const time = await schoolWeekTuesday(page, klass.classId)
+  time.setHours(hour)
+  await page.clock.install({ time })
+  await page.goto(`/klasser/${klass.classId}/ugeplan`)
+  await expect(page.getByTestId('weekplan-grid')).toBeVisible({ timeout: 15_000 })
 }
 
 test('lesson editor saves by itself and "Næste" moves on without losing text', async ({ page }) => {
   test.setTimeout(120_000)
-  test.skip(!(await openClassWithLessons(page)), 'No class with lektioner this week.')
+  await openUgeplan(page)
 
   const first = `Første ${Date.now()}`
   const second = `Anden ${Date.now()}`
@@ -101,7 +87,7 @@ test('lesson editor saves by itself and "Næste" moves on without losing text', 
 
 test('a failed save keeps the text and the dialog, and "Prøv igen" saves it', async ({ page }) => {
   test.setTimeout(120_000)
-  test.skip(!(await openClassWithLessons(page)), 'No class with lektioner this week.')
+  await openUgeplan(page)
 
   const text = `Må ikke forsvinde ${Date.now()}`
   await page.route('**/week-plan/slots**', (route) =>
@@ -130,7 +116,7 @@ test('file picker uploads and ticks a file, and a too big file only stops itself
   page,
 }) => {
   test.setTimeout(120_000)
-  test.skip(!(await openClassWithLessons(page)), 'No class with lektioner this week.')
+  await openUgeplan(page)
 
   // Sparse, so nothing is really written. The limit is checked before any upload starts.
   const tooBig = path.join(os.tmpdir(), `for-stor-${Date.now()}.pdf`)
@@ -163,7 +149,7 @@ test('a file that uploads but does not attach says so, and "Prøv igen" does not
   page,
 }) => {
   test.setTimeout(120_000)
-  test.skip(!(await openClassWithLessons(page)), 'No class with lektioner this week.')
+  await openUgeplan(page)
 
   let uploads = 0
   page.on('request', (r) => {
@@ -233,8 +219,7 @@ test('an upload that stalls fails with "Prøv igen" instead of locking the picke
   page,
 }) => {
   test.setTimeout(120_000)
-  await page.clock.install()
-  test.skip(!(await openClassWithLessons(page)), 'No class with lektioner this week.')
+  await openUgeplan(page)
 
   const isUpload = (r: { method: () => string; url: () => string }) =>
     r.method() === 'PUT' && !r.url().includes('/api/')
@@ -270,7 +255,7 @@ test('an upload that stalls fails with "Prøv igen" instead of locking the picke
 
 test('the lesson dialog works with only the keyboard', async ({ page }) => {
   test.setTimeout(120_000)
-  test.skip(!(await openClassWithLessons(page)), 'No class with lektioner this week.')
+  await openUgeplan(page)
   const slot = page.locator('[data-testid^="weekplan-slot-"]').first()
   const dialog = page.getByRole('dialog')
   const description = page.getByTestId('lesson-description')
@@ -313,7 +298,7 @@ test('the lesson dialog works with only the keyboard', async ({ page }) => {
 
 test('the ugeplan week dropdown opens the chosen week, and the list stays put', async ({ page }) => {
   test.setTimeout(60_000)
-  test.skip(!(await openClassWithLessons(page)), 'No class with lektioner this week.')
+  await openUgeplan(page)
   const week = page.getByTestId('week-jump')
 
   const first = await week.locator('option').first().getAttribute('value')
@@ -351,30 +336,14 @@ test('week and year dropdowns jump without stepping', async ({ page }) => {
 })
 
 test.describe('parent view opens on the right day', () => {
-  async function openPreview(page: Page, at: Date) {
-    await page.clock.setFixedTime(at)
-    await page.setViewportSize({ width: 375, height: 800 })
-    await page.goto('/klasser')
-    await expect(page.getByRole('heading', { name: 'Klasser' })).toBeVisible({ timeout: 15_000 })
-    const classes = await api<{ id: string }[]>(page, '/classes')
-    const { isoYear, isoWeek } = isoWeekOf(planningMonday())
-    const plan = await api<{ isHolidayWeek: boolean }>(
-      page,
-      `/classes/${classes[0].id}/week-plan?isoYear=${isoYear}&isoWeek=${isoWeek}`
-    )
-    await page.goto(`/klasser/${classes[0].id}/ugeplan`)
+  async function openPreview(page: Page, hour: number) {
+    await openUgeplan(page, { width: 375, hour })
     await page.getByTestId('parent-preview-toggle').click({ timeout: 15_000 })
     await expect(page.getByTestId('parent-preview')).toBeVisible()
-    return plan.isHolidayWeek
-  }
-
-  const tuesdayAt = (hour: number) => {
-    const monday = planningMonday()
-    return new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 1, hour)
   }
 
   test('before 15:00 it is today', async ({ page }) => {
-    test.skip(await openPreview(page, tuesdayAt(14)), 'This week is a holiday week.')
+    await openPreview(page, 14)
     const tab = page.getByTestId('weekplan-day-toggle-Tuesday')
     await expect(tab).toBeVisible()
     await expect(tab).toHaveAttribute('aria-selected', 'true')
@@ -383,7 +352,7 @@ test.describe('parent view opens on the right day', () => {
   })
 
   test('from 15:00 it is the next school day', async ({ page }) => {
-    test.skip(await openPreview(page, tuesdayAt(16)), 'This week is a holiday week.')
+    await openPreview(page, 16)
     const tab = page.getByTestId('weekplan-day-toggle-Wednesday')
     await expect(tab).toBeVisible()
     await expect(tab).toHaveAttribute('aria-selected', 'true')
@@ -415,7 +384,7 @@ test('"Foreslå indhold" fills the lesson, and the suggestion saves like typed t
     sent.push(route.request().postDataJSON())
     return route.fulfill({ json: { description, lektier: 'Læs s. 20-24.', limitedHistory: true } })
   })
-  test.skip(!(await openClassWithLessons(page)), 'No class with lektioner this week.')
+  await openUgeplan(page)
   page.on('dialog', (dialog) => void dialog.accept())
 
   await page.locator('[data-testid^="weekplan-slot-"]').first().click()

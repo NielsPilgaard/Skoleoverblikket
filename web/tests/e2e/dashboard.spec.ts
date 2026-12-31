@@ -83,10 +83,16 @@ test.describe('Admin dashboard — quick actions and alerts', () => {
   })
 
   test('vacation window alert tile is absent when no window is open', async ({ page }) => {
-    const windows = await apiFetch(page, { url: '/api/v1/vacation-registration', method: 'GET' })
-    const openWindows = (windows.body as { id: string; isOpen: boolean }[] | null)?.filter((w) => w.isOpen) ?? []
-    test.skip(openWindows.length > 0, 'Tenant currently has an open vacation window — not a clean baseline')
+    // Other specs open windows in the same school, so the answer is stubbed. An alert that does show
+    // proves the alerts have loaded.
+    await page.route('**/stats/dashboard', async (route) => {
+      const response = await route.fetch()
+      const json = { ...(await response.json()), openVacationWindow: null, unreadMessageCount: 1 }
+      await route.fulfill({ response, json })
+    })
+    await page.reload()
 
+    await expect(page.getByTestId('dashboard-alerts')).toBeVisible({ timeout: 15_000 })
     await expect(page.getByTestId('alert-vacation-window')).toHaveCount(0)
   })
 
