@@ -19,8 +19,8 @@ Today, `VikarController` assignment is entirely opt-in — nothing records wheth
 **Prerequisite met: task 38 is built** ([38-teacher-report-abscence.md](completed/38-teacher-report-abscence.md)). It shipped differently from the proposal below, so read this first:
 
 - `StaffAbsence` exists as proposed (`Models/StaffAbsence.cs`, owned by `StaffAbsenceService`).
-- There is **no `VikarAssignment` table**. Vikar cover per lektion and date is stored on the existing `WeekPlanSlot.SubstituteTeacherId` / `SubstituteAideId` (one `WeekPlanSlot` per klasse, ISO week and `SchemaSlot`, which is one date). Teacher and aide seats are covered separately.
-- Affected lektioner and their cover: `StaffAbsenceService.GetDetailAsync` (`GET /api/v1/staff-absences/{id}`), which lists each affected `(Date, SchemaSlotId, Seat)` with its current substitute. Derive "uncovered" from that: an affected seat on a past school day with no substitute on the matching `WeekPlanSlot`.
+- There is **no `VikarAssignment` table**. Vikar cover per lektion and date is stored on the existing `WeekPlanSlot.Substitutes` (one `WeekPlanSlot` per klasse, ISO week and `SchemaSlot`, which is one date). Each absent person on the lektion is covered separately.
+- Affected lektioner and their cover: `StaffAbsenceService.GetDetailAsync` (`GET /api/v1/staff-absences/{id}`), which lists each affected `(Date, SchemaSlotId)` with the current substitute for the absent person. Derive "uncovered" from that: an affected lektion on a past school day with no substitute for them on the matching `WeekPlanSlot`, and nobody else on the lektion was there (see [Defaults](#defaults-not-discussed-with-niels)).
 
 The sections below still describe the original proposal.
 
@@ -101,4 +101,4 @@ Apply the same rule to any UI copy, tooltip, or label introduced here.
 ## Defaults (not discussed with Niels)
 
 - A vikar registered after the date still counts as cover. Only whether one is registered matters, not when.
-- A lektion counts once, however many absences affect it. It counts as uden vikar when the teacher's seat has no substitute. A missing aide alone doesn't count, because the lektion was taught.
+- A lektion counts once, however many absences affect it. It counts as uden vikar when an absent person has no substitute and nobody else on it was there. If one of several people is missing, the lektion was still taught.

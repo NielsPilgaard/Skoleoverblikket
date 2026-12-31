@@ -8,14 +8,16 @@ import {
   postApiV1SchoolsLogoMutation,
   getApiV1TimeSlotTemplateOptions,
   getApiV1TimeSlotTemplateQueryKey,
+  postApiV1TimeSlotTemplateRestoreMutation,
   putApiV1TimeSlotTemplateMutation,
 } from '../api/generated/@tanstack/react-query.gen'
 import { DeleteLessonsDialog } from '../components/DeleteLessonsDialog'
+import { RemovedSubstitutesNotice } from '../components/substitute/RemovedSubstitutesNotice'
 import { TimeInput } from '../components/TimeInput'
 import { LessonDurationSlider } from '../components/LessonDurationSlider'
 import { usePageTitle } from '../hooks/usePageTitle'
 import { lostLessons, problemDetail } from '../lib/problem'
-import type { UpsertTimeSlotTemplateRequest } from '../api/client'
+import type { RemovedSubstituteDto, UpsertTimeSlotTemplateRequest } from '../api/client'
 
 interface TimeSlotTemplateDto {
   id: string
@@ -288,6 +290,7 @@ function SkoledagCard() {
   } | null>(null)
   const [restoreError, setRestoreError] = useState<string | null>(null)
   const [restoreSuccess, setRestoreSuccess] = useState(false)
+  const [removedSubstitutes, setRemovedSubstitutes] = useState<RemovedSubstituteDto[]>([])
 
   useEffect(() => {
     if (template !== undefined && !initialized) {
@@ -330,12 +333,10 @@ function SkoledagCard() {
   })
 
   const restoreMutation = useMutation({
-    mutationFn: async () => {
-      const { api } = await import('../api/client')
-      return api.post<void>('/time-slot-template/restore', null)
-    },
-    onSuccess: async () => {
+    ...postApiV1TimeSlotTemplateRestoreMutation(),
+    onSuccess: async (removed) => {
       setRestoreError(null)
+      setRemovedSubstitutes(removed)
       setInitialized(false)
       await qc.refetchQueries({ queryKey: getApiV1TimeSlotTemplateQueryKey() })
       qc.invalidateQueries()
@@ -343,13 +344,7 @@ function SkoledagCard() {
       setTimeout(() => setRestoreSuccess(false), 4000)
     },
     onError: (err) => {
-      const detail =
-        err && typeof err === 'object' && 'detail' in err
-          ? (err as { detail: string }).detail
-          : err instanceof Error
-            ? err.message
-            : 'Gendannelse mislykkedes. Prøv igen.'
-      setRestoreError(detail)
+      setRestoreError(problemDetail(err) ?? 'Gendannelse mislykkedes. Prøv igen.')
       setRestoreSuccess(false)
     },
   })
@@ -492,7 +487,8 @@ function SkoledagCard() {
               {saveMutation.isPending ? 'Gemmer...' : 'Gem ændringer'}
             </button>
             <button
-              onClick={() => restoreMutation.mutate()}
+              onClick={() => restoreMutation.mutate({})}
+              data-testid="school-day-restore"
               disabled={restoreMutation.isPending}
               className="px-4 py-2 text-sm text-gray-600 border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             >
@@ -501,6 +497,11 @@ function SkoledagCard() {
             {restoreError && <p className="text-sm text-red-600">{restoreError}</p>}
             {restoreSuccess && <p className="text-sm text-green-600">Ændringen er fortrydet.</p>}
           </div>
+          <RemovedSubstitutesNotice
+            substitutes={removedSubstitutes}
+            onClose={() => setRemovedSubstitutes([])}
+            testId="school-day-removed-substitutes"
+          />
         </div>
       </div>
 

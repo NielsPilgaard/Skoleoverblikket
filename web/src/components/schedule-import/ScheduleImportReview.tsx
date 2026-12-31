@@ -17,13 +17,11 @@ const REASONS: Record<LeftOutReason, string> = {
   Weekend: 'ligger i weekenden',
   NoTime: 'passer ikke med klassens egne lektionstider',
   Parallel: 'ligger samtidig med en anden lektion i klassen',
-  ExtraTeacher: 'har flere lærere, og skemaet viser kun én lærer og én pædagog',
 }
 
 const RESOURCES: Record<string, string> = {
-  TeacherDoubleBooked: 'Lærer',
+  StaffDoubleBooked: 'Medarbejder',
   RoomDoubleBooked: 'Lokale',
-  AideDoubleBooked: 'Pædagog',
 }
 
 const shortDate = (iso: string) =>
@@ -33,8 +31,7 @@ const lessonText = (l: ScheduleImportLessonDto) =>
   [
     `${weekdayLabel(l.weekday)} ${l.startTime.slice(0, 5)}`,
     l.courseName,
-    l.teacherName,
-    l.aideName,
+    (l.staffNames ?? []).join(', '),
     l.roomName,
   ]
     .filter(Boolean)
@@ -207,7 +204,7 @@ export function ScheduleImportReview({
           className="rounded-xl border border-gray-200 bg-white"
         >
           <summary className="px-4 py-3 min-h-11 cursor-pointer text-sm font-semibold text-gray-900">
-            {pluralize(leftOut.length, 'lektion', 'lektioner')} kommer ikke helt med
+            {pluralize(leftOut.length, 'lektion', 'lektioner')} kommer ikke med
           </summary>
           <ul className="px-4 pb-4 text-sm text-gray-700 space-y-1">
             {leftOut.map((l, i) => (

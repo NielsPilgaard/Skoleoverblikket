@@ -12,28 +12,13 @@ namespace Skoleoverblikket.Api.Controllers;
 [ApiController]
 [Route("api/v1/reports")]
 [Authorize(Roles = Roles.Admin)]
-public sealed class ReportsController(ExcelReportBuilder excel, UvmTimetableService timetable, AppDbContext db) : ControllerBase
+public sealed class ReportsController(ExcelReportBuilder excel, ScheduleService schedules, UvmTimetableService timetable, AppDbContext db) : ControllerBase
 {
 	/// <summary>GET /api/v1/reports/hours/staff.xlsx</summary>
 	[HttpGet("hours/staff.xlsx")]
 	public async Task<IActionResult> GetStaffHoursXlsx(CancellationToken cancellationToken)
 	{
-		var activeSlots = await excel.GetActiveSlotsAsync(cancellationToken);
-
-		var teacherHours = activeSlots
-			.GroupBy(s => (s.TeacherId, s.Teacher.Name, s.Teacher.Role))
-			.Select(g => (g.Key.Name,
-				 g.Key.Role,
-				Hours: Math.Round(g.Sum(s => (s.TimeSlot.EndTime - s.TimeSlot.StartTime).TotalHours), 2)));
-
-		var aideHours = activeSlots
-			.Where(s => s.AideId.HasValue)
-			.GroupBy(s => (AideId: s.AideId!.Value, s.Aide!.Name, s.Aide.Role))
-			.Select(g => (g.Key.Name,
-				 g.Key.Role,
-				Hours: Math.Round(g.Sum(s => (s.TimeSlot.EndTime - s.TimeSlot.StartTime).TotalHours), 2)));
-
-		var rows = teacherHours.Concat(aideHours).OrderBy(r => r.Name).ToList();
+		var rows = await schedules.GetHoursPerStaffAsync(cancellationToken);
 
 		using var wb = new XLWorkbook();
 		var ws = wb.AddWorksheet("Timer pr. medarbejder");
@@ -44,7 +29,7 @@ public sealed class ReportsController(ExcelReportBuilder excel, UvmTimetableServ
 
 		for (var i = 0; i < rows.Count; i++)
 		{
-			ws.Cell(i + 2, 1).Value = rows[i].Name;
+			ws.Cell(i + 2, 1).Value = rows[i].StaffName;
 			ws.Cell(i + 2, 2).Value = ExcelReportBuilder.RoleLabel(rows[i].Role);
 			ws.Cell(i + 2, 3).Value = rows[i].Hours;
 		}
@@ -103,7 +88,7 @@ public sealed class ReportsController(ExcelReportBuilder excel, UvmTimetableServ
 				Start: s.TimeSlot.StartTime.ToString("HH:mm"),
 				End: s.TimeSlot.EndTime.ToString("HH:mm"),
 				Course: s.Course.Name,
-				Teacher: s.Teacher.Name,
+				Staff: string.Join(", ", s.Staff.OrderBy(t => t.Position).Select(t => t.Staff.Name)),
 				Room: s.Room?.Name ?? string.Empty))
 			.ToList();
 
@@ -114,7 +99,7 @@ public sealed class ReportsController(ExcelReportBuilder excel, UvmTimetableServ
 		ws.Cell(1, 3).Value = "Start";
 		ws.Cell(1, 4).Value = "Slut";
 		ws.Cell(1, 5).Value = "Fag";
-		ws.Cell(1, 6).Value = "Lærer";
+		ws.Cell(1, 6).Value = "Personale";
 		ws.Cell(1, 7).Value = "Lokale";
 		ExcelReportBuilder.StyleHeader(ws.Row(1));
 
@@ -125,7 +110,7 @@ public sealed class ReportsController(ExcelReportBuilder excel, UvmTimetableServ
 			ws.Cell(i + 2, 3).Value = rows[i].Start;
 			ws.Cell(i + 2, 4).Value = rows[i].End;
 			ws.Cell(i + 2, 5).Value = rows[i].Course;
-			ws.Cell(i + 2, 6).Value = rows[i].Teacher;
+			ws.Cell(i + 2, 6).Value = rows[i].Staff;
 			ws.Cell(i + 2, 7).Value = rows[i].Room;
 		}
 

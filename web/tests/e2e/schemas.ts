@@ -38,7 +38,7 @@ export async function addDailyLesson(
       timeSlotId: klass.timeSlotId,
       weekday,
       courseId,
-      teacherId,
+      staffIds: [teacherId],
     })
   }
 }

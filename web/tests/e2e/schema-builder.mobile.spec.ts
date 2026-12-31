@@ -17,7 +17,7 @@ test('a lærer sees their lektion on a phone without sideways scrolling', async 
     timeSlotId: klass.timeSlotId,
     weekday: 'Wednesday',
     courseId,
-    teacherId: me.id,
+    staffIds: [me.id],
   })
 
   await page.goto('/mig/skema')

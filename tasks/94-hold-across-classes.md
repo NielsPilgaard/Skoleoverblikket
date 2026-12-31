@@ -18,7 +18,7 @@ Small friskoler samlæser a lot: 1.–2. klasse together for idræt, 7.–9. kla
 
 ## Context
 
-- `SchemaSlot`: `SchemaId`, `TimeSlotId`, `Weekday`, `CourseId`, `TeacherId`, optional `RoomId` and `AideId`.
+- `SchemaSlot`: `SchemaId`, `TimeSlotId`, `Weekday`, `CourseId`, optional `RoomId`, and the people on it in `SchemaSlotStaff`.
 - `ConflictDetectionService` checks teacher, room, aide and substitute double-bookings across klasser.
 - Time slots can differ per schema (time slot inheritance, see [SCHEMA_FEATURES.md](../docs/SCHEMA_FEATURES.md)). A shared lektion needs the klasser to share that time slot, or a rule for when they don't.
 - `ReportsController` hours reports, `WeekPlanSlot` (per klasse), vikar cover and Stå mål med all assume one lektion = one klasse. Each must handle a shared lektion: hours count once, but Stå mål med counts for each klasse.

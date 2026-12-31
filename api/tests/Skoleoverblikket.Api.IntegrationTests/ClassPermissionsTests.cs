@@ -83,7 +83,7 @@ public sealed class ClassPermissionsTests(ApiFactory factory)
 
 		var response = await _adminClient.PutAsJsonAsync(
 			$"/api/v1/classes/{klass.Id}/schemas/{schema.Id}/slots",
-			new { timeSlotId = timeSlot.Id, weekday = 1, courseId = course.Id, teacherId = teacher.Id });
+			new { timeSlotId = timeSlot.Id, weekday = 1, courseId = course.Id, staffIds = new[] { teacher.Id } });
 
 		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.OK);
 	}

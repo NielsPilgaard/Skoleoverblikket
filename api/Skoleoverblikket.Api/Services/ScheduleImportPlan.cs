@@ -2,7 +2,7 @@ using Skoleoverblikket.Api.Models;
 
 namespace Skoleoverblikket.Api.Services;
 
-/// <summary>Why a lektion in the file, or one of its lærere, isn't in the skema after an import.</summary>
+/// <summary>Why a lektion in the file isn't in the skema after an import.</summary>
 public enum LeftOutReason
 {
 	NoCourse,
@@ -14,9 +14,6 @@ public enum LeftOutReason
 
 	/// <summary>The klasse has another lektion at the same time, and a skema holds one.</summary>
 	Parallel,
-
-	/// <summary>The lektion is there, but with another lærer: it holds one lærer and one pædagog.</summary>
-	ExtraTeacher,
 }
 
 /// <summary>
@@ -31,7 +28,7 @@ public static class ScheduleImportPlan
 	public sealed record Row(ScheduleRow Source, Guid? CourseId, Person? Teacher, Guid? RoomId, Guid? TimeSlotId);
 
 	public sealed record Existing(
-		Guid Id, DayOfWeek Weekday, Guid TimeSlotId, Guid CourseId, Guid TeacherId, Guid? RoomId, Guid? AideId, string? ExternalKey);
+		Guid Id, DayOfWeek Weekday, Guid TimeSlotId, Guid CourseId, Guid? RoomId, string? ExternalKey, IReadOnlyList<Person> Staff);
 
 	/// <param name="Current">The lektion the klasse already has, null for a new one.</param>
 	/// <param name="Period">The lesson number in the file, to find the same lektion in other klasser.</param>
@@ -40,12 +37,18 @@ public static class ScheduleImportPlan
 		public bool IsMoved => Current is not null && (Current.Weekday, Current.TimeSlotId) != (Lesson.Weekday, Lesson.TimeSlotId);
 
 		public bool IsChanged => IsMoved || (Current is not null
-			&& (Current.CourseId, Current.TeacherId, Current.RoomId, Current.AideId)
-				!= (Lesson.CourseId, Lesson.TeacherId, Lesson.RoomId, Lesson.AideId));
+			&& ((Current.CourseId, Current.RoomId) != (Lesson.CourseId, Lesson.RoomId)
+				|| !Current.Staff.Select(p => p.Id).ToHashSet().SetEquals(Lesson.StaffIds)));
+
+		/// <summary>Those on the lektion today who are no longer on it afterwards.</summary>
+		public IEnumerable<Person> Leavers => Current?.Staff.Where(p => !Lesson.StaffIds.Contains(p.Id)) ?? [];
 	}
 
 	public sealed record Result(
 		IReadOnlyList<Planned> Lessons, IReadOnlyList<Existing> Removed, IReadOnlyList<(Row Row, LeftOutReason Reason)> LeftOut);
+
+	/// <param name="Roles">The roles of those the file puts on it.</param>
+	private sealed record FileLesson(SchemaImportLesson Lesson, int Period, IReadOnlySet<StaffRole> Roles);
 
 	public static Result Create(IReadOnlyList<Row> rows, IReadOnlyList<Existing> existing)
 	{
@@ -68,24 +71,28 @@ public static class ScheduleImportPlan
 		}
 
 		var existingByCell = existing.GroupBy(e => (e.Weekday, e.TimeSlotId)).ToDictionary(g => g.Key, g => g.First());
-		var lessons = new List<(SchemaImportLesson Lesson, int Period)>();
+		var lessons = new List<FileLesson>();
 		foreach (var cell in usable.GroupBy(r => (r.Source.Weekday, TimeSlotId: r.TimeSlotId!.Value)))
 		{
 			var candidates = new List<(SchemaImportLesson Lesson, List<Row> Rows)>();
 			foreach (var sameLesson in cell.GroupBy(r => (r.Source.LessonKey, r.CourseId)).Select(g => g.ToList()))
 			{
-				var staff = sameLesson.Select(r => r.Teacher).OfType<Person>().DistinctBy(p => p.Id).ToList();
-				var teacher = staff.Find(p => p.Role != StaffRole.Aide) ?? staff.FirstOrDefault();
-				if (teacher is null)
+				// The first is the one shown first, which is a lærer when there is one.
+				var staffIds = sameLesson.Select(r => r.Teacher).OfType<Person>()
+					.OrderBy(p => p.Role == StaffRole.Aide)
+					.Select(p => p.Id)
+					.Distinct()
+					.ToList();
+				if (staffIds.Count == 0)
 				{
 					leftOut.Add((sameLesson[0], LeftOutReason.NoTeacher));
 					continue;
 				}
 
-				var aide = staff.Find(p => p.Role == StaffRole.Aide && p.Id != teacher.Id);
 				candidates.Add((new SchemaImportLesson(
-					null, cell.Key.Weekday, cell.Key.TimeSlotId, sameLesson[0].CourseId!.Value, teacher.Id,
-					sameLesson.Select(r => r.RoomId).FirstOrDefault(id => id is not null), aide?.Id, sameLesson[0].Source.LessonKey), sameLesson));
+					null, cell.Key.Weekday, cell.Key.TimeSlotId, sameLesson[0].CourseId!.Value,
+					sameLesson.Select(r => r.RoomId).FirstOrDefault(id => id is not null), sameLesson[0].Source.LessonKey,
+					staffIds), sameLesson));
 			}
 
 			if (candidates.Count == 0)
@@ -96,11 +103,9 @@ public static class ScheduleImportPlan
 			// The one already in the skema stays, so importing the same file again changes nothing.
 			var currentKey = existingByCell.GetValueOrDefault(cell.Key)?.ExternalKey;
 			var chosen = Math.Max(0, candidates.FindIndex(c => currentKey is not null && c.Lesson.ExternalKey == currentKey));
-			lessons.Add((candidates[chosen].Lesson, candidates[chosen].Rows[0].Source.Period));
-			leftOut.AddRange(candidates[chosen].Rows
-				.Where(r => r.Teacher is { } p && p.Id != candidates[chosen].Lesson.TeacherId && p.Id != candidates[chosen].Lesson.AideId)
-				.DistinctBy(r => r.Teacher!.Id)
-				.Select(r => (r, LeftOutReason.ExtraTeacher)));
+			lessons.Add(new FileLesson(
+				candidates[chosen].Lesson, candidates[chosen].Rows[0].Source.Period,
+				candidates[chosen].Rows.Select(r => r.Teacher).OfType<Person>().Select(p => p.Role).ToHashSet()));
 			leftOut.AddRange(candidates.Where((_, i) => i != chosen).Select(c => (c.Rows[0], LeftOutReason.Parallel)));
 		}
 
@@ -114,7 +119,7 @@ public static class ScheduleImportPlan
 	/// In that order, two lektioner of the same fag that swap times each keep their own ugeplan.
 	/// </summary>
 	private static (List<Planned> Planned, List<Existing> Removed) Match(
-		List<(SchemaImportLesson Lesson, int Period)> lessons, IReadOnlyList<Existing> existing)
+		List<FileLesson> lessons, IReadOnlyList<Existing> existing)
 	{
 		var free = existing.OrderBy(e => e.Weekday).ToList();
 		var matches = new Existing?[lessons.Count];
@@ -135,22 +140,33 @@ public static class ScheduleImportPlan
 			}
 		}
 
-		return ([.. lessons.Select((l, i) => new Planned(Keep(l.Lesson, matches[i]), matches[i], l.Period))], free);
+		return ([.. lessons.Select((l, i) => new Planned(Keep(l, matches[i]), matches[i], l.Period))], free);
 	}
 
 	/// <summary>
 	/// A file without a lokale or pædagog says nothing about them, so what was added here stays. Like the other
-	/// imports: an empty cell never clears a field.
+	/// imports: an empty cell never clears a field. It does say who the lærere are, so one it no longer has goes away,
+	/// and so does a pædagog when it names another one.
 	/// </summary>
-	private static SchemaImportLesson Keep(SchemaImportLesson lesson, Existing? current) =>
-		current is null
-			? lesson
-			: lesson with
-			{
-				ExistingSlotId = current.Id,
-				RoomId = lesson.RoomId ?? current.RoomId,
-				AideId = lesson.AideId ?? (current.AideId == lesson.TeacherId ? null : current.AideId),
-			};
+	private static SchemaImportLesson Keep(FileLesson fromFile, Existing? current)
+	{
+		var lesson = fromFile.Lesson;
+		if (current is null)
+		{
+			return lesson;
+		}
+
+		var added = current.Staff.Where(p => p.Role != StaffRole.Teacher && !fromFile.Roles.Contains(p.Role)).Select(p => p.Id);
+		var staffIds = lesson.StaffIds.Concat(added).Distinct().ToList();
+		var currentIds = current.Staff.Select(p => p.Id).ToList();
+		return lesson with
+		{
+			ExistingSlotId = current.Id,
+			RoomId = lesson.RoomId ?? current.RoomId,
+			// The same people keep the order they were given here.
+			StaffIds = staffIds.ToHashSet().SetEquals(currentIds) ? currentIds : staffIds,
+		};
+	}
 
 	private static bool IsSameCell(SchemaImportLesson lesson, Existing existing) =>
 		(lesson.Weekday, lesson.TimeSlotId) == (existing.Weekday, existing.TimeSlotId);

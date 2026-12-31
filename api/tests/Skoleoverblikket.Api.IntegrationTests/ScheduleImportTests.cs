@@ -13,6 +13,7 @@ using Skoleoverblikket.Api.IntegrationTests.Infrastructure;
 using Skoleoverblikket.Api.Models;
 using Skoleoverblikket.Api.Services;
 using Skoleoverblikket.Api.Tenancy;
+using TUnit.Assertions.Enums;
 
 namespace Skoleoverblikket.Api.IntegrationTests;
 
@@ -173,7 +174,7 @@ public sealed class ScheduleImportTests(ApiFactory factory)
 		await Assert.That(result).IsEqualTo(new ScheduleImportResult(2, 3));
 		var class4B = (await ClassesAsync()).Single(c => c.Name == "4B").Id;
 		var lessons = await ActiveLessonsAsync(class4B);
-		await Assert.That(lessons.Select(l => (l.Weekday, l.TimeSlotId, l.CourseName, l.TeacherName, l.RoomName))).IsEquivalentTo(
+		await Assert.That(lessons.Select(l => (l.Weekday, l.TimeSlotId, l.CourseName, l.Staff.Single().Name, l.RoomName))).IsEquivalentTo(
 		[
 			(DayOfWeek.Tuesday, _times[0].Id, "Tysk", "Nora Yde", (string?)"L1"),
 			(DayOfWeek.Tuesday, _times[1].Id, "Tysk", "Nora Yde", null),
@@ -206,7 +207,7 @@ public sealed class ScheduleImportTests(ApiFactory factory)
 		var after = await ActiveLessonsAsync(_class3A);
 		await Assert.That(after).IsEquivalentTo(before);
 		await Assert.That((await SchemasAsync(_class3A)).Count).IsEqualTo(1);
-		await Assert.That(after.Single(l => l.TimeSlotId == _times[0].Id).TeacherId).IsEqualTo(_lars);
+		await Assert.That(after.Single(l => l.TimeSlotId == _times[0].Id).Staff.Single().Id).IsEqualTo(_lars);
 	}
 
 	[Test]
@@ -221,14 +222,14 @@ public sealed class ScheduleImportTests(ApiFactory factory)
 		// Dansk gets another lærer, matematik another time.
 		var request = new ScheduleImportRequest(Schedule(["12;3A;LK;DA;;1;1", "13;3A;LK;MA;;4;2"]), Today, []);
 		var klasse = (await PreviewAsync(request)).Classes.Single();
-		await Assert.That(klasse.Changed.Select(c => (c.Before.TeacherName, c.After.TeacherName, c.After.Weekday))).IsEquivalentTo(
+		await Assert.That(klasse.Changed.Select(c => (c.Before.StaffNames.Single(), c.After.StaffNames.Single(), c.After.Weekday))).IsEquivalentTo(
 			[("Mette Holm Jensen", "Lars Krog", DayOfWeek.Monday), ("Lars Krog", "Lars Krog", DayOfWeek.Thursday)]);
 		await Assert.That(klasse.Added.Count + klasse.Removed.Count).IsEqualTo(0);
 		await Assert.That(klasse.NewSchemaFrom).IsNull();
 		await ApplyAsync(request);
 
 		var after = await ActiveLessonsAsync(_class3A);
-		await Assert.That(after.Single(l => l.Id == dansk.Id).TeacherId).IsEqualTo(_lars);
+		await Assert.That(after.Single(l => l.Id == dansk.Id).Staff.Single().Id).IsEqualTo(_lars);
 		var moved = after.Single(l => l.Id == matematik.Id);
 		await Assert.That((moved.Weekday, moved.TimeSlotId)).IsEqualTo((DayOfWeek.Thursday, _times[1].Id));
 		await Assert.That((await WeekPlanAsync(_class3A, LaterMonday)).Slots.Single(s => s.SchemaSlotId == matematik.Id).Description)
@@ -260,7 +261,7 @@ public sealed class ScheduleImportTests(ApiFactory factory)
 		await WriteWeekPlanAsync(_class3A, removed.Id, Today.AddDays(-14), "Gammel plan");
 		var weekPlanSlot = await WriteWeekPlanAsync(_class3A, moved.Id, LaterMonday, "Brøker");
 		(await _admin.PutAsJsonAsync(
-			$"/api/v1/week-plans/{weekPlanSlot.WeekPlanId}/slots/{weekPlanSlot.Id}/substitute", new AssignSubstituteRequest(vikar.Id, null)))
+			$"/api/v1/week-plans/{weekPlanSlot.WeekPlanId}/slots/{weekPlanSlot.Id}/substitute", new AssignSubstituteRequest(weekPlanSlot.Staff.Single().Id, vikar.Id)))
 			.EnsureSuccessStatusCode();
 
 		var request = new ScheduleImportRequest(Schedule(["13;3A;LK;MA;;5;1", "14;3A;LK;MA;;3;1"]), Today, []);
@@ -284,7 +285,7 @@ public sealed class ScheduleImportTests(ApiFactory factory)
 		await ApplyAsync(request, (await PreviewAsync(request)).LostVersion);
 		await Assert.That((await ActiveLessonsAsync(_class3A)).Select(l => l.Id)).DoesNotContain(removed.Id);
 		var movedPlan = (await WeekPlanAsync(_class3A, LaterMonday)).Slots.Single(s => s.SchemaSlotId == moved.Id);
-		await Assert.That((movedPlan.Description, movedPlan.SubstituteTeacherId)).IsEqualTo(("Brøker", (Guid?)null));
+		await Assert.That((movedPlan.Description, movedPlan.SubstituteNames.Count)).IsEqualTo(("Brøker", 0));
 	}
 
 	[Test]
@@ -324,7 +325,7 @@ public sealed class ScheduleImportTests(ApiFactory factory)
 		var thisMonday = Today.AddDays(-(((int)Today.DayOfWeek + 6) % 7));
 		var vikar = await TestDataBuilder.CreateStaffAsync(factory.Services, _tenantId, "Vera Vikar", StaffRole.Substitute);
 		var slot = await WriteWeekPlanAsync(_class3A, (await ActiveLessonsAsync(_class3A)).Single().Id, thisMonday, "Diktat");
-		(await _admin.PutAsJsonAsync($"/api/v1/week-plans/{slot.WeekPlanId}/slots/{slot.Id}/substitute", new AssignSubstituteRequest(vikar.Id, null)))
+		(await _admin.PutAsJsonAsync($"/api/v1/week-plans/{slot.WeekPlanId}/slots/{slot.Id}/substitute", new AssignSubstituteRequest(slot.Staff.Single().Id, vikar.Id)))
 			.EnsureSuccessStatusCode();
 
 		var lost = (await PreviewAsync(new(Schedule(["12;3A;MHJ;DA;;5;1"]), Today, []))).Lost.Single();
@@ -377,7 +378,7 @@ public sealed class ScheduleImportTests(ApiFactory factory)
 		await Assert.That(schemas.Single(s => s.ActiveToday).EndDate).IsEqualTo(LaterMonday.AddDays(-1));
 		await Assert.That(await ActiveLessonsAsync(_class3A)).IsEquivalentTo(old);
 		var newDansk = (await LessonsAsync(_class3A, newSchema.Id)).Single();
-		await Assert.That(newDansk.TeacherId).IsEqualTo(_lars);
+		await Assert.That(newDansk.Staff.Single().Id).IsEqualTo(_lars);
 		await Assert.That((await WeekPlanAsync(_class3A, LaterMonday)).Slots.Single(s => s.SchemaSlotId == newDansk.Id).Description)
 			.IsEqualTo("Ugen efter");
 		await Assert.That((await WeekPlanAsync(_class3A, LaterMonday.AddDays(-7))).Slots.Single(s => s.SchemaSlotId == oldDansk.Id).Description)
@@ -387,7 +388,7 @@ public sealed class ScheduleImportTests(ApiFactory factory)
 		await ApplyAsync(new(Schedule(["12;3A;MHJ;DA;;1;1"]), LaterMonday, []));
 		await Assert.That((await SchemasAsync(_class3A)).Count).IsEqualTo(2);
 		var corrected = (await LessonsAsync(_class3A, newSchema.Id)).Single();
-		await Assert.That((corrected.Id, corrected.TeacherId)).IsEqualTo((newDansk.Id, _mette));
+		await Assert.That((corrected.Id, corrected.Staff.Single().Id)).IsEqualTo((newDansk.Id, _mette));
 	}
 
 	[Test]
@@ -397,13 +398,97 @@ public sealed class ScheduleImportTests(ApiFactory factory)
 		var room = await TestDataBuilder.CreateRoomAsync(factory.Services, _tenantId, "Lokale 1");
 		var aide = await TestDataBuilder.CreateStaffAsync(factory.Services, _tenantId, "Pia Pædagog", StaffRole.Aide);
 		(await _admin.PutAsJsonAsync($"/api/v1/classes/{_class3A}/schemas/{schema.Id}/slots",
-			new UpsertSlotRequest(_times[0].Id, DayOfWeek.Monday, _dansk, _mette, room.Id, aide.Id))).EnsureSuccessStatusCode();
+			new UpsertSlotRequest(_times[0].Id, DayOfWeek.Monday, _dansk, room.Id, [_mette, aide.Id]))).EnsureSuccessStatusCode();
 		var byHand = (await LessonsAsync(_class3A, schema.Id)).Single();
 
 		await ApplyAsync(new(Schedule(["12;3A;LK;DA;;1;1"]), Today, []));
 
-		await Assert.That((await LessonsAsync(_class3A, schema.Id)).Single())
-			.IsEqualTo(byHand with { TeacherId = _lars, TeacherName = "Lars Krog" });
+		var imported = (await LessonsAsync(_class3A, schema.Id)).Single();
+		await Assert.That(imported).IsEqualTo(byHand with { Staff = imported.Staff });
+		await Assert.That(imported.Staff.Select(p => p.Id)).IsEquivalentTo([_lars, aide.Id], CollectionOrdering.Matching);
+	}
+
+	[Test]
+	public async Task Import_TakesAllTheTeachers_AndFollowsTheFileWhenOneLeaves()
+	{
+		var pia = await TestDataBuilder.CreateStaffAsync(factory.Services, _tenantId, "Pia Pædagog", StaffRole.Aide);
+		var two = Schedule(["12;3A;PP;DA;;1;1", "12;3A;MHJ;DA;;1;1", "12;3A;LK;DA;;1;1"]);
+		await Assert.That((await PreviewAsync(new(two, Today, []))).Classes.Single().Added.Single().StaffNames)
+			.IsEquivalentTo(["Mette Holm Jensen", "Lars Krog", "Pia Pædagog"], CollectionOrdering.Matching);
+
+		await ApplyAsync(new(two, Today, []));
+		var lesson = (await ActiveLessonsAsync(_class3A)).Single();
+		await Assert.That(lesson.Staff.Select(t => t.Id)).IsEquivalentTo([_mette, _lars, pia.Id], CollectionOrdering.Matching);
+
+		// Another order chosen here isn't a change, and the import leaves it.
+		(await _admin.PutAsJsonAsync($"/api/v1/classes/{_class3A}/schemas/{(await SchemasAsync(_class3A)).Single().Id}/slots",
+			new UpsertSlotRequest(lesson.TimeSlotId, lesson.Weekday, lesson.CourseId, null, [_lars, _mette, pia.Id]))).EnsureSuccessStatusCode();
+		await Assert.That((await PreviewAsync(new(two, Today, []))).Classes.Single().UnchangedCount).IsEqualTo(1);
+
+		await ApplyAsync(new(two, Today, []));
+		await Assert.That((await ActiveLessonsAsync(_class3A)).Single().Staff[0].Id).IsEqualTo(_lars);
+
+		// The file decides who the lærere are, but one that names no pædagog doesn't take her off.
+		var one = Schedule(["12;3A;MHJ;DA;;1;1"]);
+		var change = (await PreviewAsync(new(one, Today, []))).Classes.Single().Changed.Single();
+		await Assert.That(change.Before.StaffNames).IsEquivalentTo(["Lars Krog", "Mette Holm Jensen", "Pia Pædagog"], CollectionOrdering.Matching);
+		await Assert.That(change.After.StaffNames).IsEquivalentTo(["Mette Holm Jensen", "Pia Pædagog"], CollectionOrdering.Matching);
+		await ApplyAsync(new(one, Today, []));
+		await Assert.That((await ActiveLessonsAsync(_class3A)).Single().Staff.Select(p => p.Id)).IsEquivalentTo([_mette, pia.Id], CollectionOrdering.Matching);
+	}
+
+	[Test]
+	public async Task Import_ThatNamesAnotherAide_ReplacesTheFirst_ButKeepsAVikarAddedHere()
+	{
+		var pia = await TestDataBuilder.CreateStaffAsync(factory.Services, _tenantId, "Pia Pædagog", StaffRole.Aide);
+		var bo = await TestDataBuilder.CreateStaffAsync(factory.Services, _tenantId, "Bo Berg", StaffRole.Aide);
+		var vera = await TestDataBuilder.CreateStaffAsync(factory.Services, _tenantId, "Vera Vikar", StaffRole.Substitute);
+		await ApplyAsync(new(Schedule(["12;3A;MHJ;DA;;1;1", "12;3A;PP;DA;;1;1"]), Today, []));
+		var lesson = (await ActiveLessonsAsync(_class3A)).Single();
+		(await _admin.PutAsJsonAsync($"/api/v1/classes/{_class3A}/schemas/{(await SchemasAsync(_class3A)).Single().Id}/slots",
+			new UpsertSlotRequest(lesson.TimeSlotId, lesson.Weekday, lesson.CourseId, null, [_mette, pia.Id, vera.Id]))).EnsureSuccessStatusCode();
+
+		await ApplyAsync(new(Schedule(["12;3A;MHJ;DA;;1;1", "12;3A;BB;DA;;1;1"]), Today, []));
+
+		await Assert.That((await ActiveLessonsAsync(_class3A)).Single().Staff.Select(p => p.Id))
+			.IsEquivalentTo([_mette, bo.Id, vera.Id], CollectionOrdering.Matching);
+	}
+
+	[Test]
+	public async Task Import_TakingATeacherOffALesson_AsksBeforeTheirVikarGoes()
+	{
+		var both = Schedule(["12;3A;MHJ;DA;;1;1", "12;3A;LK;DA;;1;1"]);
+		await ApplyAsync(new(both, Today, []));
+		var lesson = (await ActiveLessonsAsync(_class3A)).Single();
+		var vikars = new[] { ("Vera Vikar", _mette), ("Viggo Vikar", _lars) };
+		var plan = await WriteWeekPlanAsync(_class3A, lesson.Id, LaterMonday, "Bliver stående");
+		foreach (var (name, absentId) in vikars)
+		{
+			var vikar = await TestDataBuilder.CreateStaffAsync(factory.Services, _tenantId, name, StaffRole.Substitute);
+			(await _admin.PutAsJsonAsync($"/api/v1/week-plans/{plan.WeekPlanId}/slots/{plan.Id}/substitute",
+				new AssignSubstituteRequest(absentId, vikar.Id))).EnsureSuccessStatusCode();
+		}
+
+		var request = new ScheduleImportRequest(Schedule(["12;3A;MHJ;DA;;1;1"]), Today, []);
+		var preview = await PreviewAsync(request);
+		var lost = preview.Lost.Single().Dates.Single();
+		await Assert.That((lost.Date, lost.HasWeekPlan, lost.Substitutes.Single())).IsEqualTo((LaterMonday, false, "Viggo Vikar"));
+		await Assert.That((await ApplyRawAsync(request)).StatusCode).IsEqualTo(HttpStatusCode.Conflict);
+		await ApplyAsync(request, preview.LostVersion);
+
+		var after = (await WeekPlanAsync(_class3A, LaterMonday)).Slots.Single(s => s.SchemaSlotId == lesson.Id);
+		await Assert.That((after.Description, after.SubstituteNames.Single())).IsEqualTo(("Bliver stående", "Vera Vikar"));
+	}
+
+	[Test]
+	public async Task Import_IntoANewSkema_TakesTheTeachersAlong()
+	{
+		await ApplyAsync(new(Schedule(["12;3A;MHJ;DA;;1;1"]), Today, []));
+		await ApplyAsync(new(Schedule(["12;3A;MHJ;DA;;1;1", "12;3A;LK;DA;;1;1"]), LaterMonday, []));
+
+		var later = (await SchemasAsync(_class3A)).Single(s => s.StartDate == LaterMonday);
+		await Assert.That((await LessonsAsync(_class3A, later.Id)).Single().Staff.Select(t => t.Id)).IsEquivalentTo([_mette, _lars]);
+		await Assert.That((await ActiveLessonsAsync(_class3A)).Single().Staff.Single().Id).IsEqualTo(_mette);
 	}
 
 	[Test]
@@ -452,7 +537,7 @@ public sealed class ScheduleImportTests(ApiFactory factory)
 		await TestDataBuilder.CreateStaffAsync(factory.Services, _tenantId, "Pia Pædagog", StaffRole.Aide);
 		var schedule = Schedule(
 		[
-			"12;3A;PP;DA;;1;1", "12;3A;MHJ;DA;;1;1", "12;3A;LK;DA;;1;1", // pædagog, lærer and one more
+			"12;3A;PP;DA;;1;1", "12;3A;MHJ;DA;;1;1", // pædagog and lærer
 			"13;3A;LK;MA;;1;1", // at the same time
 			"14;3A;;MA;;2;1", "15;3A;LK;;;2;2", "16;3A;LK;MA;;6;1",
 		]);
@@ -461,14 +546,13 @@ public sealed class ScheduleImportTests(ApiFactory factory)
 
 		await Assert.That(preview.LeftOut.Select(l => (l.Reason, l.TeacherName))).IsEquivalentTo(
 		[
-			(LeftOutReason.ExtraTeacher, "Lars Krog"),
 			(LeftOutReason.Parallel, "Lars Krog"),
 			(LeftOutReason.NoTeacher, null),
 			(LeftOutReason.NoCourse, "Lars Krog"),
 			(LeftOutReason.Weekend, (string?)"Lars Krog"),
 		]);
 		var lesson = preview.Classes.Single().Added.Single();
-		await Assert.That((lesson.CourseName, lesson.TeacherName, lesson.AideName)).IsEqualTo(("Dansk", "Mette Holm Jensen", "Pia Pædagog"));
+		await Assert.That((lesson.CourseName, string.Join(", ", lesson.StaffNames))).IsEqualTo(("Dansk", "Mette Holm Jensen, Pia Pædagog"));
 	}
 
 	[Test]
@@ -642,12 +726,12 @@ public sealed class ScheduleImportTests(ApiFactory factory)
 	private async Task<WeekPlanController.WeekPlanDto> WeekPlanAsync(Guid classId, DateOnly date) =>
 		(await _admin.GetFromJsonAsync<WeekPlanController.WeekPlanDto>(WeekPlanUrl(classId, date), Json))!;
 
-	private async Task<WeekPlanController.WeekPlanSlotDto> WriteWeekPlanAsync(Guid classId, Guid slotId, DateOnly date, string text)
+	private async Task<WeekPlanService.WeekPlanSlotDto> WriteWeekPlanAsync(Guid classId, Guid slotId, DateOnly date, string text)
 	{
 		var response = await _admin.PutAsJsonAsync(
 			WeekPlanUrl(classId, date, "/slots"), new WeekPlanController.UpsertWeekPlanSlotRequest(slotId, text, null, null), Json);
 		response.EnsureSuccessStatusCode();
-		return (await response.Content.ReadFromJsonAsync<WeekPlanController.WeekPlanSlotDto>(Json))!;
+		return (await response.Content.ReadFromJsonAsync<WeekPlanService.WeekPlanSlotDto>(Json))!;
 	}
 
 	private HttpClient Client(Guid tenantId, string subject)

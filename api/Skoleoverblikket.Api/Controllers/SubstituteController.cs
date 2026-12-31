@@ -13,7 +13,7 @@ public sealed class SubstituteController(
 {
 	/// <summary>
 	/// Returns all staff split into "free" and "busy" for the given slot. Busy = fraværende that day,
-	/// teaching an overlapping lektion, or already vikar in an overlapping lektion that week.
+	/// on an overlapping lektion, or already vikar in an overlapping lektion that week.
 	/// </summary>
 	[HttpGet("api/v1/staff/available")]
 	public async Task<ActionResult<StaffAvailabilityDto>> GetAvailable(
@@ -37,9 +37,9 @@ public sealed class SubstituteController(
 		return availability is null ? NotFound() : availability;
 	}
 
-	/// <summary>Assigns (or clears) a substitute teacher/aide on an existing week plan slot.</summary>
+	/// <summary>Assigns (or removes) the vikar for one person on an existing week plan slot.</summary>
 	[HttpPut("api/v1/week-plans/{weekPlanId:guid}/slots/{slotId:guid}/substitute")]
-	public async Task<ActionResult<SubstituteAssignmentDto>> AssignSubstitute(
+	public async Task<ActionResult> AssignSubstitute(
 		Guid weekPlanId,
 		Guid slotId,
 		[FromBody] AssignSubstituteRequest req,
@@ -56,13 +56,13 @@ public sealed class SubstituteController(
 			return Forbid();
 		}
 
-		var (result, assignment) = await substitutes.SetWeekPlanSlotSubstituteAsync(weekPlanId, slotId, req, cancellationToken);
-		return result switch
+		return await substitutes.SetWeekPlanSlotSubstituteAsync(weekPlanId, slotId, req, cancellationToken) switch
 		{
-			SetSubstituteResult.Saved => assignment!,
-			SetSubstituteResult.NotFound => NotFound(),
-			SetSubstituteResult.SamePersonBothRoles => Problem("Samme person kan ikke tildeles som både lærer og pædagog", statusCode: 400),
-			SetSubstituteResult.StaffBusy => Problem("Vikaren er optaget i samme tidsrum. Vælg en anden.", statusCode: 409),
+			AssignLessonResult.Assigned => NoContent(),
+			AssignLessonResult.LessonNotFound => NotFound(),
+			AssignLessonResult.NotOnLesson => Problem(
+				"Den, der skal have en vikar, er ikke længere på lektionen. Genindlæs siden, og prøv igen.", statusCode: 409),
+			AssignLessonResult.CandidateBusy => Problem("Vikaren er optaget i samme tidsrum. Vælg en anden.", statusCode: 409),
 			_ => Problem("Vikaren findes ikke", statusCode: 400),
 		};
 	}

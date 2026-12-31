@@ -14,6 +14,31 @@ namespace Skoleoverblikket.Api.Services;
 /// </summary>
 public sealed class WeekPlanService(AppDbContext db, ITenantContext tenant, IObjectStorage storage)
 {
+	/// <param name="Substitute">Their vikar that week. Null when they have none.</param>
+	/// <param name="HasLeft">Taken off the lektion since. Listed because the ugeplan still names their vikar.</param>
+	public record WeekPlanPersonDto(Guid Id, string Name, LessonPersonDto? Substitute, bool HasLeft);
+
+	/// <param name="SubstituteNames">Each vikar once.</param>
+	/// <param name="Staff">Who has which vikar. Empty for parents: who is away is for the school's own staff.</param>
+	public record WeekPlanSlotDto(
+		Guid Id,
+		Guid SchemaSlotId,
+		DayOfWeek Weekday,
+		Guid TimeSlotId,
+		string TimeSlotLabel,
+		TimeOnly StartTime,
+		TimeOnly EndTime,
+		Guid CourseId,
+		string CourseName,
+		Guid? OriginalCourseId,
+		string? OriginalCourseName,
+		string? Description,
+		string? Lektier,
+		IReadOnlyList<WeekPlanSlotFileDto> Files,
+		IReadOnlyList<string> SubstituteNames,
+		IReadOnlyList<WeekPlanPersonDto> Staff,
+		Guid WeekPlanId);
+
 	/// <summary>
 	/// Returns the tracked week plan for the klasse and ISO week, creating and saving it if missing.
 	/// A concurrent request creating the same row is tolerated: the unique index rejects the
@@ -79,8 +104,33 @@ public sealed class WeekPlanService(AppDbContext db, ITenantContext tenant, IObj
 	}
 
 	/// <summary>
+	/// Saves what the ugeplan says about a lektion in that week, and returns it with its files, fag and vikarer.
+	/// </summary>
+	public async Task<WeekPlanSlot> SaveContentAsync(
+		Guid classId, int isoYear, int isoWeek, Guid schemaSlotId, string? description, string? lektier, Guid? overrideCourseId,
+		CancellationToken cancellationToken)
+	{
+		var weekPlan = await GetOrCreateWeekPlanAsync(classId, isoYear, isoWeek, cancellationToken);
+		var slot = await GetOrAddSlotAsync(weekPlan, schemaSlotId, cancellationToken);
+		slot.Description = description;
+		slot.Lektier = lektier;
+		slot.OverrideCourseId = overrideCourseId;
+		slot.UpdatedAt = DateTimeOffset.UtcNow;
+		await db.SaveChangesAsync(cancellationToken);
+
+		return await db.WeekPlanSlots
+			.AsNoTracking()
+			.Include(s => s.Files).ThenInclude(f => f.SchoolFile)
+			.Include(s => s.OverrideCourse)
+			.Include(s => s.Substitutes).ThenInclude(x => x.Substitute)
+			.Include(s => s.Substitutes).ThenInclude(x => x.AbsentStaff)
+			.AsSplitQuery()
+			.FirstAsync(s => s.Id == slot.Id, cancellationToken);
+	}
+
+	/// <summary>
 	/// The lektioner the klasse's ugeplan shows for the week that starts on <paramref name="monday"/>, with their time
-	/// slot and fag: each day from the skema the klasse follows that day, or all from <paramref name="schemaId"/>.
+	/// slot, fag and staff: each day from the skema the klasse follows that day, or all from <paramref name="schemaId"/>.
 	/// </summary>
 	public async Task<List<SchemaSlot>> GetLessonsAsync(
 		Guid classId, DateOnly monday, Guid? schemaId, CancellationToken cancellationToken)
@@ -91,10 +141,62 @@ public sealed class WeekPlanService(AppDbContext db, ITenantContext tenant, IObj
 			.AsNoTracking()
 			.Include(s => s.TimeSlot)
 			.Include(s => s.Course)
+			.Include(s => s.Staff).ThenInclude(t => t.Staff)
 			.Where(s => s.Schema.ClassId == classId && schemaIds.Contains(s.SchemaId))
 			.ToListAsync(cancellationToken);
 		return lessons.FindAll(s => s.SchemaId == (schemaId ?? byDay[s.Weekday]));
 	}
+
+	/// <summary>One lektion as the ugeplan shows it. Only the school's own staff see who is away.</summary>
+	/// <param name="content">What the ugeplan says about the lektion that week. Null when nothing yet.</param>
+	public WeekPlanSlotDto ToDto(SchemaSlot lesson, WeekPlanSlot? content, Guid weekPlanId, bool forStaff)
+	{
+		var course = content?.OverrideCourse ?? lesson.Course;
+		var hasOtherCourse = content?.OverrideCourseId is not null;
+		var covers = (content?.Substitutes ?? []).ToDictionary(x => x.AbsentStaffId);
+		var onLesson = lesson.Staff
+			.OrderBy(t => t.Position)
+			.Select(t => new WeekPlanPersonDto(
+				t.StaffId, t.Staff.Name,
+				covers.Remove(t.StaffId, out var cover) ? new LessonPersonDto(cover.SubstituteId, cover.Substitute.Name) : null,
+				HasLeft: false))
+			.ToList();
+		var staff = onLesson
+			.Concat(covers.Values
+				.OrderBy(x => x.AbsentStaff.Name)
+				.Select(x => new WeekPlanPersonDto(
+					x.AbsentStaffId, x.AbsentStaff.Name, new LessonPersonDto(x.SubstituteId, x.Substitute.Name), HasLeft: true)))
+			.ToList();
+		return new WeekPlanSlotDto(
+			Id: content?.Id ?? Guid.Empty,
+			SchemaSlotId: lesson.Id,
+			Weekday: lesson.Weekday,
+			TimeSlotId: lesson.TimeSlotId,
+			TimeSlotLabel: lesson.TimeSlot.Label ?? lesson.TimeSlot.SortOrder.ToString(),
+			StartTime: lesson.TimeSlot.StartTime,
+			EndTime: lesson.TimeSlot.EndTime,
+			CourseId: course.Id,
+			CourseName: course.Name,
+			OriginalCourseId: hasOtherCourse ? lesson.CourseId : null,
+			OriginalCourseName: hasOtherCourse ? lesson.Course.Name : null,
+			Description: content?.Description,
+			Lektier: content?.Lektier,
+			Files: (content?.Files ?? [])
+				.Select(f => new WeekPlanSlotFileDto(f.Id, f.SchoolFileId, f.SchoolFile.FileName, storage.GetDownloadUrl(f.SchoolFile.StorageKey)))
+				.ToList(),
+			SubstituteNames: staff.Select(p => p.Substitute).OfType<LessonPersonDto>().DistinctBy(s => s.Id).Select(s => s.Name).ToList(),
+			Staff: forStaff ? staff : [],
+			WeekPlanId: weekPlanId);
+	}
+
+	/// <summary>Ferie and lukkedage between the dates, by start. The ugeplan has no lektioner on those days.</summary>
+	public Task<List<CalendarEntry>> GetHolidaysAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken) =>
+		db.CalendarEntries
+			.AsNoTracking()
+			.Where(e => (e.Type == CalendarEntryType.Ferie || e.Type == CalendarEntryType.Lukkedag)
+				&& e.StartDate <= to && e.EndDate >= from)
+			.OrderBy(e => e.StartDate)
+			.ToListAsync(cancellationToken);
 
 	/// <summary>
 	/// Holds what the ugeplan says about the lektioner until the transaction ends. A save under way finishes first,

@@ -7,9 +7,8 @@ namespace Skoleoverblikket.Api.Services;
 
 public enum ConflictType
 {
-	TeacherDoubleBooked,
+	StaffDoubleBooked,
 	RoomDoubleBooked,
-	AideDoubleBooked,
 	SubstituteDoubleBooked
 }
 
@@ -17,7 +16,7 @@ public record ConflictInfo(
 	ConflictType Type,
 	Guid SlotAId,
 	Guid SlotBId,
-	Guid ResourceId, // TeacherId / RoomId / AideId
+	Guid ResourceId, // Staff or room
 	string ResourceName,
 	DayOfWeek Weekday,
 	TimeOnly StartTime,
@@ -30,16 +29,15 @@ public record ConflictInfo(
 /// <summary>A lektion as the conflict check sees it, saved or not.</summary>
 public sealed record ConflictLesson(
 	Guid Id, DayOfWeek Weekday, TimeOnly StartTime, TimeOnly EndTime,
-	Guid TeacherId, string TeacherName, Guid? RoomId, string? RoomName, Guid? AideId, string? AideName,
-	string CourseName, string ClassName);
+	Guid? RoomId, string? RoomName, string CourseName, string ClassName, IReadOnlyList<LessonPersonDto> Staff);
 
 public sealed class ConflictDetectionService(AppDbContext db)
 {
 	/// <summary>
-	/// Every double-booked teacher, room or aide in the schema: two lektioner on the same weekday that overlap in
+	/// Every double-booked person or room in the schema: two lektioner on the same weekday that overlap in
 	/// clock time. Compares with the skemaer of other classes that run in the same period, not with those running
-	/// today, so next year can be planned. The class's other skemaer don't count: they are drafts or versions, and
-	/// the class only follows one at a time.
+	/// today, so next year can be planned.
+	/// The class's other skemaer don't count: they are drafts or versions, and the class only follows one at a time.
 	/// </summary>
 	public async Task<IReadOnlyList<ConflictInfo>> DetectAsync(Guid schemaId, CancellationToken cancellationToken = default)
 	{
@@ -64,9 +62,8 @@ public sealed class ConflictDetectionService(AppDbContext db)
 		}
 
 		var weekdays = own.Select(l => l.Weekday).Distinct().ToList();
-		var teacherIds = own.Select(l => l.TeacherId).Distinct().ToList();
+		var staffIds = own.SelectMany(l => l.Staff).Select(p => p.Id).Distinct().ToList();
 		var roomIds = own.Select(l => l.RoomId).OfType<Guid>().Distinct().ToList();
-		var aideIds = own.Select(l => l.AideId).OfType<Guid>().Distinct().ToList();
 		// Other classes' lektioner on days they follow that skema during this one's period.
 		var inUse = (await ActiveSchemas.LoadAsync(db, cancellationToken)).Between(schema.StartDate, schema.EndDate);
 		var others = await db.SchemaSlots
@@ -74,9 +71,8 @@ public sealed class ConflictDetectionService(AppDbContext db)
 			.Where(s => inUse.Contains(s.SchemaId)
 					 && s.Schema.ClassId != schema.ClassId
 					 && weekdays.Contains(s.Weekday)
-					 && (teacherIds.Contains(s.TeacherId)
-						 || (s.RoomId != null && roomIds.Contains(s.RoomId.Value))
-						 || (s.AideId != null && aideIds.Contains(s.AideId.Value))))
+					 && (s.Staff.Any(t => staffIds.Contains(t.StaffId))
+						 || (s.RoomId != null && roomIds.Contains(s.RoomId.Value))))
 			.Select(ToLesson)
 			.ToListAsync(cancellationToken);
 
@@ -124,19 +120,14 @@ public sealed class ConflictDetectionService(AppDbContext db)
 					continue;
 				}
 
-				if (a.TeacherId == b.TeacherId)
+				foreach (var person in a.Staff.Where(p => b.Staff.Any(other => other.Id == p.Id)))
 				{
-					conflicts.Add(Conflict(ConflictType.TeacherDoubleBooked, a, b, a.TeacherId, a.TeacherName));
+					conflicts.Add(Conflict(ConflictType.StaffDoubleBooked, a, b, person.Id, person.Name));
 				}
 
 				if (a.RoomId is { } roomId && roomId == b.RoomId)
 				{
 					conflicts.Add(Conflict(ConflictType.RoomDoubleBooked, a, b, roomId, a.RoomName));
-				}
-
-				if (a.AideId is { } aideId && aideId == b.AideId)
-				{
-					conflicts.Add(Conflict(ConflictType.AideDoubleBooked, a, b, aideId, a.AideName));
 				}
 			}
 		}
@@ -150,8 +141,7 @@ public sealed class ConflictDetectionService(AppDbContext db)
 
 	private static readonly Expression<Func<SchemaSlot, ConflictLesson>> ToLesson = s => new ConflictLesson(
 		s.Id, s.Weekday, s.TimeSlot.StartTime, s.TimeSlot.EndTime,
-		s.TeacherId, s.Teacher.Name,
 		s.RoomId, s.Room != null ? s.Room.Name : null,
-		s.AideId, s.Aide != null ? s.Aide.Name : null,
-		s.Course.Name, s.Schema.Class.Name);
+		s.Course.Name, s.Schema.Class.Name,
+		s.Staff.OrderBy(t => t.Position).Select(t => new LessonPersonDto(t.StaffId, t.Staff.Name)).ToList());
 }

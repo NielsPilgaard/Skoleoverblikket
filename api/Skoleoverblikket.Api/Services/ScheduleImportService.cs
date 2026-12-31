@@ -32,7 +32,7 @@ public sealed record ScheduleImportItemDto(
 	ScheduleImportKind Kind, string Key, string Name, ScheduleImportAction? Action, Guid? TargetId, int LessonCount);
 
 public sealed record ScheduleImportLessonDto(
-	DayOfWeek Weekday, TimeOnly StartTime, TimeOnly EndTime, string CourseName, string TeacherName, string? RoomName, string? AideName);
+	DayOfWeek Weekday, TimeOnly StartTime, TimeOnly EndTime, string CourseName, string? RoomName, IReadOnlyList<string> StaffNames);
 
 public sealed record ScheduleImportChangeDto(ScheduleImportLessonDto Before, ScheduleImportLessonDto After);
 
@@ -58,7 +58,7 @@ public sealed record LeftOutLessonDto(
 /// <param name="HasWeekPlan">The ugeplan has text, lektier, files or another fag for the lektion that day.</param>
 public sealed record LostDateDto(DateOnly Date, bool HasWeekPlan, IReadOnlyList<string> Substitutes);
 
-/// <summary>What an import deletes along with a lektion that goes away, or the vikarer of one that gets a new time.</summary>
+/// <summary>What an import deletes along with a lektion that goes away, or the vikarer of one that gets a new time or that someone is taken off.</summary>
 /// <param name="EarlierWeeks">How many past weeks of ugeplan are deleted too.</param>
 public sealed record LostContentDto(
 	string ClassName, DayOfWeek Weekday, TimeOnly StartTime, string CourseName, IReadOnlyList<LostDateDto> Dates, int EarlierWeeks);
@@ -165,7 +165,7 @@ public sealed class ScheduleImportService(
 		}
 
 		// Held from here until the commit, so nothing is written in an ugeplan after the check and deleted unseen.
-		await schemas.LockAllAsync(cancellationToken);
+		await SchemaLocks.HoldAllAsync(db, tenant.TenantId, cancellationToken);
 		var plans = await PlanAsync(request.Import, names, cancellationToken);
 		await weekPlans.LockContentAsync(FindAffected(plans).ConvertAll(a => a.Slot.Id), cancellationToken);
 		var lost = await FindLostContentAsync(plans, await LabelsAsync(names, cancellationToken), cancellationToken);
@@ -329,7 +329,8 @@ public sealed class ScheduleImportService(
 			{
 				s.SchemaId,
 				Slot = new ScheduleImportPlan.Existing(
-					s.Id, s.Weekday, s.TimeSlotId, s.CourseId, s.TeacherId, s.RoomId, s.AideId, s.ExternalKey),
+					s.Id, s.Weekday, s.TimeSlotId, s.CourseId, s.RoomId, s.ExternalKey,
+					s.Staff.OrderBy(t => t.Position).Select(t => new ScheduleImportPlan.Person(t.StaffId, t.Staff.Name, t.Staff.Role)).ToList()),
 			})
 			.ToListAsync(cancellationToken))
 			.ToLookup(s => s.SchemaId, s => s.Slot);
@@ -425,10 +426,9 @@ public sealed class ScheduleImportService(
 			sourceById.Add(id, (lesson.ExternalKey, lesson.Weekday, planned.Period));
 			own.Add((new ConflictLesson(
 				id, lesson.Weekday, time.StartTime, time.EndTime,
-				lesson.TeacherId, labels[lesson.TeacherId],
 				lesson.RoomId, Label(labels, lesson.RoomId),
-				lesson.AideId, Label(labels, lesson.AideId),
-				labels[lesson.CourseId], plan.Class.Name), plan.Current?.EndDate));
+				labels[lesson.CourseId], plan.Class.Name,
+				[.. lesson.StaffIds.Select(id => new LessonPersonDto(id, labels[id]))]), plan.Current?.EndDate));
 		}
 
 		var from = plans.Select(p => p.StartDate).Append(SchoolDayCalendar.Today()).Max();
@@ -449,10 +449,15 @@ public sealed class ScheduleImportService(
 				g.Key.Weekday, g.Key.Period, labels[g.First().Planned.Lesson.CourseId], [.. g.Select(l => l.Plan.Class.Name)]))]);
 	}
 
-	/// <summary>Lektioner that go away, and those that get a new time.</summary>
-	private static List<(ClassPlan Plan, ScheduleImportPlan.Existing Slot, bool IsRemoved)> FindAffected(List<ClassPlan> plans) =>
-		[.. plans.SelectMany(p => p.Result.Removed.Select(e => (p, e, true))
-			.Concat(p.Result.Lessons.Where(l => l.IsMoved).Select(l => (p, l.Current!, false))))];
+	/// <param name="LeaverIds">Who is taken off a lektion that keeps its time. Null when all of its vikarer go.</param>
+	private sealed record Affected(ClassPlan Plan, ScheduleImportPlan.Existing Slot, bool IsRemoved, IReadOnlySet<Guid>? LeaverIds);
+
+	/// <summary>Lektioner that go away, those that get a new time, and those someone is taken off.</summary>
+	private static List<Affected> FindAffected(List<ClassPlan> plans) =>
+		[.. plans.SelectMany(p => p.Result.Removed.Select(e => new Affected(p, e, true, null))
+			.Concat(p.Result.Lessons
+				.Where(l => l.IsMoved || l.Leavers.Any())
+				.Select(l => new Affected(p, l.Current!, false, l.IsMoved ? null : l.Leavers.Select(s => s.Id).ToHashSet()))))];
 
 	private static string? VersionOf(IReadOnlyList<LostContentDto> lost) =>
 		lost.Count == 0 ? null : Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(lost)));
@@ -477,25 +482,25 @@ public sealed class ScheduleImportService(
 				s.WeekPlan.IsoWeek,
 				HasWeekPlan = (s.Description != null && s.Description != "") || (s.Lektier != null && s.Lektier != "")
 					|| s.OverrideCourseId != null || s.Files.Any(),
-				Teacher = s.SubstituteTeacher != null ? s.SubstituteTeacher.Name : null,
-				Aide = s.SubstituteAide != null ? s.SubstituteAide.Name : null,
+				Substitutes = s.Substitutes.OrderBy(x => x.Substitute.Name).Select(x => new { x.AbsentStaffId, x.Substitute.Name }).ToList(),
 			})
 			.ToListAsync(cancellationToken))
 			.ToLookup(s => s.SchemaSlotId);
 
 		var lost = new List<LostContentDto>();
-		foreach (var (plan, slot, isRemoved) in affected)
+		foreach (var (plan, slot, isRemoved, leaverIds) in affected)
 		{
 			var days = content[slot.Id]
 				.Select(c => new LostDateDto(
 					DateOnly.FromDateTime(ISOWeek.ToDateTime(c.IsoYear, c.IsoWeek, slot.Weekday)),
 					isRemoved && c.HasWeekPlan,
-					[.. new[] { c.Teacher, c.Aide }.OfType<string>()]))
+					[.. c.Substitutes.Where(x => leaverIds?.Contains(x.AbsentStaffId) != false).Select(x => x.Name)]))
 				.Where(d => d.HasWeekPlan || d.Substitutes.Count > 0)
 				.OrderBy(d => d.Date)
 				.ToList();
 			// A moved lektion loses this week's vikarer from Monday on, see SubstituteService.ClearFromThisWeekAsync.
-			var from = !plan.InPlace ? plan.StartDate : isRemoved ? today : monday;
+			// Someone taken off it only loses theirs from today on, see SubstituteService.ClearForLeaversAsync.
+			var from = !plan.InPlace ? plan.StartDate : isRemoved || leaverIds is not null ? today : monday;
 			var dates = days.Where(d => d.Date >= from).ToList();
 			var earlier = isRemoved && plan.InPlace ? days.Count - dates.Count : 0;
 			if (dates.Count > 0 || earlier > 0)
@@ -571,11 +576,11 @@ public sealed class ScheduleImportService(
 
 	private static ScheduleImportClassDto ToDto(ClassPlan plan, Dictionary<Guid, string> labels)
 	{
-		ScheduleImportLessonDto Show(DayOfWeek weekday, Guid timeSlotId, Guid courseId, Guid teacherId, Guid? roomId, Guid? aideId) => new(
+		ScheduleImportLessonDto Show(DayOfWeek weekday, Guid timeSlotId, Guid courseId, Guid? roomId, IEnumerable<Guid> staffIds) => new(
 			weekday, StartTimeOf(plan, timeSlotId), plan.TimeSlots.Find(s => s.Id == timeSlotId)?.EndTime ?? default,
-			labels[courseId], labels[teacherId], Label(labels, roomId), Label(labels, aideId));
-		ScheduleImportLessonDto After(SchemaImportLesson l) => Show(l.Weekday, l.TimeSlotId, l.CourseId, l.TeacherId, l.RoomId, l.AideId);
-		ScheduleImportLessonDto Before(ScheduleImportPlan.Existing e) => Show(e.Weekday, e.TimeSlotId, e.CourseId, e.TeacherId, e.RoomId, e.AideId);
+			labels[courseId], Label(labels, roomId), [.. staffIds.Select(id => labels[id])]);
+		ScheduleImportLessonDto After(SchemaImportLesson l) => Show(l.Weekday, l.TimeSlotId, l.CourseId, l.RoomId, l.StaffIds);
+		ScheduleImportLessonDto Before(ScheduleImportPlan.Existing e) => Show(e.Weekday, e.TimeSlotId, e.CourseId, e.RoomId, e.Staff.Select(p => p.Id));
 
 		return new ScheduleImportClassDto(
 			plan.Class.Id,

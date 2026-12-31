@@ -283,7 +283,7 @@ else {
             $course = $pick[$m.Index % $pick.Count]
             $room = if ($course.name -eq "Idræt") { $rooms["Gymnastiksalen"] } else { $rooms["Lokale 1"] }
             Invoke-Api $token PUT "classes/$($class.id)/schemas/$($schema.id)/slots" @{
-                timeSlotId = $m.Slot.id; weekday = $m.Day; courseId = $course.id; teacherId = $teachers[$m.Index % 2].id; roomId = $room.id
+                timeSlotId = $m.Slot.id; weekday = $m.Day; courseId = $course.id; staffIds = @($teachers[$m.Index % 2].id); roomId = $room.id
             } | Out-Null
         }
     }

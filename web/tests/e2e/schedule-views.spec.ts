@@ -94,7 +94,7 @@ async function createClassWithLessons(
       timeSlotId: timeSlot.id,
       weekday,
       courseId: lesson.courseId,
-      teacherId: lesson.teacherId,
+      staffIds: [lesson.teacherId],
     })
   }
   return klass.id

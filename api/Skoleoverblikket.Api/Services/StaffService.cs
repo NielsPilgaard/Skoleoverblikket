@@ -20,6 +20,7 @@ public sealed class StaffService(
 	AppDbContext db,
 	ITenantContext tenant,
 	SchoolLoginService logins,
+	SubstituteService substitutes,
 	IObjectStorage storage,
 	IFusionCache cache,
 	ILogger<StaffService> logger)
@@ -42,6 +43,7 @@ public sealed class StaffService(
 		NotFound,
 		Self,
 		HasLessons,
+		IsSubstitute,
 	}
 
 	public enum AvatarResult
@@ -205,22 +207,30 @@ public sealed class StaffService(
 		return (ChangeResult.Done, ToDto(staff));
 	}
 
-	public async Task<DeleteResult> DeleteAsync(Guid id, string? currentSubject, CancellationToken cancellationToken)
+	/// <returns>With IsSubstitute, the lektioner they must be taken off first.</returns>
+	public async Task<(DeleteResult Result, IReadOnlyList<SubstituteBooking> Bookings)> DeleteAsync(Guid id, string? currentSubject, CancellationToken cancellationToken)
 	{
 		var staff = await db.Staff.FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
 		if (staff is null)
 		{
-			return DeleteResult.NotFound;
+			return (DeleteResult.NotFound, []);
 		}
 
 		if (!string.IsNullOrWhiteSpace(staff.KeycloakSubject) && staff.KeycloakSubject == currentSubject)
 		{
-			return DeleteResult.Self;
+			return (DeleteResult.Self, []);
 		}
 
-		if (await db.SchemaSlots.AnyAsync(sl => sl.TeacherId == id || sl.AideId == id, cancellationToken))
+		if (await db.SchemaSlots.AnyAsync(LessonStaff.Includes(id), cancellationToken))
 		{
-			return DeleteResult.HasLessons;
+			return (DeleteResult.HasLessons, []);
+		}
+
+		// Past weeks count too: without the vikar, the ugeplan would say the absent person was there.
+		await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+		if (await substitutes.RemoveHiddenBookingsAsync(id, cancellationToken) is { Count: > 0 } bookings)
+		{
+			return (DeleteResult.IsSubstitute, bookings);
 		}
 
 		if (!string.IsNullOrWhiteSpace(staff.KeycloakSubject))
@@ -237,8 +247,9 @@ public sealed class StaffService(
 
 		db.Staff.Remove(staff);
 		await db.SaveChangesAsync(cancellationToken);
+		await transaction.CommitAsync(cancellationToken);
 		await cache.RemoveAsync(SchoolsController.OnboardingCacheKey(tenant.TenantId), token: cancellationToken);
-		return DeleteResult.Deleted;
+		return (DeleteResult.Deleted, []);
 	}
 
 	/// <summary>A presigned upload URL for the signed-in staff member's own profile picture.</summary>

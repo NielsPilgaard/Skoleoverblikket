@@ -25,7 +25,7 @@ test('a scheduled fag shows with its hours for the admin and the bestyrelse', as
       timeSlotId: klass.timeSlotId,
       weekday,
       courseId,
-      teacherId,
+      staffIds: [teacherId],
     })
   }
 

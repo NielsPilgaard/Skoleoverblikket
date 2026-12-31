@@ -226,10 +226,13 @@ internal static class SchoolWriter
 			TimeSlotId = lessonSlotIds[l.Slot],
 			Weekday = (DayOfWeek)(l.Day + 1),
 			CourseId = courses[l.Subject],
-			TeacherId = teachers[l.Teacher].Id,
 			RoomId = l.Room,
-			AideId = l.Aide is { } a ? aides[a].Id : null,
 		})).ToList();
+		foreach (var (lesson, slot) in slots)
+		{
+			var staffIds = new[] { teachers[lesson.Teacher].Id, lesson.Aide is { } a ? aides[a].Id : (Guid?)null }.OfType<Guid>();
+			slot.Staff = [.. staffIds.Select((id, i) => new SchemaSlotStaff { TenantId = schoolId, SchemaSlotId = slot.Id, StaffId = id, Position = i })];
+		}
 
 		// The class's Dansk teacher acts as klasselærer: takes attendance and answers parents.
 		var mainTeacher = classes.Select((_, i) => teachers[lessons
@@ -388,12 +391,18 @@ internal static class SchoolWriter
 				Date = date,
 				Reason = Names.Pick(random, ["Syg", "Kursus", "Barns sygedag"]),
 			});
-			foreach (var (lesson, slot) in slots.Where(s => s.Slot.TeacherId == teacher.Id && s.Slot.Weekday == date.DayOfWeek))
+			foreach (var (lesson, slot) in slots.Where(s => s.Slot.Staff.Any(t => t.StaffId == teacher.Id) && s.Slot.Weekday == date.DayOfWeek))
 			{
 				var substitute = substitutes.FirstOrDefault(s => !substituteBusy.Contains((s.Id, date, lesson.Slot)));
 				if (substitute is not null && random.Next(10) < 7 && weekPlanSlotFor.TryGetValue((date, slot.Id), out var entry))
 				{
-					entry.SubstituteTeacherId = substitute.Id;
+					entry.Substitutes.Add(new WeekPlanSlotSubstitute
+					{
+						TenantId = schoolId,
+						WeekPlanSlotId = entry.Id,
+						AbsentStaffId = teacher.Id,
+						SubstituteId = substitute.Id,
+					});
 					substituteBusy.Add((substitute.Id, date, lesson.Slot));
 				}
 			}

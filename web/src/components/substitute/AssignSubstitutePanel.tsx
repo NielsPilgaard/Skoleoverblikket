@@ -1,10 +1,12 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   getApiV1ClassesByClassIdWeekPlanQueryKey,
   getApiV1StaffAvailableOptions,
   putApiV1WeekPlansByWeekPlanIdSlotsBySlotIdSubstituteMutation,
 } from '../../api/generated/@tanstack/react-query.gen'
+import type { WeekPlanPersonDto } from '../../api/client'
+import { problemDetail } from '../../lib/problem'
 import { staffRoleLabel } from '../../lib/staffRole'
 
 interface AssignSubstitutePanelProps {
@@ -18,10 +20,8 @@ interface AssignSubstitutePanelProps {
   courseName: string
   weekdayLabel: string
   startTime: string
-  currentSubstituteTeacherId: string | null
-  currentSubstituteTeacherName: string | null
-  currentSubstituteAideId: string | null
-  currentSubstituteAideName: string | null
+  /** Everyone on the lektion, and those who have left it but still have a vikar that week. */
+  staff: WeekPlanPersonDto[]
   schemaId: string | null
   onClose: () => void
 }
@@ -37,15 +37,19 @@ export function AssignSubstitutePanel({
   courseName,
   weekdayLabel,
   startTime,
-  currentSubstituteTeacherId,
-  currentSubstituteTeacherName,
-  currentSubstituteAideId,
-  currentSubstituteAideName,
+  staff,
   schemaId,
   onClose,
 }: AssignSubstitutePanelProps) {
   const qc = useQueryClient()
   const panelRef = useRef<HTMLDivElement>(null)
+  const onLesson = staff.filter((p) => !p.hasLeft)
+  const covered = staff.filter((p) => p.substitute)
+  // With several people on the lektion, the admin says who is absent before picking a vikar.
+  // Worked out from who is on it now, since a refresh can change that while the panel is open.
+  const [chosenId, setChosenId] = useState<string | null>(null)
+  const absentId =
+    (onLesson.length === 1 ? onLesson[0] : onLesson.find((p) => p.id === chosenId))?.id ?? null
 
   const weekPlanQueryKey = getApiV1ClassesByClassIdWeekPlanQueryKey({
     path: { classId },
@@ -64,22 +68,11 @@ export function AssignSubstitutePanel({
     },
   })
 
-  function assign(substituteTeacherId: string | null, substituteAideId: string | null) {
+  function assign(absentStaffId: string, substituteId: string | null) {
     assignMutation.mutate({
       path: { weekPlanId, slotId },
-      body: { substituteTeacherId, substituteAideId },
+      body: { absentStaffId, substituteId },
     })
-  }
-
-  // This panel sets the teacher seat; an aide vikar already booked on the lektion stays.
-  function handleAssign(staffId: string) {
-    assign(staffId, currentSubstituteAideId)
-  }
-
-  // Removes the vikar shown above: the teacher seat, or the aide seat when that is the only one.
-  function handleClear() {
-    if (currentSubstituteTeacherId) assign(null, currentSubstituteAideId)
-    else assign(null, null)
   }
 
   // Close on Escape
@@ -95,8 +88,6 @@ export function AssignSubstitutePanel({
   useEffect(() => {
     panelRef.current?.focus()
   }, [])
-
-  const hasCurrentSubstitute = !!currentSubstituteTeacherId || !!currentSubstituteAideId
 
   return (
     <>
@@ -143,33 +134,58 @@ export function AssignSubstitutePanel({
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
-          {/* Current substitute */}
-          {hasCurrentSubstitute && (
-            <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3">
-              <p className="text-xs font-semibold text-amber-700 mb-1">Nuværende vikar</p>
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-medium text-amber-900">
-                  {currentSubstituteTeacherName ?? currentSubstituteAideName}
-                </span>
-                <button
-                  onClick={handleClear}
-                  disabled={assignMutation.isPending}
-                  className="text-xs text-red-600 hover:text-red-800 font-medium disabled:opacity-50"
-                  data-testid="remove-substitute-button"
-                >
-                  Fjern vikar
-                </button>
-              </div>
+          {/* Current substitutes */}
+          {covered.map((p) => (
+            <div
+              key={p.id}
+              className="flex items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2"
+              data-testid={`current-substitute-${p.id}`}
+            >
+              <p className="min-w-0 text-sm text-amber-900 break-words">
+                <span className="font-medium">{p.substitute?.name}</span> er vikar for {p.name}
+              </p>
+              <button
+                type="button"
+                onClick={() => assign(p.id, null)}
+                disabled={assignMutation.isPending}
+                aria-label={`Fjern vikar for ${p.name}`}
+                className="min-h-11 shrink-0 text-sm text-red-600 hover:text-red-800 font-medium disabled:opacity-50"
+                data-testid={`remove-substitute-${p.id}`}
+              >
+                Fjern vikar
+              </button>
             </div>
+          ))}
+
+          {onLesson.length > 1 && (
+            <fieldset>
+              <legend className="text-sm font-bold text-gray-800 mb-1">Hvem er fraværende?</legend>
+              {onLesson.map((p) => (
+                <label
+                  key={p.id}
+                  className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-3 text-sm hover:bg-gray-50"
+                >
+                  <input
+                    type="radio"
+                    name="absent-person"
+                    checked={absentId === p.id}
+                    onChange={() => setChosenId(p.id)}
+                    className="h-4 w-4 accent-brand-600"
+                    data-testid={`absent-person-${p.id}`}
+                  />
+                  <span className="font-medium">{p.name}</span>
+                </label>
+              ))}
+            </fieldset>
           )}
 
-          {isLoading && (
+          {absentId && isLoading && (
             <div className="text-sm text-gray-400 text-center animate-pulse py-6">
               Henter ledige medarbejdere...
             </div>
           )}
 
-          {!isLoading && availability && (
+          {absentId && !isLoading && availability && (
             <>
               {/* Available staff */}
               {(availability.available ?? []).length > 0 && (
@@ -182,7 +198,7 @@ export function AssignSubstitutePanel({
                       <li key={s.id}>
                         <button
                           type="button"
-                          onClick={() => handleAssign(s.id)}
+                          onClick={() => assign(absentId, s.id)}
                           disabled={assignMutation.isPending}
                           className="w-full flex items-center justify-between rounded-lg px-3 py-2.5 text-sm hover:bg-green-50 hover:text-green-900 transition-colors disabled:opacity-50 group"
                           data-testid={`assign-staff-${s.id}`}
@@ -228,7 +244,9 @@ export function AssignSubstitutePanel({
           )}
 
           {assignMutation.isError && (
-            <p className="text-sm text-red-600">Der opstod en fejl. Prøv igen.</p>
+            <p className="text-sm text-red-600">
+              {problemDetail(assignMutation.error) ?? 'Der opstod en fejl. Prøv igen.'}
+            </p>
           )}
         </div>
       </div>

@@ -29,12 +29,15 @@ public sealed class TimeSlotsController(TimeSlotService timeSlots) : ControllerB
 		};
 	}
 
+	/// <summary>Returns the vikarer from today on that went with it, so the admin can tell them.</summary>
 	[HttpPost("time-slot-template/restore")]
 	[Authorize(Roles = Roles.Admin)]
-	public async Task<IActionResult> RestoreTemplate(CancellationToken cancellationToken) =>
-		await timeSlots.RestoreTemplateAsync(cancellationToken) switch
+	public async Task<ActionResult<IReadOnlyList<RemovedSubstituteDto>>> RestoreTemplate(CancellationToken cancellationToken)
+	{
+		var result = await timeSlots.RestoreTemplateAsync(cancellationToken);
+		return result.Status switch
 		{
-			TimeSlotService.RestoreStatus.Ok => NoContent(),
+			TimeSlotService.RestoreStatus.Ok => Ok(result.RemovedSubstitutes),
 			TimeSlotService.RestoreStatus.NoBackup => Problem(
 				title: "Ingen sikkerhedskopi fundet",
 				detail: "Der findes ingen sikkerhedskopi at gendanne.",
@@ -48,6 +51,7 @@ public sealed class TimeSlotsController(TimeSlotService timeSlots) : ControllerB
 				detail: "Ændringen kunne ikke fortrydes. Der kan være slettet et skema, et fag eller en medarbejder siden.",
 				statusCode: 500),
 		};
+	}
 
 	[HttpGet("classes/{classId:guid}/time-slots")]
 	public async Task<ActionResult<List<TimeSlotDto>>> GetForClass(Guid classId, CancellationToken cancellationToken) =>

@@ -79,7 +79,7 @@ public sealed class RoomScheduleTests(ApiFactory factory)
 				timeSlotId = timeSlot.Id,
 				weekday = (int)DayOfWeek.Wednesday,
 				courseId = course.Id,
-				teacherId = teacher.Id,
+				staffIds = new[] { teacher.Id },
 				roomId = room.Id,
 			});
 		upsertResp.EnsureSuccessStatusCode();

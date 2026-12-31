@@ -6,7 +6,7 @@ namespace Skoleoverblikket.Api.Services;
 
 /// <summary>
 /// Resolves who belongs to a klasse. No staff↔klasse junction table exists — the association is
-/// derived live from <see cref="SchemaSlot"/>.TeacherId/AideId on the klasse's schemas, which is
+/// derived live from who is on the lektioner of the klasse's schemas (<see cref="LessonStaff"/>), which is
 /// the same rule the schema grid itself uses. Substitutes are deliberately excluded: a vikar is a
 /// day-specific <see cref="WeekPlanSlot"/> assignment, too transient for persistent membership.
 ///
@@ -15,22 +15,18 @@ namespace Skoleoverblikket.Api.Services;
 public sealed class ClassMembershipService(AppDbContext db)
 {
 	/// <summary>
-	/// Distinct staff ids teaching or assisting in <paramref name="classId"/>, taken from the
+	/// Distinct staff ids on a lektion in <paramref name="classId"/>, taken from the
 	/// klasse's skema today, see <see cref="ActiveSchemas"/>.
 	/// </summary>
 	public async Task<List<Guid>> GetStaffIdsAsync(Guid classId, CancellationToken cancellationToken)
 	{
 		var schemaId = await ActiveSchemas.ForClassOnAsync(db, classId, SchoolDayCalendar.Today(), cancellationToken);
-		var slots = await db.SchemaSlots
+		return await db.SchemaSlotStaff
 			.AsNoTracking()
-			.Where(s => s.SchemaId == schemaId)
-			.Select(s => new { s.TeacherId, s.AideId })
-			.ToListAsync(cancellationToken);
-
-		return slots
-			.SelectMany(s => s.AideId is null ? [s.TeacherId] : new[] { s.TeacherId, s.AideId.Value })
+			.Where(s => s.SchemaSlot.SchemaId == schemaId)
+			.Select(s => s.StaffId)
 			.Distinct()
-			.ToList();
+			.ToListAsync(cancellationToken);
 	}
 
 	/// <summary>Class ids <paramref name="staffId"/> is on the roster for.</summary>
@@ -39,7 +35,8 @@ public sealed class ClassMembershipService(AppDbContext db)
 		var inUse = await ActiveSchemas.InUseOnAsync(db, SchoolDayCalendar.Today(), cancellationToken);
 		return await db.SchemaSlots
 			.AsNoTracking()
-			.Where(s => inUse.Contains(s.SchemaId) && (s.TeacherId == staffId || s.AideId == staffId))
+			.Where(s => inUse.Contains(s.SchemaId))
+			.Where(LessonStaff.Includes(staffId))
 			.Select(s => s.Schema.ClassId)
 			.Distinct()
 			.ToListAsync(cancellationToken);
