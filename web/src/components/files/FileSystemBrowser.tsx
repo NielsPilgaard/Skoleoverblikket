@@ -20,7 +20,10 @@ import {
 } from '../../api/generated'
 import { uploadFile, uploadBoardFile } from '../../api/upload'
 import type { CourseDto, FolderDto } from '../../api/client'
-import type { BoardFilesControllerBoardFolderDto } from '../../api/generated/types.gen'
+import type {
+  BoardFilesControllerBoardFileDto,
+  BoardFilesControllerBoardFolderDto,
+} from '../../api/generated/types.gen'
 import { useAuth } from '../../auth/useAuth'
 import { FileIcon, FolderIcon, ChevronIcon, UploadIcon, CloseIcon } from './fileIcons'
 import { formatBytes, formatDate } from './fileHelpers'
@@ -29,27 +32,9 @@ import { Select } from '../ui/select'
 
 type Variant = 'staff' | 'board'
 
-// Normalised shapes shared between variants
-interface FileRow {
-  id?: string
-  fileName?: string | null
-  contentType?: string | null
-  sizeBytes?: number
-  url?: string | null
-  downloadUrl?: string | null
-  folderId?: string | null
-  uploadedBy?: string | null
-  uploadedAt?: string
-  courseName?: string | null
-}
-
-interface FolderRow {
-  id?: string
-  name?: string | null
-  parentId?: string | null
-  createdAt?: string
-  courseName?: string | null
-}
+// Rows shared between variants: a board row is a staff row without the fag.
+type FileRow = BoardFilesControllerBoardFileDto & { courseName?: string | null }
+type FolderRow = BoardFilesControllerBoardFolderDto & { courseName?: string | null }
 
 type Entry = { kind: 'folder'; folder: FolderRow } | { kind: 'file'; file: FileRow }
 
@@ -600,7 +585,7 @@ interface InlineRenameProps {
 
 function InlineRename({ variant, folder, onDone }: InlineRenameProps) {
   const qc = useQueryClient()
-  const [value, setValue] = useState(folder.name ?? '')
+  const [value, setValue] = useState(folder.name)
 
   const filesQueryKey = variant === 'board' ? getApiV1BoardFilesQueryKey() : getApiV1FilesQueryKey()
   const mutation = useMutation({
@@ -620,7 +605,7 @@ function InlineRename({ variant, folder, onDone }: InlineRenameProps) {
       onDone()
       return
     }
-    mutation.mutate({ id: folder.id!, name: trimmed })
+    mutation.mutate({ id: folder.id, name: trimmed })
   }
 
   return (
@@ -762,7 +747,7 @@ export function FileSystemBrowser({
       : 'Filer og mapper tilknyttet skolen og dens fag'
 
   function navigateInto(folder: FolderRow) {
-    setFolderTrail((prev) => [...prev, { id: folder.id!, name: folder.name! }])
+    setFolderTrail((prev) => [...prev, { id: folder.id, name: folder.name }])
   }
 
   function navigateTo(folderId: string | null) {
@@ -781,20 +766,20 @@ export function FileSystemBrowser({
 
   function openPreview(f: FileRow) {
     setPreviewFile({
-      fileName: f.fileName ?? '',
-      contentType: f.contentType ?? '',
-      url: f.url ?? '',
-      downloadUrl: f.downloadUrl ?? '',
+      fileName: f.fileName,
+      contentType: f.contentType,
+      url: f.url,
+      downloadUrl: f.downloadUrl,
     })
   }
 
   function download(f: FileRow) {
-    if (f.downloadUrl) saveFile(f.downloadUrl)
+    saveFile(f.downloadUrl)
   }
 
   function handleDeleteFolder(folder: FolderRow) {
-    if (confirm(`Slet mappen "${folder.name ?? 'mappe'}"? Indholdet i mappen slettes også.`)) {
-      deleteFolderMutation.mutate(folder.id!)
+    if (confirm(`Slet mappen "${folder.name}"? Indholdet i mappen slettes også.`)) {
+      deleteFolderMutation.mutate(folder.id)
     }
   }
 
@@ -888,8 +873,8 @@ export function FileSystemBrowser({
         noun={{ one: 'fil eller mappe', other: 'filer og mapper' }}
         searchText={(e) =>
           e.kind === 'folder'
-            ? `${e.folder.name ?? ''} ${e.folder.courseName ?? ''}`
-            : `${e.file.fileName ?? ''} ${e.file.courseName ?? ''} ${e.file.uploadedBy ?? ''}`
+            ? `${e.folder.name} ${e.folder.courseName ?? ''}`
+            : `${e.file.fileName} ${e.file.courseName ?? ''} ${e.file.uploadedBy}`
         }
         searchPlaceholder="Søg efter filnavn"
         empty={
@@ -908,7 +893,7 @@ export function FileSystemBrowser({
           {
             key: 'name',
             header: 'Navn',
-            sortValue: (e) => (e.kind === 'folder' ? e.folder.name : e.file.fileName) ?? '',
+            sortValue: (e) => (e.kind === 'folder' ? e.folder.name : e.file.fileName),
             cell: (e) =>
               e.kind === 'folder' ? (
                 <span className="flex items-center gap-2">
@@ -929,13 +914,13 @@ export function FileSystemBrowser({
               ) : (
                 <span className="flex items-center gap-2">
                   <span className="text-gray-500 shrink-0">
-                    <FileIcon contentType={e.file.contentType ?? ''} />
+                    <FileIcon contentType={e.file.contentType} />
                   </span>
                   {/* DataTable wraps the clickable row's title in a button that opens the preview. */}
                   <span className="min-w-0">
                     <span className="block min-h-11 md:min-h-0">{e.file.fileName}</span>
                     <span className="text-xs font-normal text-gray-600">
-                      {formatBytes(e.file.sizeBytes ?? 0)}
+                      {formatBytes(e.file.sizeBytes)}
                     </span>
                   </span>
                 </span>
@@ -957,19 +942,14 @@ export function FileSystemBrowser({
             key: 'date',
             header: 'Dato',
             // A timestamp, not the ISO text: the table's text sort reads fractional seconds as numbers.
-            sortValue: (e) => {
-              const iso = e.kind === 'folder' ? e.folder.createdAt : e.file.uploadedAt
-              return iso ? Date.parse(iso) : 0
-            },
-            cell: (e) => {
-              const iso = e.kind === 'folder' ? e.folder.createdAt : e.file.uploadedAt
-              return iso ? formatDate(iso) : '—'
-            },
+            sortValue: (e) =>
+              Date.parse(e.kind === 'folder' ? e.folder.createdAt : e.file.uploadedAt),
+            cell: (e) => formatDate(e.kind === 'folder' ? e.folder.createdAt : e.file.uploadedAt),
           },
           {
             key: 'by',
             header: 'Af',
-            cell: (e) => (e.kind === 'file' ? (e.file.uploadedBy ?? '—') : '—'),
+            cell: (e) => (e.kind === 'file' ? e.file.uploadedBy : '—'),
           },
         ]}
         actions={(e) => {
@@ -981,7 +961,7 @@ export function FileSystemBrowser({
                     label: 'Omdøb',
                     variant: 'secondary',
                     testId: `rename-folder-${folder.id}`,
-                    onClick: () => setRenamingFolderId(folder.id!),
+                    onClick: () => setRenamingFolderId(folder.id),
                   },
                   {
                     label: 'Slet',
@@ -1008,7 +988,7 @@ export function FileSystemBrowser({
                     variant: 'danger' as const,
                     testId: `delete-${f.id}`,
                     onClick: () => {
-                      if (f.id && confirm(`Slet filen "${f.fileName ?? 'fil'}"?`)) {
+                      if (confirm(`Slet filen "${f.fileName}"?`)) {
                         deleteMutation.mutate(f.id)
                       }
                     },
