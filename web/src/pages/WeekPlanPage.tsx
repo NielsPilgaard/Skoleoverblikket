@@ -16,6 +16,7 @@ import {
 import type { ClassDto, WeekPlanPersonDto } from '../api/client'
 import { usePageTitle } from '../hooks/usePageTitle'
 import { AssignSubstitutePanel } from '../components/substitute/AssignSubstitutePanel'
+import { LoadError } from '../components/LoadError'
 import { useWeekNavigation } from '../hooks/useWeekNavigation'
 
 // ─── Local types ─────────────────────────────────────────────────────────────
@@ -255,7 +256,12 @@ export default function WeekPlanPage() {
   const [substituteSchemaSlotId, setSubstituteSchemaSlotId] = useState<string | null>(null)
   const [showParentPreview, setShowParentPreview] = useState(false)
 
-  const { data: rawWeekPlanData, isLoading } = useQuery({
+  const {
+    data: rawWeekPlanData,
+    isLoading,
+    isError,
+    refetch,
+  } = useQuery({
     ...getApiV1ClassesByClassIdWeekPlanOptions({
       path: { classId: classId! },
       query: { isoYear, isoWeek, ...(schemaId ? { schemaId } : {}) },
@@ -263,6 +269,8 @@ export default function WeekPlanPage() {
     enabled: !!classId,
   })
   const weekPlanData = rawWeekPlanData as WeekPlanDto | undefined
+  // Nothing to show for this week: hide the notes editor too, so a blank box can't save over the real notes.
+  const loadFailed = isError && !weekPlanData
   const editingSlot =
     weekPlanData?.slots.find((s) => s.schemaSlotId === editingSchemaSlotId) ?? null
 
@@ -389,7 +397,7 @@ export default function WeekPlanPage() {
       {/* Grid area */}
       <div className="flex-1 overflow-y-auto">
         {/* Generelt for ugen */}
-        {classId && (
+        {classId && !loadFailed && (
           <NotesEditor
             classId={classId}
             isoYear={isoYear}
@@ -411,6 +419,16 @@ export default function WeekPlanPage() {
         {isLoading && (
           <div className="p-8 text-center text-gray-400 text-sm animate-pulse">
             Henter ugeplan...
+          </div>
+        )}
+
+        {loadFailed && (
+          <div className="p-4 lg:p-6">
+            <LoadError
+              message="Kunne ikke hente ugeplanen"
+              onRetry={() => void refetch()}
+              testId="weekplan-load-error"
+            />
           </div>
         )}
 
