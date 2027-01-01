@@ -6,7 +6,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["web/src/**", "!web/src/api/generated", "!web/dist", "site/src/**", "site/scripts/**", "site/astro.config.mjs"]
+    "includes": ["web/src/**", "web/scripts/**", "!web/scripts/migrate/manifest.gen.ts", "!web/src/api/generated", "!web/dist", "site/src/**", "site/scripts/**", "site/astro.config.mjs"]
   },
   "formatter": {
     "enabled": true,

@@ -82,7 +82,7 @@ jobs:
 
       # Lint rules only. Formatting never fails CI: the .githooks pre-commit hook formats instead.
       - name: Lint
-        run: npx biome lint src/
+        run: npx biome lint src/ scripts/
         working-directory: web
 
       - name: Build

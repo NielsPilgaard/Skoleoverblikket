@@ -50,12 +50,12 @@ if (-not $SkipFrontend) {
     if ($NoFix) {
         Step "Biome" {
             Set-Location "$RepoRoot/web"
-            npx biome check src/ ../site/src ../site/scripts
+            npx biome check src/ scripts/ ../site/src ../site/scripts
         }
     } else {
         Step "Biome (auto-fix)" {
             Set-Location "$RepoRoot/web"
-            npx biome check --write src/ ../site/src ../site/scripts
+            npx biome check --write src/ scripts/ ../site/src ../site/scripts
         }
     }
 

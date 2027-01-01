@@ -68,6 +68,7 @@ For user flows that span frontend + backend and where a broken UI is a broken pr
 - Årsrul: renaming, archiving and creating klasser, touching only the test's own klasser
 - Billing: the trial with every module on, "Abonner" reaching Stripe Checkout, and a parent using the parent pages
 - Fravær and vikardækning
+- The migrate CLI (`web/scripts/migrate`), run as a process: login with a code, plan, apply and no changes the second time, the wrong-school stop, file checks, the git guard and the Excel template
 - Files, calendar, links, Klassechat, CSV import and the admin dashboard
 - Phone navigation: the bottom bar and Mere for every role, with no sideways scroll on the tab pages
 

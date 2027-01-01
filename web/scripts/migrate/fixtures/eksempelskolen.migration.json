@@ -1,0 +1,152 @@
+{
+  "$schema": "../manifest.schema.json",
+  "school": "ovelse@eksempelskolen.dk",
+  "sourceSystem": "Opdigtet",
+  "notes": "Made-up data for the practice run in docs/MIGRATION_HELP.md and for migrate-cli.spec.ts. Never put a real school's data here.",
+  "timeSlotTemplate": {
+    "lessonMinutes": 45,
+    "dayStart": "08:00",
+    "dayEnd": "13:30",
+    "breaks": [
+      {
+        "start": "09:30",
+        "minutes": 20
+      },
+      {
+        "start": "11:20",
+        "minutes": 40
+      }
+    ]
+  },
+  "rooms": [
+    {
+      "name": "Eksempel 12",
+      "capacity": 24
+    },
+    {
+      "name": "Eksempel gymnastiksal"
+    }
+  ],
+  "courses": [
+    {
+      "name": "Dansk",
+      "category": "Dansk"
+    },
+    {
+      "name": "Matematik",
+      "category": "Matematik"
+    },
+    {
+      "name": "Eksempelværksted"
+    }
+  ],
+  "staff": [
+    {
+      "name": "Anne Hansen",
+      "email": "anne@eksempelskolen.dk",
+      "role": "Teacher"
+    },
+    {
+      "name": "Bo Lund",
+      "role": "Teacher"
+    },
+    {
+      "name": "Camilla Friis",
+      "role": "Aide"
+    },
+    {
+      "name": "Dorthe Holm",
+      "role": "Substitute"
+    }
+  ],
+  "classes": [
+    {
+      "name": "Eksempel 1. klasse",
+      "gradeLevel": 1
+    },
+    {
+      "name": "Eksempel 2. klasse",
+      "gradeLevel": 2
+    },
+    {
+      "name": "Eksempel Bikuben"
+    }
+  ],
+  "schemas": [
+    {
+      "class": "Eksempel 1. klasse",
+      "name": "Skema 2027/28",
+      "startDate": "2027-08-01",
+      "endDate": "2028-06-30",
+      "slots": [
+        {
+          "weekday": "Monday",
+          "start": "08:00",
+          "course": "Dansk",
+          "staff": ["anne@eksempelskolen.dk", "Camilla Friis"],
+          "room": "Eksempel 12"
+        },
+        {
+          "weekday": "Monday",
+          "start": "08:45",
+          "course": "Dansk",
+          "staff": ["anne@eksempelskolen.dk"],
+          "room": "Eksempel 12"
+        },
+        {
+          "weekday": "Tuesday",
+          "start": "09:50",
+          "course": "Matematik",
+          "staff": ["Bo Lund"],
+          "room": "Eksempel 12"
+        },
+        {
+          "weekday": "Friday",
+          "start": "12:00",
+          "course": "Eksempelværksted",
+          "staff": ["Camilla Friis", "Bo Lund"]
+        }
+      ]
+    },
+    {
+      "class": "Eksempel 2. klasse",
+      "name": "Skema 2027/28",
+      "startDate": "2027-08-01",
+      "endDate": "2028-06-30",
+      "slots": [
+        {
+          "weekday": "Monday",
+          "start": "08:00",
+          "course": "Matematik",
+          "staff": ["Bo Lund"]
+        },
+        {
+          "weekday": "Tuesday",
+          "start": "08:00",
+          "course": "Dansk",
+          "staff": ["Anne Hansen"]
+        },
+        {
+          "weekday": "Wednesday",
+          "start": "10:35",
+          "course": "Eksempelværksted",
+          "staff": ["Dorthe Holm"],
+          "room": "Eksempel gymnastiksal"
+        }
+      ]
+    },
+    {
+      "class": "Eksempel Bikuben",
+      "name": "Skema 2027/28",
+      "slots": [
+        {
+          "weekday": "Thursday",
+          "start": "08:00",
+          "course": "Eksempelværksted",
+          "staff": ["Camilla Friis", "Dorthe Holm"],
+          "room": "Eksempel gymnastiksal"
+        }
+      ]
+    }
+  ]
+}
