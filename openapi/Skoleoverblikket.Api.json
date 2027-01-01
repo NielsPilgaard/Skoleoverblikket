@@ -14512,6 +14512,23 @@
         },
         "additionalProperties": false
       },
+      "CoursesController_CategoryShareDto": {
+        "required": [
+          "category",
+          "percent"
+        ],
+        "type": "object",
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/SubjectCategory"
+          },
+          "percent": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
       "CoursesController_CourseDto": {
         "required": [
           "id",
@@ -14536,6 +14553,12 @@
           },
           "category": {
             "$ref": "#/components/schemas/SubjectCategory"
+          },
+          "categoryShares": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CoursesController_CategoryShareDto"
+            }
           }
         },
         "additionalProperties": false
@@ -14559,6 +14582,13 @@
           },
           "category": {
             "$ref": "#/components/schemas/SubjectCategory"
+          },
+          "categoryShares": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CoursesController_CategoryShareDto"
+            },
+            "nullable": true
           }
         },
         "additionalProperties": false

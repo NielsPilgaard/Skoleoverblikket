@@ -710,6 +710,25 @@ namespace Skoleoverblikket.Api.Data.Migrations
                     b.ToTable("Courses");
                 });
 
+            modelBuilder.Entity("Skoleoverblikket.Api.Models.CourseCategoryShare", b =>
+                {
+                    b.Property<Guid>("CourseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Category")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Percent")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("CourseId", "Category");
+
+                    b.ToTable("CourseCategoryShares");
+                });
+
             modelBuilder.Entity("Skoleoverblikket.Api.Models.DataProcessingAgreementAcceptance", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2505,6 +2524,17 @@ namespace Skoleoverblikket.Api.Data.Migrations
                     b.Navigation("Student");
                 });
 
+            modelBuilder.Entity("Skoleoverblikket.Api.Models.CourseCategoryShare", b =>
+                {
+                    b.HasOne("Skoleoverblikket.Api.Models.Course", "Course")
+                        .WithMany("CategoryShares")
+                        .HasForeignKey("CourseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Course");
+                });
+
             modelBuilder.Entity("Skoleoverblikket.Api.Models.ExternalLinkClass", b =>
                 {
                     b.HasOne("Skoleoverblikket.Api.Models.Class", "Class")
@@ -2902,6 +2932,11 @@ namespace Skoleoverblikket.Api.Data.Migrations
             modelBuilder.Entity("Skoleoverblikket.Api.Models.ContactThread", b =>
                 {
                     b.Navigation("Messages");
+                });
+
+            modelBuilder.Entity("Skoleoverblikket.Api.Models.Course", b =>
+                {
+                    b.Navigation("CategoryShares");
                 });
 
             modelBuilder.Entity("Skoleoverblikket.Api.Models.ExternalLink", b =>

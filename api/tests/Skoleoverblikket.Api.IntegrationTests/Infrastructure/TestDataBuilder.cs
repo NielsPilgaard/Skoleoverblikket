@@ -149,12 +149,14 @@ public static class TestDataBuilder
 	}
 
 	public static async Task<CoursesController.CourseDto> CreateCourseAsync(
-		IServiceProvider services, Guid tenantId, string name = "Dansk", SubjectCategory? category = null)
+		IServiceProvider services, Guid tenantId, string name = "Dansk", SubjectCategory? category = null,
+		List<CoursesController.CategoryShareDto>? categoryShares = null)
 	{
 		await using var scope = services.CreateAsyncScope();
 		scope.ServiceProvider.GetRequiredService<HttpTenantContext>().UseBackgroundTenant(tenantId);
 		return await scope.ServiceProvider.GetRequiredService<CourseService>()
-			.CreateCourseAsync(new CoursesController.UpsertCourseRequest(name, null, null, category), CancellationToken.None);
+			.CreateCourseAsync(new CoursesController.UpsertCourseRequest(name, null, null, category, categoryShares), CancellationToken.None)
+			?? throw new InvalidOperationException("The category shares are invalid.");
 	}
 
 	/// <summary>Adds a time slot to the school's lektionsstruktur, which classes and schemas inherit.</summary>

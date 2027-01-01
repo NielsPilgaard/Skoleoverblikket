@@ -57,6 +57,9 @@ public sealed class ComplianceCoverageService(AppDbContext db, UvmTimetableServi
 {
 	private const int CurrentDataVersion = 1;
 
+	// So a sum of percentages that hits the timetal exactly isn't a hair below it.
+	private const double HoursTolerance = 1e-6;
+
 	private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
 
 	// School year runs Aug 1 – Jul 31 in Danish local time. Using UTC directly would mislabel
@@ -72,7 +75,7 @@ public sealed class ComplianceCoverageService(AppDbContext db, UvmTimetableServi
 		var activeSlots = await db.SchemaSlots
 			.AsNoTrackingWithIdentityResolution()
 			.Where(s => runningIds.Contains(s.SchemaId))
-			.Include(s => s.Course)
+			.Include(s => s.Course).ThenInclude(c => c.CategoryShares)
 			.Include(s => s.Schema).ThenInclude(sc => sc.Class)
 			.Include(s => s.TimeSlot)
 			.ToListAsync(cancellationToken);
@@ -83,15 +86,16 @@ public sealed class ComplianceCoverageService(AppDbContext db, UvmTimetableServi
 			.ToListAsync(cancellationToken);
 
 		var classes = activeSlots
-			.Where(s => s.Schema.Class.GradeLevel.HasValue && s.Course.Category.HasValue && s.Course.Category != SubjectCategory.Fri)
+			.Where(s => s.Schema.Class.GradeLevel.HasValue && SubjectHours.Of(s).Any())
 			.GroupBy(s => (s.Schema.ClassId, s.Schema.Class.Name, GradeLevel: s.Schema.Class.GradeLevel!.Value, s.Schema.StartDate, s.Schema.EndDate))
 			.Select(classGroup =>
 			{
 				var gradeLevel = classGroup.Key.GradeLevel;
 				var weekCount = SchoolWeekCalculator.CountSchoolWeeks(classGroup.Key.StartDate, classGroup.Key.EndDate, holidays);
 				var hoursPerCategory = classGroup
-					.GroupBy(s => s.Course.Category!.Value)
-					.ToDictionary(g => g.Key, g => g.Sum(s => (s.TimeSlot.EndTime - s.TimeSlot.StartTime).TotalHours));
+					.SelectMany(SubjectHours.Of)
+					.GroupBy(h => h.Category)
+					.ToDictionary(g => g.Key, g => g.Sum(h => h.Hours));
 
 				var subjects = new List<SubjectCoverageDto>();
 				foreach (var (categoryName, gradeMap) in timetal)
@@ -108,8 +112,8 @@ public sealed class ComplianceCoverageService(AppDbContext db, UvmTimetableServi
 
 					var actual = hoursPerCategory.GetValueOrDefault(category, 0.0);
 					var status = actual == 0 ? "missing"
-						: actual < vejledende * 0.75 ? "red"
-						: actual < vejledende ? "yellow"
+						: actual < vejledende * 0.75 - HoursTolerance ? "red"
+						: actual < vejledende - HoursTolerance ? "yellow"
 						: "green";
 
 					subjects.Add(new SubjectCoverageDto(
@@ -221,7 +225,7 @@ public sealed class ComplianceCoverageService(AppDbContext db, UvmTimetableServi
 
 		var uncategorised = await db.SchemaSlots
 			.AsNoTracking()
-			.Where(s => runningIds.Contains(s.SchemaId) && s.Course.Category == null)
+			.Where(s => runningIds.Contains(s.SchemaId) && s.Course.Category == null && !s.Course.CategoryShares.Any())
 			.Select(s => new { s.Schema.ClassId, s.Course.Name })
 			.Distinct()
 			.ToListAsync(cancellationToken);

@@ -10,7 +10,7 @@ import LinksCard from '../components/LinksCard'
 import { DataTable } from '../components/ui/list'
 import { usePageTitle } from '../hooks/usePageTitle'
 import { staffRoleLabel } from '../lib/staffRole'
-import { SUBJECT_CATEGORY_LABELS } from '../utils/subjectCategory'
+import { SUBJECT_CATEGORY_LABELS } from '../constants/subjects'
 
 function OnboardingCard({ status }: { status: OnboardingStatusDto }) {
   const steps = [

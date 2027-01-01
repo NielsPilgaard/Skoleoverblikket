@@ -2,17 +2,17 @@
 title: 'Projektundervisning: flere personer og flere fag per lektion'
 purpose: 'Scope lessons with several people and lessons that count towards several fag, both needed for projektbaseret undervisning.'
 description: >-
-  A lektion now has one list of people instead of a teacher and an aide field.
-  Still open: hours that count towards several fag (dansk + historie) for
-  timetal and stå mål med.
-status: 'Part 1 built 2026-12-30, part 2 ready'
+  A lektion now has one list of people instead of a teacher and an aide field,
+  and a fag can split its hours over several categories (dansk + historie) for
+  timetal and stå mål med. Both parts are built.
+status: 'Part 1 merged 2026-12-30, part 2 built 2026-12-31'
 ---
 
 # Projektundervisning: flere personer og flere fag per lektion
 
 ## TL;DR
 
-Friskoler run a lot of projekt and tværfaglig undervisning. A lektion can now have several people on it (part 1). It still has one fag, so a "Projekt" fag with category Fri counts for nothing in coverage, though it may cover dansk and historie. Part 2 lets a fag split its hours over several subject categories.
+Friskoler run a lot of projekt and tværfaglig undervisning. A lektion can have several people on it (part 1), and a fag can split its hours over several categories, so a "Projekt" fag counts as 60 % dansk and 40 % historie (part 2).
 
 ## Built so far / Next
 
@@ -30,9 +30,20 @@ Choices made while building:
 - **The per-klasse AI import** ([25](25-schema-import.md)) still reads one lærer per lektion. It replaces the first lærer and keeps everyone else.
 - **The migration drops a vikar with nobody to cover**: one booked for the pædagog seat on a lektion that no longer has a pædagog.
 
-Left (Niels): the `migration-reviewed` label, then merge.
+Merged as PR #270.
 
-**Next: part 2**, in its own PR. Nothing is started.
+**Part 2 built 2026-12-31** (branch `feat/106-shared-hours`): under **Kategori** on a fag, **Fordel timerne på flere fag** gives a list of categories with a percent each. Stå mål med, its Excel report and the dashboard's list of klasser to fix count each share towards its own category.
+
+Choices made while building:
+
+- **A fag has either one category or shares, never both.** `CourseCategoryShare` holds the shares, and `Course.Category` is then empty. `SubjectHours` is the one place that turns a lektion into hours per category.
+- **Shares are whole percent, at least two different categories, 100 in total.** The dialog can't be saved until they are, and the API answers 422.
+- **Fri can be one of them**, for the part of a projekt that shouldn't count.
+- **The UVM Excel report now takes its rows from the coverage page's calculation**, so the two can't disagree.
+- **Saved snapshots don't change** when a fag is split later.
+- **Fri is called "Fri/brugerdefineret" everywhere.** The schema builder's list of fag said "Fri".
+
+Left (Niels): the `migration-reviewed` label, then merge.
 
 Open, small: deleting a lektion doesn't name the vikarer it removes, as moving one does.
 
@@ -49,6 +60,8 @@ Open, small: deleting a lektion doesn't name the vikarer it removes, as moving o
 Built, see above.
 
 ### Part 2: one fag, several categories
+
+Built, see above.
 
 - On a fag: **Fordel timerne på flere fag** with a category and a share each (e.g. dansk 60 %, historie 40 %). Default: one category, as today.
 - Shares are in percent and must add up to 100.

@@ -12,7 +12,7 @@ namespace Skoleoverblikket.Api.Controllers;
 [ApiController]
 [Route("api/v1/reports")]
 [Authorize(Roles = Roles.Admin)]
-public sealed class ReportsController(ExcelReportBuilder excel, ScheduleService schedules, UvmTimetableService timetable, AppDbContext db) : ControllerBase
+public sealed class ReportsController(ExcelReportBuilder excel, ScheduleService schedules, ComplianceCoverageService coverage) : ControllerBase
 {
 	/// <summary>GET /api/v1/reports/hours/staff.xlsx</summary>
 	[HttpGet("hours/staff.xlsx")]
@@ -122,42 +122,9 @@ public sealed class ReportsController(ExcelReportBuilder excel, ScheduleService 
 	[HttpGet("uvm-minimumstimetal.xlsx")]
 	public async Task<IActionResult> GetUvmMinimumstimetalXlsx(CancellationToken cancellationToken)
 	{
-		var timetal = timetable.Load();
-
-		var activeSlots = await excel.GetActiveSlotsAsync(cancellationToken);
-
-		var holidays = await db.CalendarEntries
-			.AsNoTracking()
-			.Where(e => e.Type == CalendarEntryType.Ferie || e.Type == CalendarEntryType.Lukkedag)
-			.ToListAsync(cancellationToken);
-
-		// The same skemaer as the coverage page.
-		var schemaByClass = await ActiveSchemas.RunningByClassAsync(db, SchoolDayCalendar.Today(), cancellationToken);
-		var rows = activeSlots
-			.Where(s =>
-				schemaByClass.GetValueOrDefault(s.Schema.ClassId) == s.SchemaId &&
-				s.Schema.Class.GradeLevel.HasValue &&
-				s.Course.Category.HasValue &&
-				s.Course.Category != SubjectCategory.Fri)
-			.GroupBy(s => (
-				ClassName: s.Schema.Class.Name,
-				GradeLevel: s.Schema.Class.GradeLevel!.Value,
-				Subject: s.Course.Category!.Value.ToString(),
-				 s.Schema.StartDate,
-				 s.Schema.EndDate))
-			.Select(g =>
-			{
-				var weekCount = SchoolWeekCalculator.CountSchoolWeeks(g.Key.StartDate, g.Key.EndDate, holidays);
-				var weeklyHours = Math.Round(g.Sum(s => (s.TimeSlot.EndTime - s.TimeSlot.StartTime).TotalHours), 2);
-				var annualHours = Math.Round(weeklyHours * weekCount, 0);
-				var vejledende = timetal.TryGetValue(g.Key.Subject, out var gradeMap) && gradeMap.TryGetValue(g.Key.GradeLevel, out var wh) ? wh : 0.0;
-				var minimum = Math.Round(vejledende * weekCount, 0);
-				var status = minimum == 0 ? "Ikke relevant"
-					: annualHours >= minimum ? "Opfyldt"
-					: $"Mangler {minimum - annualHours:0} timer";
-				return (g.Key.ClassName, g.Key.GradeLevel, g.Key.Subject, weeklyHours, annualHours, minimum, status);
-			})
-			.OrderBy(r => r.GradeLevel).ThenBy(r => r.ClassName).ThenBy(r => r.Subject)
+		// The same hours as the coverage page, without the fag a klasse isn't taught.
+		var rows = (await coverage.GetCoverageAsync(cancellationToken)).Classes
+			.SelectMany(c => c.Subjects.Where(s => s.Status != "missing").Select(s => (Class: c, Subject: s)))
 			.ToList();
 
 		using var wb = new XLWorkbook();
@@ -173,13 +140,21 @@ public sealed class ReportsController(ExcelReportBuilder excel, ScheduleService 
 
 		for (var i = 0; i < rows.Count; i++)
 		{
-			ws.Cell(i + 2, 1).Value = rows[i].ClassName;
-			ws.Cell(i + 2, 2).Value = rows[i].GradeLevel;
-			ws.Cell(i + 2, 3).Value = rows[i].Subject;
-			ws.Cell(i + 2, 4).Value = rows[i].weeklyHours;
-			ws.Cell(i + 2, 5).Value = rows[i].annualHours;
-			ws.Cell(i + 2, 6).Value = rows[i].minimum;
-			ws.Cell(i + 2, 7).Value = rows[i].status;
+			var (klass, subject) = rows[i];
+			ws.Cell(i + 2, 1).Value = klass.ClassName;
+			ws.Cell(i + 2, 2).Value = klass.GradeLevel;
+			ws.Cell(i + 2, 3).Value = subject.Category;
+			ws.Cell(i + 2, 4).Value = subject.WeeklyHours;
+			ws.Cell(i + 2, 5).Value = subject.AnnualHours;
+			ws.Cell(i + 2, 6).Value = subject.VejledendeAnnualHours;
+			ws.Cell(i + 2, 7).Value = subject.Status switch
+			{
+				"extra" => "Ikke relevant",
+				"green" => "Opfyldt",
+				// Both are rounded, so a klasse just below the timetal can show the same hours.
+				_ when subject.AnnualHours >= subject.VejledendeAnnualHours => "Mangler under 1 time",
+				_ => $"Mangler {subject.VejledendeAnnualHours - subject.AnnualHours:0} timer",
+			};
 		}
 
 		ws.Columns().AdjustToContents();
