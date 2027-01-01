@@ -57,6 +57,9 @@ public sealed class ComplianceCoverageService(AppDbContext db, UvmTimetableServi
 {
 	private const int CurrentDataVersion = 1;
 
+	// So a sum of percentages that hits the timetal exactly isn't a hair below it.
+	private const double HoursTolerance = 1e-6;
+
 	private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
 
 	// School year runs Aug 1 – Jul 31 in Danish local time. Using UTC directly would mislabel
@@ -92,8 +95,7 @@ public sealed class ComplianceCoverageService(AppDbContext db, UvmTimetableServi
 				var hoursPerCategory = classGroup
 					.SelectMany(SubjectHours.Of)
 					.GroupBy(h => h.Category)
-					// Rounded, so a sum of percentages that hits the timetal exactly isn't a hair below it.
-					.ToDictionary(g => g.Key, g => Math.Round(g.Sum(h => h.Hours), 6));
+					.ToDictionary(g => g.Key, g => g.Sum(h => h.Hours));
 
 				var subjects = new List<SubjectCoverageDto>();
 				foreach (var (categoryName, gradeMap) in timetal)
@@ -110,8 +112,8 @@ public sealed class ComplianceCoverageService(AppDbContext db, UvmTimetableServi
 
 					var actual = hoursPerCategory.GetValueOrDefault(category, 0.0);
 					var status = actual == 0 ? "missing"
-						: actual < vejledende * 0.75 ? "red"
-						: actual < vejledende ? "yellow"
+						: actual < vejledende * 0.75 - HoursTolerance ? "red"
+						: actual < vejledende - HoursTolerance ? "yellow"
 						: "green";
 
 					subjects.Add(new SubjectCoverageDto(

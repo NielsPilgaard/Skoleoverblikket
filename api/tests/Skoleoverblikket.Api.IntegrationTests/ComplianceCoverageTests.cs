@@ -57,6 +57,16 @@ public sealed class ComplianceCoverageTests(ApiFactory factory)
 		return (klass, schema);
 	}
 
+	/// <summary>A schema that runs now and has exactly this many school weeks, whatever today's date is.</summary>
+	private async Task<SchemaDto> CreateGradedClassWithSchoolWeeksAsync(int gradeLevel, string name, int weeks)
+	{
+		var klass = await TestDataBuilder.CreateClassAsync(_factory.Services, _tenantId, name, gradeLevel);
+		var today = SchoolDayCalendar.Today();
+		var monday = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
+		return await TestDataBuilder.CreateSchemaAsync(
+			_factory.Services, _tenantId, klass.Id, $"Skema {name}", monday, monday.AddDays(weeks * 7 - 1));
+	}
+
 	private Task<CoursesController.CourseDto> CreateCourseWithCategoryAsync(SubjectCategory category, string name) =>
 		TestDataBuilder.CreateCourseAsync(_factory.Services, _tenantId, name, category);
 
@@ -182,6 +192,50 @@ public sealed class ComplianceCoverageTests(ApiFactory factory)
 		// A split fag isn't one that lacks a category.
 		var stats = await _adminClient.GetFromJsonAsync<StatsController.DashboardStats>("/api/v1/stats/dashboard", JsonOpts);
 		await Assert.That(stats!.ClassGaps.Single().Kind).IsEqualTo(ClassGapKind.BelowTimetal);
+	}
+
+	[Test]
+	public async Task UvmReport_SmallShares_AreListedAndNotRoundedUpToFulfilled()
+	{
+		var schema = await CreateGradedClassWithSchoolWeeksAsync(3, "3.små", weeks: 40);
+		var staff = await TestDataBuilder.CreateStaffAsync(_factory.Services, _tenantId);
+		// 45 minutes is exactly the timetal for historie in 3. klasse, so 99 % is just below.
+		var historie = await TestDataBuilder.CreateCourseAsync(_factory.Services, _tenantId, "Historieprojekt", categoryShares:
+			[new(SubjectCategory.Historie, 99), new(SubjectCategory.Fri, 1)]);
+		var musik = await TestDataBuilder.CreateCourseAsync(_factory.Services, _tenantId, "Morgensang", categoryShares:
+			[new(SubjectCategory.Musik, 1), new(SubjectCategory.Fri, 99)]);
+		var lesson = await TestDataBuilder.CreateTimeSlotAsync(
+			_factory.Services, _tenantId, new TimeOnly(8, 0), new TimeOnly(8, 45), sortOrder: 1);
+		var morning = await TestDataBuilder.CreateTimeSlotAsync(
+			_factory.Services, _tenantId, new TimeOnly(9, 0), new TimeOnly(9, 15), sortOrder: 2);
+		await TestDataBuilder.CreateSchemaSlotAsync(_factory.Services, _tenantId, schema.Id, lesson.Id, historie.Id, staff.Id);
+		await TestDataBuilder.CreateSchemaSlotAsync(_factory.Services, _tenantId, schema.Id, morning.Id, musik.Id, staff.Id);
+
+		await using var file = await _adminClient.GetStreamAsync("/api/v1/reports/uvm-minimumstimetal.xlsx");
+		using var workbook = new XLWorkbook(file);
+		var status = workbook.Worksheets.First().RowsUsed().Skip(1)
+			.ToDictionary(r => r.Cell(3).GetString(), r => r.Cell(7).GetString());
+
+		await Assert.That(status.Count).IsEqualTo(2);
+		await Assert.That(status["Historie"]).IsEqualTo("Mangler under 1 time");
+		await Assert.That(status["Musik"]).StartsWith("Mangler");
+	}
+
+	[Test]
+	public async Task GetCoverage_AnnualHours_AreRoundedOnlyOnce()
+	{
+		var schema = await CreateGradedClassWithSchoolWeeksAsync(3, "3.kort", weeks: 6);
+		var musik = await CreateCourseWithCategoryAsync(SubjectCategory.Musik, "Musik");
+		var staff = await TestDataBuilder.CreateStaffAsync(_factory.Services, _tenantId);
+		var timeSlot = await TestDataBuilder.CreateTimeSlotAsync(
+			_factory.Services, _tenantId, new TimeOnly(8, 0), new TimeOnly(8, 35));
+		await TestDataBuilder.CreateSchemaSlotAsync(_factory.Services, _tenantId, schema.Id, timeSlot.Id, musik.Id, staff.Id);
+
+		var coverage = await _adminClient.GetFromJsonAsync<CoverageResponseDto>("/api/v1/compliance-coverage/coverage", JsonOpts);
+
+		// 35 minutes in 6 weeks is 3.5 hours.
+		var subject = coverage!.Classes.Single().Subjects.Single(s => s.Category == "Musik");
+		await Assert.That(subject.AnnualHours).IsEqualTo(4);
 	}
 
 	[Test]

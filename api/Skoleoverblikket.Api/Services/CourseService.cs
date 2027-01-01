@@ -53,6 +53,11 @@ public sealed class CourseService(AppDbContext db, ITenantContext tenant)
 
 	public async Task<(UpdateStatus Status, CourseDto? Course)> UpdateCourseAsync(Guid id, UpsertCourseRequest req, CancellationToken cancellationToken)
 	{
+		// Two saves that both read the old shares could together leave more than 100 percent.
+		await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+		await db.Database.ExecuteSqlAsync(
+			$"SELECT 1 FROM \"Courses\" WHERE \"Id\" = {id} AND \"TenantId\" = {tenant.TenantId} FOR UPDATE", cancellationToken);
+
 		var course = await db.Courses.Include(c => c.CategoryShares).FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
 		if (course is null)
 		{
@@ -69,6 +74,7 @@ public sealed class CourseService(AppDbContext db, ITenantContext tenant)
 		course.Color = req.Color;
 		SetCategories(course, req);
 		await db.SaveChangesAsync(cancellationToken);
+		await transaction.CommitAsync(cancellationToken);
 		return (UpdateStatus.Updated, await GetByIdAsync(id, cancellationToken));
 	}
 
@@ -115,7 +121,7 @@ public sealed class CourseService(AppDbContext db, ITenantContext tenant)
 	private static bool SharesAreValid(UpsertCourseRequest req) =>
 		req.CategoryShares is not { Count: > 0 } shares
 		|| (shares.Count >= 2
-			&& shares.All(s => s.Percent is > 0 and < 100)
+			&& shares.All(s => s is { Percent: > 0 and < 100 } && Enum.IsDefined(s.Category))
 			&& shares.DistinctBy(s => s.Category).Count() == shares.Count
 			&& shares.Sum(s => s.Percent) == 100);
 

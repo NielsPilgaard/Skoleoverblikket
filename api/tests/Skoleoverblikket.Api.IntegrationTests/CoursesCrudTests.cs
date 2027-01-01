@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Skoleoverblikket.Api.Controllers;
@@ -137,6 +138,7 @@ public sealed class CoursesCrudTests(ApiFactory factory)
 	[Arguments("Dansk:50,Dansk:50")]
 	[Arguments("Dansk:100,Historie:0")]
 	[Arguments("Dansk:120,Historie:-20")]
+	[Arguments("Dansk:60,999:40")]
 	public async Task CategoryShares_ThatDoNotSplitTheHours_AreRejected(string shares)
 	{
 		var request = new CoursesController.UpsertCourseRequest("Projekt", null, null, null, shares.Split(',')
@@ -152,6 +154,34 @@ public sealed class CoursesCrudTests(ApiFactory factory)
 		await Assert.That(update.StatusCode).IsEqualTo(HttpStatusCode.UnprocessableEntity);
 		var saved = await _client.GetFromJsonAsync<List<CoursesController.CourseDto>>("/api/v1/courses", JsonOpts);
 		await Assert.That(saved!.Single().Category).IsEqualTo(SubjectCategory.Dansk);
+	}
+
+	[Test]
+	public async Task CategoryShares_WithANullShare_AreRejected()
+	{
+		using var body = new StringContent(
+			"""{"name":"Projekt","categoryShares":[null,{"category":"Dansk","percent":60}]}""", Encoding.UTF8, "application/json");
+
+		var response = await _client.PostAsync("/api/v1/courses", body);
+
+		await Assert.That(response.StatusCode).IsEqualTo(HttpStatusCode.UnprocessableEntity);
+	}
+
+	[Test]
+	public async Task CategoryShares_SavedAtTheSameTime_StillAddUpTo100()
+	{
+		var course = await TestDataBuilder.CreateCourseAsync(_factory.Services, _tenantId, "Projekt", categoryShares:
+			[new(SubjectCategory.Dansk, 60), new(SubjectCategory.Historie, 40)]);
+		SubjectCategory[] others =
+			[SubjectCategory.Musik, SubjectCategory.Engelsk, SubjectCategory.Tysk, SubjectCategory.Biologi, SubjectCategory.Geografi, SubjectCategory.Fransk];
+
+		await Task.WhenAll(others.Select((other, i) => SaveAsync(
+			HttpMethod.Put, $"/api/v1/courses/{course.Id}", new CoursesController.UpsertCourseRequest("Projekt", null, null, null,
+				[new(SubjectCategory.Dansk, 10 + i), new(SubjectCategory.Historie, 20), new(other, 70 - i)]))));
+
+		var saved = await _client.GetFromJsonAsync<CoursesController.CourseDto>($"/api/v1/courses/{course.Id}", JsonOpts);
+		await Assert.That(saved!.CategoryShares.Sum(s => s.Percent)).IsEqualTo(100);
+		await Assert.That(saved.CategoryShares.Count).IsEqualTo(3);
 	}
 
 	private async Task<CoursesController.CourseDto> SaveAsync(HttpMethod method, string url, CoursesController.UpsertCourseRequest body)

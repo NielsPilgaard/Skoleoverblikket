@@ -124,7 +124,7 @@ public sealed class ReportsController(ExcelReportBuilder excel, ScheduleService 
 	{
 		// The same hours as the coverage page, without the fag a klasse isn't taught.
 		var rows = (await coverage.GetCoverageAsync(cancellationToken)).Classes
-			.SelectMany(c => c.Subjects.Where(s => s.WeeklyHours > 0).Select(s => (Class: c, Subject: s)))
+			.SelectMany(c => c.Subjects.Where(s => s.Status != "missing").Select(s => (Class: c, Subject: s)))
 			.ToList();
 
 		using var wb = new XLWorkbook();
@@ -147,9 +147,14 @@ public sealed class ReportsController(ExcelReportBuilder excel, ScheduleService 
 			ws.Cell(i + 2, 4).Value = subject.WeeklyHours;
 			ws.Cell(i + 2, 5).Value = subject.AnnualHours;
 			ws.Cell(i + 2, 6).Value = subject.VejledendeAnnualHours;
-			ws.Cell(i + 2, 7).Value = subject.VejledendeAnnualHours == 0 ? "Ikke relevant"
-				: subject.AnnualHours >= subject.VejledendeAnnualHours ? "Opfyldt"
-				: $"Mangler {subject.VejledendeAnnualHours - subject.AnnualHours:0} timer";
+			ws.Cell(i + 2, 7).Value = subject.Status switch
+			{
+				"extra" => "Ikke relevant",
+				"green" => "Opfyldt",
+				// Both are rounded, so a klasse just below the timetal can show the same hours.
+				_ when subject.AnnualHours >= subject.VejledendeAnnualHours => "Mangler under 1 time",
+				_ => $"Mangler {subject.VejledendeAnnualHours - subject.AnnualHours:0} timer",
+			};
 		}
 
 		ws.Columns().AdjustToContents();
