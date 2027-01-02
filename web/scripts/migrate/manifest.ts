@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { Ajv, type ErrorObject } from 'ajv'
 import type { Manifest } from './manifest.gen.ts'
@@ -19,6 +19,9 @@ const EXAMPLE = join(import.meta.dirname, 'fixtures', 'eksempelskolen.migration.
  */
 export function assertOutsideGit(file: string) {
   const path = resolve(file)
+  if (!existsSync(path) && lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) {
+    throw new MigrateError(`${path} er et link til en fil, der ikke findes`)
+  }
   const real = existsSync(path)
     ? realpathSync.native(path)
     : join(realpathSync.native(dirname(path)), basename(path))

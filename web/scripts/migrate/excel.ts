@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import * as XLSX from 'xlsx'
-import { MigrateError } from './manifest.ts'
+import { MigrateError, nameKey } from './manifest.ts'
 import type { Category, Manifest, Schema, Slot, StaffRole, Weekday } from './manifest.gen.ts'
 import schema from './manifest.schema.json' with { type: 'json' }
 
@@ -66,6 +66,7 @@ export function writeTemplate(file: string) {
 export function readExcel(file: string): Manifest {
   const book = XLSX.read(readFileSync(file))
   const problems: string[] = []
+  const date = dateReader(book.Workbook?.WBProps?.date1904 ?? false)
 
   /** Reads a cell, and notes it as a problem when `parse` can't. Empty cells are undefined. */
   const read = <T>(
@@ -134,14 +135,16 @@ export function readExcel(file: string): Manifest {
   if (schoolDays.length > 1 || (day.length > 0 && schoolDays.length === 0)) {
     problems.push('Ringetider skal have én række med Skoledag')
   } else if (schoolDays.length === 1) {
+    const breaks = day.filter(isBreak).map((row) => ({
+      start: need(row, 1, 'et klokkeslæt', time),
+      minutes: need(row, 3, 'et helt antal minutter', whole),
+    }))
     manifest.timeSlotTemplate = {
       lessonMinutes: need(schoolDays[0], 3, 'et helt antal minutter', whole),
       dayStart: need(schoolDays[0], 1, 'et klokkeslæt', time),
       dayEnd: need(schoolDays[0], 2, 'et klokkeslæt', time),
-      breaks: day.filter(isBreak).map((row) => ({
-        start: need(row, 1, 'et klokkeslæt', time),
-        minutes: need(row, 3, 'et helt antal minutter', whole),
-      })),
+      // None listed means the school's own are left alone.
+      breaks: breaks.length > 0 ? breaks : undefined,
     }
   }
 
@@ -166,7 +169,9 @@ export function readExcel(file: string): Manifest {
   }))
 
   const schemas = new Map<string, Schema>()
-  const schemaKey = (row: Row) => `${normal(row.cells[0])}|${normal(row.cells[1])}`
+  // Exact, unlike the other cells: "Uge 1-2" and "Uge 12" are two skemaer.
+  const schemaKey = ({ cells }: Row) =>
+    JSON.stringify([cells[0], cells[1]].map((c) => nameKey(String(c))))
   for (const row of rows('Skemaer')) {
     if (schemas.has(schemaKey(row))) problems.push(`${row.where}: skemaet står flere gange`)
     schemas.set(schemaKey(row), {
@@ -249,15 +254,20 @@ function time(cell: Cell): string | undefined {
 const toTime = (hours: number, minutes: number) =>
   hours < 24 && minutes < 60 ? `${pad(hours)}:${pad(minutes)}` : undefined
 
-/** Excel stores a date as a day number. Typed as text it is Danish, or already YYYY-MM-DD. */
-function date(cell: Cell): string | undefined {
-  if (typeof cell === 'number') {
-    const parsed = XLSX.SSF.parse_date_code(cell)
-    return parsed ? `${parsed.y}-${pad(parsed.m)}-${pad(parsed.d)}` : undefined
+/**
+ * Excel stores a date as a day number, counted from 1900 or, in some files from a Mac, from 1904. Typed as text it
+ * is Danish, or already YYYY-MM-DD.
+ */
+const dateReader =
+  (date1904: boolean) =>
+  (cell: Cell): string | undefined => {
+    if (typeof cell === 'number') {
+      const parsed = XLSX.SSF.parse_date_code(cell, { date1904 })
+      return parsed ? `${parsed.y}-${pad(parsed.m)}-${pad(parsed.d)}` : undefined
+    }
+    const written = String(cell).trim()
+    if (/^\d{4}-\d{2}-\d{2}$/.test(written)) return written
+    const match = /^(\d{1,2})[-./](\d{1,2})[-./](\d{4})$/.exec(written)
+    return match ? `${match[3]}-${pad(Number(match[2]))}-${pad(Number(match[1]))}` : undefined
   }
-  const written = String(cell).trim()
-  if (/^\d{4}-\d{2}-\d{2}$/.test(written)) return written
-  const match = /^(\d{1,2})[-./](\d{1,2})[-./](\d{4})$/.exec(written)
-  return match ? `${match[3]}-${pad(Number(match[2]))}-${pad(Number(match[1]))}` : undefined
-}
 const pad = (n: number) => String(n).padStart(2, '0')

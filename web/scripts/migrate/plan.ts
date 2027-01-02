@@ -15,7 +15,7 @@ import {
 } from '../../src/api/generated/sdk.gen.ts'
 import type { TimeSlotDto } from '../../src/api/generated/types.gen.ts'
 import { isSame, MigrateError, nameKey } from './manifest.ts'
-import type { Manifest, Schema, StaffMember, TimeSlotTemplate } from './manifest.gen.ts'
+import type { Break, Manifest, Schema, StaffMember, TimeSlotTemplate } from './manifest.gen.ts'
 import { type School, send } from './school.ts'
 
 /** `path` is where in the manifest it comes from, such as schemas[3].slots[17]. */
@@ -81,18 +81,25 @@ export function makePlan(manifest: Manifest, school: School | null): Plan {
   }
 
   // Ringetider
-  const template = manifest.timeSlotTemplate
-  const schoolGrid = template
-    ? lessonStarts(template, problem)
-    : school
-      ? startsOf(school.timeSlots)
-      : null
+  const current = school?.template
+  const currentBreaks = (current?.breaks ?? []).map((b) => ({
+    start: hhmm(b.startTime),
+    minutes: b.durationMinutes,
+  }))
+  // A file without pauser leaves the school's alone. They move the lektioner, so without the school we can't
+  // say when those start.
+  const template = manifest.timeSlotTemplate && {
+    ...manifest.timeSlotTemplate,
+    breaks: manifest.timeSlotTemplate.breaks ?? currentBreaks,
+  }
+  const pausesUnknown = !school && !manifest.timeSlotTemplate?.breaks
+  const templateGrid = template && lessonStarts(template, problem)
+  const schoolGrid = pausesUnknown ? null : (templateGrid ?? startsOf(school?.timeSlots ?? []))
   if (template) planTemplate(template)
 
-  function planTemplate(wanted: TimeSlotTemplate) {
+  function planTemplate(wanted: TimeSlotTemplate & { breaks: Break[] }) {
     const path = 'timeSlotTemplate'
-    const breaks = [...(wanted.breaks ?? [])].sort((a, b) => a.start.localeCompare(b.start))
-    const current = school?.template
+    const breaks = [...wanted.breaks].sort((a, b) => a.start.localeCompare(b.start))
     const inWords = (day: TimeSlotTemplate) =>
       `${day.dayStart}–${day.dayEnd}, ${day.lessonMinutes} min., pauser: ${
         day.breaks?.map((b) => `${b.start} (${b.minutes} min.)`).join(', ') || 'ingen'
@@ -101,10 +108,7 @@ export function makePlan(manifest: Manifest, school: School | null): Plan {
       lessonMinutes: current.lessonDurationMinutes,
       dayStart: hhmm(current.dayStartTime),
       dayEnd: hhmm(current.dayEndTime),
-      breaks: (current.breaks ?? []).map((b) => ({
-        start: hhmm(b.startTime),
-        minutes: b.durationMinutes,
-      })),
+      breaks: currentBreaks,
     }
     const after = { ...wanted, breaks }
     // Without deleteLessons the API refuses a school day that would delete lektioner.
@@ -236,6 +240,16 @@ export function makePlan(manifest: Manifest, school: School | null): Plan {
     return ref
   })
 
+  staff.forEach((ref, i) => {
+    const first = staff.findIndex((other) => ref.id && other.id === ref.id)
+    if (ref.id && first < i) {
+      problem(
+        `staff[${i}]`,
+        `"${ref.name}" og "${staff[first].name}" i filen er samme medarbejder på skolen (${ref.alias}). Slet den ene, eller skriv e-mail på begge`
+      )
+    }
+  })
+
   function matchPerson(path: string, item: StaffMember, index: number) {
     const inFile = manifest.staff ?? []
     const namesakes = (school?.staff ?? []).filter((s) => isSame(s.name, item.name))
@@ -288,7 +302,7 @@ export function makePlan(manifest: Manifest, school: School | null): Plan {
 
   /** Who or what a skema points at: a record in the file, or one the school already has. */
   function find(path: string, noun: string, name: string, candidates: Ref[]): Ref | undefined {
-    const byEmail = name.includes('@')
+    const byEmail = noun === 'Medarbejderen' && name.includes('@')
     const matches = candidates.filter((ref) =>
       byEmail ? isSame(ref.email, name) : isSame(ref.name, name) || isSame(ref.alias, name)
     )
@@ -494,6 +508,14 @@ export function makePlan(manifest: Manifest, school: School | null): Plan {
         !sameStaff && `personale ${names(beforeStaff)} → ${names(people)}`,
       ]
       change(at, text, changes, run, lessonSteps)
+
+      const leavers = beforeStaff.filter((p) => !people.some((other) => other.id === p.id))
+      if (leavers.length > 0) {
+        warnings.push({
+          path: at,
+          text: `${names(leavers)} tages af ${text}. Vikarer, der dækker for vedkommende fra i dag, bliver fjernet`,
+        })
+      }
     })
 
     if (current.size > 0) {
@@ -565,6 +587,11 @@ function lessonStarts(
   day: TimeSlotTemplate,
   problem: (path: string, text: string) => void
 ): string[] {
+  day.breaks?.forEach(({ start }, i, breaks) => {
+    if (breaks.findIndex((b) => b.start === start) < i) {
+      problem(`timeSlotTemplate.breaks[${i}]`, `To pauser starter ${start}`)
+    }
+  })
   const starts: string[] = []
   const end = minutes(day.dayEnd)
   const unused = new Map((day.breaks ?? []).map((b, i) => [minutes(b.start), { ...b, i }]))

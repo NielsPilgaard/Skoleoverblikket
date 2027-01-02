@@ -50,12 +50,14 @@ This split is about GDPR and the children's privacy: child data stays in the sch
 
 ## The migrate CLI
 
-`web/scripts/migrate` applies one `migration.json` per school through the normal admin API, logged in as our support user. It never deletes anything, never sends invitations, and has no fields for students, parents, CPR numbers, addresses or phone numbers. What the file leaves out stays as it is at the school. `npm run migrate` lists the commands.
+`web/scripts/migrate` applies one `migration.json` per school through the normal admin API, logged in as our support user. It never deletes records or lektioner, never sends invitations, and has no fields for students, parents, CPR numbers, addresses or phone numbers. What the file leaves out stays as it is at the school. `npm run migrate` lists the commands.
 
 Good to know:
 
 - **Names must say who.** Two people with the same name both need an e-mail in the file. If the school already has someone by that name without an e-mail, the CLI stops: write the e-mail on them under **Medarbejdere** if it's the same person, or rename one of them.
 - **The right school.** The file's `Skole`, `--school` and the login must all be the same slug, or nothing is changed.
+- **Changing who is on a lektion removes vikarer.** If the file takes someone off an existing lektion, the vikarer booked to cover that person from today on go too. `plan` warns with `OBS`.
+- **Pauser come as a whole list.** If the file lists pauser, they replace the school's. If it lists none, the school's stay.
 - **Lektioner that are only at the school** are counted in a note, not deleted. Delete them in the schema builder if they're wrong.
 - **Files stay out of git.** The CLI refuses files inside a git repo, except the made-up example.
 

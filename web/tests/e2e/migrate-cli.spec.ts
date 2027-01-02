@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { expect, type Page, test } from '@playwright/test'
 import * as XLSX from 'xlsx'
 import { api } from './parents'
@@ -16,6 +16,7 @@ const EXAMPLE = 'scripts/migrate/fixtures/eksempelskolen.migration.json'
 type Lesson = { weekday: string; course: string; staff: string[]; start: string; room?: string }
 type Manifest = {
   school: string
+  timeSlotTemplate: { breaks?: { start: string; minutes: number }[] }
   rooms: { name: string; capacity?: number }[]
   staff: { name: string; email?: string; role: string }[]
   classes: object[]
@@ -55,13 +56,13 @@ async function migrate(args: string[], page?: Page, login?: string) {
     if (!page) throw new Error(`The CLI asked for a login: ${output}`)
     await page.goto(first)
     // The first time there is no Keycloak session yet. After that it is one click.
-    const username = page.locator('#username')
+    const username = page.getByTestId('kc-username')
     const approve = page.locator('#kc-login')
     await username.or(approve).waitFor({ timeout: 15_000 })
     if (await username.isVisible()) {
       await username.fill(login!)
-      await page.locator('#password').fill('TestPass123!')
-      await page.locator('button').filter({ hasText: /log ind/i }).click()
+      await page.getByTestId('kc-password').fill('TestPass123!')
+      await page.getByTestId('kc-login-submit').click()
     }
     await approve.click({ timeout: 15_000 })
   }
@@ -115,6 +116,7 @@ test('sets a school up from a file, and changes nothing the second time', async 
   // A changed file changes only what differs. What it leaves out stays, a lektion included.
   const changed = { ...manifest, rooms: [{ name: 'Eksempel 12', capacity: 30 }] }
   changed.schemas = structuredClone(manifest.schemas)
+  changed.timeSlotTemplate = { ...manifest.timeSlotTemplate, breaks: undefined }
   changed.schemas[0].slots.pop()
   changed.schemas[0].slots[0].course = 'Matematik'
   delete changed.schemas[0].slots[0].room
@@ -126,12 +128,13 @@ test('sets a school up from a file, and changes nothing the second time', async 
   const reapplied = await migrate(['apply', save(changed), '--school', school, '--local'], page, school)
   expect(reapplied.code, reapplied.output).toBe(0)
   await page.goto('/klasser')
+  expect((await api<{ breaks: object[] }>(page, 'GET', '/time-slot-template')).breaks).toHaveLength(2)
   const after = await readSlots()
   expect(after).toHaveLength(4)
   expect(after.find((s) => s.courseName === 'Matematik' && s.weekday === 'Monday')!.roomName).toBe('Eksempel 12')
 
   // New ringetider that would delete lektioner: the API refuses, and the CLI says where in the file it stopped.
-  const timeSlotTemplate = { lessonMinutes: 60, dayStart: '08:30', dayEnd: '13:30' }
+  const timeSlotTemplate = { lessonMinutes: 60, dayStart: '08:30', dayEnd: '13:30', breaks: [] }
   const losing = save({ ...manifest, timeSlotTemplate, schemas: [] })
   const stopped = await migrate(['apply', losing, '--school', school, '--local'], page, school)
   expect(stopped.code).toBe(1)
@@ -145,9 +148,16 @@ test('sets a school up from a file, and changes nothing the second time', async 
   const unclear = structuredClone(manifest)
   unclear.staff.find((s) => s.name === 'Bo Lund')!.email = 'bo@eksempelskolen.dk'
   unclear.schemas[0].slots[0].course = 'Alkymi'
+  // Anne twice: by her name, and by her email under another name. And someone else takes one of her lektioner.
+  const { email: anne } = unclear.staff[0]
+  delete unclear.staff[0].email
+  unclear.staff.push({ name: 'Anne B', email: anne, role: 'Teacher' })
+  unclear.schemas[0].slots[1].staff = ['Dorthe Holm']
   const refused = await migrate(['apply', save(unclear), '--school', school, '--local'], page, school)
   expect(refused.code).toBe(1)
   expect(refused.output).toContain('Skolen har allerede en "Bo Lund" uden e-mail')
+  expect(refused.output).toContain('"Anne B" og "Anne Hansen" i filen er samme medarbejder på skolen')
+  expect(refused.output).toContain('Vikarer, der dækker for vedkommende fra i dag, bliver fjernet')
   expect(refused.output).toContain('schemas[0].slots[0]: Faget "Alkymi" findes hverken i filen eller på skolen')
 })
 
@@ -174,6 +184,14 @@ test('validate finds what is wrong in the file without logging in', async () => 
   await rejects((m) => m.schemas[0].slots.push(m.schemas[0].slots[0]), 'har to lektioner mandag 08:00')
   await rejects((m) => (m.schemas[0].slots[0].start = '08:10'), 'Ingen lektion starter 08:10')
 
+  await rejects((m) => m.timeSlotTemplate.breaks!.push({ start: '09:30', minutes: 5 }), 'To pauser starter 09:30')
+  // An @ only means an email for people.
+  const lab = await check((m) => {
+    m.rooms.push({ name: 'Lab@Øst' })
+    m.schemas[0].slots[0].room = 'Lab@Øst'
+  })
+  expect(lab.output).not.toContain('står ikke i filen')
+
   // A double booking is only a warning: real schools share lektioner between klasser.
   const clash = await check((m) => (m.schemas[1].slots[0].staff = ['Anne Hansen']))
   expect(clash.output).toContain('Konflikt: Anne Hansen er i både Eksempel 1. klasse og Eksempel 2. klasse mandag 08:00')
@@ -191,14 +209,21 @@ test('files inside a git repo are refused, except the made-up example', async ()
   } finally {
     rmSync(inRepo)
   }
+
+  // A link to a file that doesn't exist yet would create it in the repo.
+  const link = join(folder, 'link.migration.json')
+  symlinkSync(resolve('scripts/migrate/fixtures/not-there.json'), link, 'junction')
+  const linked = await migrate(['from-xlsx', join(folder, 'ind.xlsx'), link])
+  expect(linked.output).toContain('er et link til en fil, der ikke findes')
 })
 
 test('the Excel template becomes a file without its example rows', async () => {
   const sheet = join(folder, 'skabelon.xlsx')
   const output = join(folder, 'ud.migration.json')
   await migrate(['template', sheet])
-  const fill = (rows: Record<string, (string | number)[][]>) => {
+  const fill = (rows: Record<string, (string | number)[][]>, date1904 = false) => {
     const book = XLSX.read(readFileSync(sheet))
+    book.Workbook = { ...book.Workbook, WBProps: { date1904 } }
     for (const [name, values] of Object.entries(rows)) XLSX.utils.sheet_add_aoa(book.Sheets[name], values, { origin: -1 })
     writeFileSync(join(folder, 'ind.xlsx'), XLSX.write(book, { type: 'buffer', bookType: 'xlsx' }) as Buffer)
     return migrate(['from-xlsx', join(folder, 'ind.xlsx'), output])
@@ -238,6 +263,20 @@ test('the Excel template becomes a file without its example rows', async () => {
     ],
   })
   expect((await migrate(['validate', output])).code).toBe(0)
+
+  // Names that only differ in punctuation are two skemaer, no pauser means the school's stay, and a file that
+  // counts dates from 1904 gives the same dates.
+  const similar = {
+    ...filled,
+    Ringetider: filled.Ringetider.slice(0, 1),
+    Skemaer: [['3A', 'Uge 1-2', 46600 - 1462, ''], ['3A', 'Uge 12', '', '']],
+    Lektioner: [['3A', 'Uge 12', 'Mandag', '8', 'Idræt', 'Anne', '']],
+  }
+  expect((await fill(similar, true)).code).toBe(0)
+  const result = JSON.parse(readFileSync(output, 'utf8'))
+  expect(result.timeSlotTemplate).not.toHaveProperty('breaks')
+  expect(result.schemas[0]).toMatchObject({ name: 'Uge 1-2', startDate: '2027-08-01', slots: [] })
+  expect(result.schemas[1].slots).toHaveLength(1)
 
   const wrong = await fill({ ...filled, Lektioner: [['3A', 'Skema', 'Lørdag', '8', 'Idræt', 'Anne', '']] })
   expect(wrong.output).toContain('"Lørdag" er ikke en ugedag')
