@@ -22,7 +22,7 @@ status: 'Phase 1 built 2027-01-01, the rest deferred 2027-01-02'
 
 **Phase 1 built 2027-01-01** (branch `feat/57-migration-cli`): `npm run migrate -- template | from-xlsx | validate | plan | apply` in [web/scripts/migrate](../web/scripts/migrate/), the Keycloak client, the [runbook](../docs/MIGRATION_HELP.md#the-migrate-cli) and `migrate-cli.spec.ts`.
 
-**The rest is deferred (Niels, 2027-01-02)** until a school that doesn't use Untis asks us to move it. We'd rather schools switch on their own, in the app. Left for then:
+**The rest is deferred (Niels, 2027-01-02)** until a school that doesn't use Untis asks us to move it. We'd rather schools switch on their own, in the app ([114](114-drop-your-files-and-switch.md)). Left for then:
 
 - [ ] Create `skoleoverblikket-cli` in production, turned off ([steps](../docs/DEPLOYMENT.md#migration-cli-login)).
 - [ ] The first real migration. `plan` and `apply` have only run locally.
