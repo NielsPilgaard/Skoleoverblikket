@@ -247,6 +247,74 @@ public sealed class CalendarCrudTests(ApiFactory factory)
 	}
 
 	[Test]
+	public async Task DeleteFrom_MiddleOccurrence_KeepsOnlyEarlierOccurrences()
+	{
+		var created = await CreateWeeklyMeetingAsync(new DateOnly(2026, 3, 2), new DateOnly(2026, 3, 30));
+		(await _client.DeleteAsync($"/api/v1/calendar/{created.Id}/occurrences/2026-03-09")).EnsureSuccessStatusCode();
+		(await _client.DeleteAsync($"/api/v1/calendar/{created.Id}/occurrences/2026-03-23")).EnsureSuccessStatusCode();
+
+		var deleteResponse = await _client.DeleteAsync($"/api/v1/calendar/{created.Id}/from/2026-03-16");
+		await Assert.That(deleteResponse.StatusCode).IsEqualTo(HttpStatusCode.NoContent);
+
+		var entries = await GetEntriesAsync();
+		var dates = entries.Select(e => e.StartDate).ToList();
+		await Assert.That(dates).IsEquivalentTo(new List<DateOnly> { new(2026, 3, 2) });
+		await Assert.That(entries[0].RecurrenceEnd).IsEqualTo(new DateOnly(2026, 3, 15));
+		// Exclusions before the cut stay; exclusions after it are dropped with the occurrences.
+		await Assert.That(entries[0].ExcludedDates).IsEqualTo("2026-03-09");
+	}
+
+	[Test]
+	public async Task DeleteFrom_OpenEndedSeries_StopsItBeforeTheDate()
+	{
+		var created = await CreateWeeklyMeetingAsync(new DateOnly(2026, 3, 2), recurrenceEnd: null);
+
+		var deleteResponse = await _client.DeleteAsync($"/api/v1/calendar/{created.Id}/from/2026-03-16");
+		await Assert.That(deleteResponse.StatusCode).IsEqualTo(HttpStatusCode.NoContent);
+
+		var dates = (await GetEntriesAsync()).Select(e => e.StartDate).ToList();
+		await Assert.That(dates).IsEquivalentTo(new List<DateOnly> { new(2026, 3, 2), new(2026, 3, 9) });
+	}
+
+	[Test]
+	public async Task DeleteFrom_FirstOccurrence_DeletesWholeSeries()
+	{
+		var created = await CreateWeeklyMeetingAsync(new DateOnly(2026, 3, 2), new DateOnly(2026, 3, 30));
+
+		var deleteResponse = await _client.DeleteAsync($"/api/v1/calendar/{created.Id}/from/2026-03-02");
+		await Assert.That(deleteResponse.StatusCode).IsEqualTo(HttpStatusCode.NoContent);
+
+		var entries = await GetEntriesAsync();
+		await Assert.That(entries.Count).IsEqualTo(0);
+	}
+
+	[Test]
+	public async Task DeleteFrom_NonRecurringEntry_Returns400AndKeepsEntry()
+	{
+		var created = await CreateEntryAsync("Efterårsferie");
+
+		var deleteResponse = await _client.DeleteAsync($"/api/v1/calendar/{created.Id}/from/2025-10-15");
+		await Assert.That(deleteResponse.StatusCode).IsEqualTo(HttpStatusCode.BadRequest);
+
+		var entries = await GetEntriesAsync();
+		await Assert.That(entries.Count).IsEqualTo(1);
+	}
+
+	[Test]
+	public async Task DeleteFrom_OtherTenantsEntry_Returns404()
+	{
+		var secondTenantId = Guid.NewGuid();
+		await TestDataBuilder.CreateSchoolAsync(_factory.Services, secondTenantId, "Anden skole");
+		var otherEntry = await TestDataBuilder.CreateCalendarEntryAsync(
+			_factory.Services, secondTenantId,
+			CalendarEntryType.Ferie, "Tenant 2 ferie",
+			new DateOnly(2025, 12, 22), new DateOnly(2026, 1, 2));
+
+		var deleteResponse = await _client.DeleteAsync($"/api/v1/calendar/{otherEntry.Id}/from/2025-12-23");
+		await Assert.That(deleteResponse.StatusCode).IsEqualTo(HttpStatusCode.NotFound);
+	}
+
+	[Test]
 	public async Task TenantIsolation_EntryNotVisibleToOtherTenant()
 	{
 		// Create entry for default tenant
@@ -275,5 +343,21 @@ public sealed class CalendarCrudTests(ApiFactory factory)
 		var response = await _client.PostAsJsonAsync("/api/v1/calendar", request);
 		response.EnsureSuccessStatusCode();
 		return (await response.Content.ReadFromJsonAsync<CalendarController.CalendarEntryDto>(JsonOpts))!;
+	}
+
+	private async Task<CalendarController.CalendarEntryDto> CreateWeeklyMeetingAsync(DateOnly start, DateOnly? recurrenceEnd)
+	{
+		var request = new CalendarController.CreateCalendarEntryRequest(
+			"Personalemøde", CalendarEntryType.Begivenhed, start, start, "FREQ=WEEKLY", recurrenceEnd);
+		var response = await _client.PostAsJsonAsync("/api/v1/calendar", request);
+		response.EnsureSuccessStatusCode();
+		return (await response.Content.ReadFromJsonAsync<CalendarController.CalendarEntryDto>(JsonOpts))!;
+	}
+
+	private async Task<List<CalendarController.CalendarEntryDto>> GetEntriesAsync()
+	{
+		var response = await _client.GetAsync("/api/v1/calendar");
+		response.EnsureSuccessStatusCode();
+		return (await response.Content.ReadFromJsonAsync<List<CalendarController.CalendarEntryDto>>(JsonOpts))!;
 	}
 }
