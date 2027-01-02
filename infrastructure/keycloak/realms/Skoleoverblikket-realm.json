@@ -133,6 +133,43 @@
           }
         }
       ]
+    },
+    {
+      "clientId": "skoleoverblikket-cli",
+      "name": "Skoleoverblikkets flytteværktøj (kun for supporten)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "attributes": {
+        "oauth2.device.authorization.grant.enabled": "true"
+      },
+      "defaultClientScopes": [
+        "profile",
+        "roles",
+        "tenant"
+      ],
+      "protocolMappers": [
+        {
+          "name": "audience-skoleoverblikket-api",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "skoleoverblikket-api",
+            "access.token.claim": "true"
+          }
+        },
+        {
+          "name": "sub",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-sub-mapper",
+          "config": {
+            "access.token.claim": "true"
+          }
+        }
+      ]
     }
   ],
   "users": [

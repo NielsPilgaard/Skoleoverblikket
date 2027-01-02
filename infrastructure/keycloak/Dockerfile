@@ -5,6 +5,8 @@
 # The copy also turns on "Superadmin requires two-factor" in the browser and direct grant flows, which
 # the dev realm leaves off so dev, the e2e tests and seed-data.ps1 can log in as the Debugskolen
 # superadmin with only a password (task 64).
+# The migration CLI's client is turned off in the copy: it is on only during a migration
+# (docs/DEPLOYMENT.md#migration-cli-login).
 # Dev (Aspire) and the e2e stack mount realms/ over the import folder instead.
 FROM alpine:3.24 AS realm
 RUN apk add --no-cache jq
@@ -14,7 +16,8 @@ RUN mkdir /prod && for f in /realms/*.json; do \
           | (.clients // []) |= map( \
               del(.secret) \
               | (.redirectUris // empty) |= map(select(startswith("http://localhost") | not)) \
-              | (.webOrigins // empty) |= map(select(startswith("http://localhost") | not))) \
+              | (.webOrigins // empty) |= map(select(startswith("http://localhost") | not)) \
+              | if .clientId == "skoleoverblikket-cli" then .enabled = false else . end) \
           | (.authenticationFlows // []) |= map(.authenticationExecutions |= map( \
               if (.flowAlias // "" | startswith("Superadmin requires two-factor")) then .requirement = "CONDITIONAL" else . end))' \
         "$f" > "/prod/$(basename "$f")"; \

@@ -9,7 +9,7 @@ description: >-
   deletes, never touches students or parents. Phase 2 adds `migrate draft`
   using the EU LLM, run locally against an offline state snapshot, with only
   the human able to run apply.
-status: 'Ready'
+status: 'Phase 1 built 2027-01-01, the rest deferred 2027-01-02'
 ---
 
 # Migration CLI og agent-drevet flytning
@@ -17,6 +17,27 @@ status: 'Ready'
 ## TL;DR
 
 [Task 56](56-free-migration-help.md) promises free migration help. Done by clicking through the UI, a school costs hours. This task turns the work into **draft → plan → apply**. Someone fills in a `migration.json` (by hand via an Excel template now, by an agent later). `migrate plan` shows what will be created. `migrate apply` creates it through the normal admin API, logged in as the school's `support+<slug>` user. The file is the contract: the agent phase only adds a new way to draft it. Apply, review and the safety rules stay the same.
+
+## Built so far / Next
+
+**Phase 1 built 2027-01-01** (branch `feat/57-migration-cli`): `npm run migrate -- template | from-xlsx | validate | plan | apply` in [web/scripts/migrate](../web/scripts/migrate/), the Keycloak client, the [runbook](../docs/MIGRATION_HELP.md#the-migrate-cli) and `migrate-cli.spec.ts`.
+
+**The rest is deferred (Niels, 2027-01-02)** until a school that doesn't use Untis asks us to move it. We'd rather schools switch on their own, in the app. Left for then:
+
+- [ ] Create `skoleoverblikket-cli` in production, turned off ([steps](../docs/DEPLOYMENT.md#migration-cli-login)).
+- [ ] The first real migration. `plan` and `apply` have only run locally.
+
+Choices made while building, which replace the decisions below where they differ:
+
+- **A lektion has one `staff[]` list**, not `teachers[]` and `aide`. 106 removed the difference the day after that decision.
+- **The slug comes from our login**, `support+<slug>@…`. Schools have no slug in the app, so the API can't return one. For any other login, `school` is its whole email. The school's name from the API is printed next to it.
+- **No phone numbers or descriptions in the file.** D3 doesn't list them, and the school can add them itself.
+- **What the file leaves out stays as it is**, also the lokale of a lektion. Lektioner only the school has are counted in a note.
+- **A conflict inside the file is a warning, not an error.** Until [94](94-hold-across-classes.md), klasser that share a lektion always look like one.
+- **Someone at the school with the same name and no e-mail** as a person with an e-mail in the file stops the plan. They may be the same person.
+- **The client is off between migrations**, and off in the production Keycloak image. A public client with device grant can be used to phish an administrator.
+- **The practice run uses a practice school**, not Debugskolen, where the e2e tests leave several fag with the same name.
+- **No `tsx`.** Node runs the files directly. The generated API client now imports with `.ts` extensions so that works.
 
 ## Context
 
@@ -44,31 +65,31 @@ status: 'Ready'
 
 ### 1. Keycloak
 
-- [ ] Realm JSON ([Skoleoverblikket-realm.json](../infrastructure/keycloak/realms/Skoleoverblikket-realm.json)): client `skoleoverblikket-cli`, public, `oauth2.device.authorization.grant.enabled: true`, standard flow / direct access grants off, same `tenant`/`roles` scopes as `-web`.
+- [x] Realm JSON ([Skoleoverblikket-realm.json](../infrastructure/keycloak/realms/Skoleoverblikket-realm.json)): client `skoleoverblikket-cli`, public, `oauth2.device.authorization.grant.enabled: true`, standard flow / direct access grants off, same `tenant`/`roles` scopes as `-web`.
 - [ ] Prod: same client created by hand in the admin console. Steps go in [DEPLOYMENT.md](../docs/DEPLOYMENT.md).
 
 ### 2. CLI — `web/scripts/migrate/`
 
-- [ ] `manifest.schema.json` + generated types. `school`, `sourceSystem` and `notes` at the top level.
-- [ ] Commands:
+- [x] `manifest.schema.json` + generated types. `school`, `sourceSystem` and `notes` at the top level.
+- [x] Commands:
   - `template <out.xlsx>`: writes the Excel template, one sheet per section, Danish column names, an example row per sheet.
   - `from-xlsx <in.xlsx> <out.migration.json>`: template → manifest.
   - `validate <file>`: schema + references (every slot's course/teacher/room/class exists in the file or in the school) + weekday/time sanity + **conflicts inside the file** (same teacher/room/aide at the same time), all reported before anything is sent.
   - `plan <file>`: D6 diff, plus a summary line ("12 klasser, 31 medarbejdere, 412 lektioner").
   - `apply <file> --school <slug>`: D5, D6. Prints progress and finishes by running `plan` (expect 0) and fetching `GET .../conflicts` per schema.
-- [ ] Errors from the API (ProblemDetails) are printed with the manifest path that caused them (`schemas[3].slots[17]`).
-- [ ] `web/scripts/migrate/fixtures/eksempelskolen.migration.json`: made up, ~3 classes, used by the smoke test.
+- [x] Errors from the API (ProblemDetails) are printed with the manifest path that caused them (`schemas[3].slots[17]`).
+- [x] `web/scripts/migrate/fixtures/eksempelskolen.migration.json`: made up, ~3 classes, used by the smoke test.
 
 ### 3. Runbook
 
-- [ ] `docs/MIGRATION_HELP.md` (from task 56): steps 4–5 become `template` → fill → `validate` → `plan` → `apply`. Add a "first time on a new machine" box (`npm install`, then `npm run migrate -- plan <fixture>` to see the device login once) and a **practice run** against local Aspire: apply the fixture to Debugskolen, then `plan` shows 0 changes.
+- [x] `docs/MIGRATION_HELP.md` (from task 56): steps 4–5 become `template` → fill → `validate` → `plan` → `apply`. Add a "first time on a new machine" box (`npm install`, then `npm run migrate -- plan <fixture>` to see the device login once) and a **practice run** against local Aspire: apply the fixture to Debugskolen, then `plan` shows 0 changes.
 
 ### Testing
 
 - No new test layer ([TESTING.md](../docs/TESTING.md)). API drift is a `tsc` error (D1). New or changed endpoints (D9) get integration tests the normal way.
 - The practice run in the runbook is the CLI's smoke test. Run it before each real migration, and in the PR for this task.
 
-## Phase 2 — agent-drafted migrations (later)
+## Phase 2 — agent-drafted migrations (deferred)
 
 **Trigger**: the hours log from task 56 shows migrations taking more than about one day a week, or the same format arrives too varied for converters (D10).
 

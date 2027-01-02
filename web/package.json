@@ -8,13 +8,15 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "npm run api:generate && tsc -b && vite build",
-    "lint": "biome check src/",
+    "build": "npm run api:generate && npm run migrate:types && tsc -b && vite build",
+    "lint": "biome check src/ scripts/",
     "knip": "knip",
     "prepare": "git config core.hooksPath .githooks || exit 0",
     "preview": "vite preview",
     "api:generate": "openapi-ts -f openapi-ts.config.ts",
     "codegen": "dotnet build ../api/Skoleoverblikket.Api/Skoleoverblikket.Api.csproj -nologo -v q -clp:ErrorsOnly -p:OutDir=bin/codegen/ && openapi-ts -f openapi-ts.config.ts --silent --no-log-file",
+    "migrate": "node scripts/migrate/index.ts",
+    "migrate:types": "json2ts -i scripts/migrate/manifest.schema.json -o scripts/migrate/manifest.gen.ts --no-additionalProperties --ignoreMinAndMaxItems --style.singleQuote --style.semi=false",
     "test:e2e": "playwright test"
   },
   "dependencies": {
@@ -45,6 +47,8 @@
     "@types/react": "^19.3.2",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "ajv": "^8.21.0",
+    "json-schema-to-typescript": "^18.5.0",
     "knip": "^6.56.2",
     "tailwindcss": "^4.3.4",
     "typescript": "~6.0.3",
