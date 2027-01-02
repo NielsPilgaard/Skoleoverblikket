@@ -241,6 +241,20 @@ The app moved to `app.skoleoverblikket.dk`, and the static marketing site in `si
 
 Add a step here for each later realm change.
 
+### Migration CLI login
+
+The [migrate CLI](MIGRATION_HELP.md#the-migrate-cli) logs in through its own client, `skoleoverblikket-cli`, with a code approved in the browser (device grant). **Keep the client turned off between migrations.** It is public, so while it is on, anyone can start a login and try to trick an administrator into approving it, which would give them that administrator's access. The Keycloak image ships it turned off. Only approve a code your own terminal just printed.
+
+A realm that is older than the client needs it created once. From the repo root:
+
+```bash
+jq '.clients[] | select(.clientId == "skoleoverblikket-cli") | .enabled = false' infrastructure/keycloak/realms/Skoleoverblikket-realm.json > ~/skoleoverblikket-cli.json
+```
+
+Then in the [admin console](#keycloak-admin-console), in the Skoleoverblikket realm: Clients → Import client → that file → Save. For a local Keycloak, leave out `.enabled = false`.
+
+Turn it on before a migration and off after: Clients → `skoleoverblikket-cli` → the switch at the top right. Once it is off, no new login can start and the CLI can't renew its token. A token already handed out lasts at most 5 minutes.
+
 ---
 
 ## Self-hosted Postgres and the backup agent

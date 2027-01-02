@@ -374,3 +374,7 @@ loadtest/.logins/
 loadtest/.logins-prod/
 loadtest/.env
 loadtest/results/
+
+# Migration CLI (task 57): schools' data never goes in git. Only the made-up example does.
+*.migration.json
+!web/scripts/migrate/fixtures/eksempelskolen.migration.json
