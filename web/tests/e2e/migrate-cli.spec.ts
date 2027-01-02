@@ -185,11 +185,19 @@ test('validate finds what is wrong in the file without logging in', async () => 
   await rejects((m) => (m.schemas[0].slots[0].start = '08:10'), 'Ingen lektion starter 08:10')
 
   await rejects((m) => m.timeSlotTemplate.breaks!.push({ start: '09:30', minutes: 5 }), 'To pauser starter 09:30')
+  await rejects((m) => m.timeSlotTemplate.breaks!.push({ start: '08:10', minutes: 5 }), 'Pausen 08:10 starter ikke')
+  // The API keeps a pause at the end of a shorter day, so the plan can't stop on it.
+  const shortDay = await check((m) => {
+    Object.assign(m.timeSlotTemplate, { dayStart: '08:00', dayEnd: '09:30', lessonMinutes: 45, breaks: [{ start: '09:30', minutes: 20 }] })
+    for (const schema of m.schemas) schema.slots = schema.slots.filter((s) => s.start === '08:00')
+  })
+  expect(shortDay.code, shortDay.output).toBe(0)
   // An @ only means an email for people.
   const lab = await check((m) => {
     m.rooms.push({ name: 'Lab@Øst' })
     m.schemas[0].slots[0].room = 'Lab@Øst'
   })
+  expect(lab.code, lab.output).toBe(0)
   expect(lab.output).not.toContain('står ikke i filen')
 
   // A double booking is only a warning: real schools share lektioner between klasser.

@@ -596,15 +596,15 @@ function lessonStarts(
   const end = minutes(day.dayEnd)
   const unused = new Map((day.breaks ?? []).map((b, i) => [minutes(b.start), { ...b, i }]))
   let now = minutes(day.dayStart)
-  while (now < end) {
+  // Past the end of the day too: the API allows pauser there, as long as they don't split a lektion.
+  while (now < end || [...unused.keys()].some((start) => start >= now)) {
     const pause = unused.get(now)
     if (pause) {
       unused.delete(now)
       now += pause.minutes
       continue
     }
-    if (now + day.lessonMinutes > end) break
-    starts.push(clock(now))
+    if (now + day.lessonMinutes <= end) starts.push(clock(now))
     now += day.lessonMinutes
   }
   for (const { start, i } of unused.values()) {
