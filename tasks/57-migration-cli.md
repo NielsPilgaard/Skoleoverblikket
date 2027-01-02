@@ -9,7 +9,7 @@ description: >-
   deletes, never touches students or parents. Phase 2 adds `migrate draft`
   using the EU LLM, run locally against an offline state snapshot, with only
   the human able to run apply.
-status: 'Phase 1 built 2027-01-01, phase 2 later'
+status: 'Phase 1 built 2027-01-01, the rest deferred 2027-01-02'
 ---
 
 # Migration CLI og agent-drevet flytning
@@ -22,7 +22,7 @@ status: 'Phase 1 built 2027-01-01, phase 2 later'
 
 **Phase 1 built 2027-01-01** (branch `feat/57-migration-cli`): `npm run migrate -- template | from-xlsx | validate | plan | apply` in [web/scripts/migrate](../web/scripts/migrate/), the Keycloak client, the [runbook](../docs/MIGRATION_HELP.md#the-migrate-cli) and `migrate-cli.spec.ts`.
 
-Left (Niels):
+**The rest is deferred (Niels, 2027-01-02)** until a school that doesn't use Untis asks us to move it. We'd rather schools switch on their own, in the app. Left for then:
 
 - [ ] Create `skoleoverblikket-cli` in production, turned off ([steps](../docs/DEPLOYMENT.md#migration-cli-login)).
 - [ ] The first real migration. `plan` and `apply` have only run locally.
@@ -89,7 +89,7 @@ Choices made while building, which replace the decisions below where they differ
 - No new test layer ([TESTING.md](../docs/TESTING.md)). API drift is a `tsc` error (D1). New or changed endpoints (D9) get integration tests the normal way.
 - The practice run in the runbook is the CLI's smoke test. Run it before each real migration, and in the PR for this task.
 
-## Phase 2 — agent-drafted migrations (later)
+## Phase 2 — agent-drafted migrations (deferred)
 
 **Trigger**: the hours log from task 56 shows migrations taking more than about one day a week, or the same format arrives too varied for converters (D10).
 
